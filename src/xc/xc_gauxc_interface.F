@@ -659,6 +659,8 @@ CONTAINS
       TYPE(cp_gauxc_runtime_type), INTENT(IN), OPTIONAL  :: runtime
       TYPE(cp_gauxc_grid_type)                           :: res
 
+      MARK_USED(int_exec_space)
+
 #ifdef __GAUXC
       INTEGER(c_int)                                     :: grid_type_local, int_exec_space_local, &
                                                             lb_exec_space_local, &
