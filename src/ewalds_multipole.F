@@ -12,48 +12,48 @@
 !> Rodolphe Vuilleumier and Mathieu Salanne - 12.2009
 ! **************************************************************************************************
 MODULE ewalds_multipole
-   USE atomic_kind_types,               ONLY: atomic_kind_type
-   USE bibliography,                    ONLY: Aguado2003,&
-                                              Laino2008,&
-                                              cite_reference
-   USE cell_types,                      ONLY: cell_type,&
-                                              pbc
-   USE cp_log_handling,                 ONLY: cp_get_default_logger,&
-                                              cp_logger_type
-   USE damping_dipole_types,            ONLY: damping_type,&
-                                              no_damping,&
-                                              tang_toennies
-   USE dg_rho0_types,                   ONLY: dg_rho0_type
-   USE dg_types,                        ONLY: dg_get,&
-                                              dg_type
-   USE distribution_1d_types,           ONLY: distribution_1d_type
-   USE ewald_environment_types,         ONLY: ewald_env_get,&
-                                              ewald_environment_type
-   USE ewald_pw_types,                  ONLY: ewald_pw_get,&
-                                              ewald_pw_type
-   USE fist_neighbor_list_control,      ONLY: list_control
-   USE fist_neighbor_list_types,        ONLY: fist_neighbor_type,&
-                                              neighbor_kind_pairs_type
-   USE fist_nonbond_env_types,          ONLY: fist_nonbond_env_get,&
-                                              fist_nonbond_env_type,&
-                                              pos_type
-   USE input_section_types,             ONLY: section_vals_type
-   USE kinds,                           ONLY: dp
-   USE mathconstants,                   ONLY: fourpi,&
-                                              oorootpi,&
-                                              pi,&
-                                              sqrthalf,&
-                                              z_zero
-   USE message_passing,                 ONLY: mp_comm_type
-   USE parallel_rng_types,              ONLY: UNIFORM,&
-                                              rng_stream_type
-   USE particle_types,                  ONLY: particle_type
-   USE pw_grid_types,                   ONLY: pw_grid_type
-   USE pw_pool_types,                   ONLY: pw_pool_type
-   USE structure_factor_types,          ONLY: structure_factor_type
-   USE structure_factors,               ONLY: structure_factor_allocate,&
-                                              structure_factor_deallocate,&
-                                              structure_factor_evaluate
+   USE atomic_kind_types, ONLY: atomic_kind_type
+   USE bibliography, ONLY: Aguado2003, &
+                           Laino2008, &
+                           cite_reference
+   USE cell_types, ONLY: cell_type, &
+                         pbc
+   USE cp_log_handling, ONLY: cp_get_default_logger, &
+                              cp_logger_type
+   USE damping_dipole_types, ONLY: damping_type, &
+                                   no_damping, &
+                                   tang_toennies
+   USE dg_rho0_types, ONLY: dg_rho0_type
+   USE dg_types, ONLY: dg_get, &
+                       dg_type
+   USE distribution_1d_types, ONLY: distribution_1d_type
+   USE ewald_environment_types, ONLY: ewald_env_get, &
+                                      ewald_environment_type
+   USE ewald_pw_types, ONLY: ewald_pw_get, &
+                             ewald_pw_type
+   USE fist_neighbor_list_control, ONLY: list_control
+   USE fist_neighbor_list_types, ONLY: fist_neighbor_type, &
+                                       neighbor_kind_pairs_type
+   USE fist_nonbond_env_types, ONLY: fist_nonbond_env_get, &
+                                     fist_nonbond_env_type, &
+                                     pos_type
+   USE input_section_types, ONLY: section_vals_type
+   USE kinds, ONLY: dp
+   USE mathconstants, ONLY: fourpi, &
+                            oorootpi, &
+                            pi, &
+                            sqrthalf, &
+                            z_zero
+   USE message_passing, ONLY: mp_comm_type
+   USE parallel_rng_types, ONLY: UNIFORM, &
+                                 rng_stream_type
+   USE particle_types, ONLY: particle_type
+   USE pw_grid_types, ONLY: pw_grid_map_neg, pw_grid_map_pos, pw_grid_type
+   USE pw_pool_types, ONLY: pw_pool_type
+   USE structure_factor_types, ONLY: structure_factor_type
+   USE structure_factors, ONLY: structure_factor_allocate, &
+                                structure_factor_deallocate, &
+                                structure_factor_evaluate
 #include "./base/base_uses.f90"
 
    #:include "ewalds_multipole_sr.fypp"
@@ -759,9 +759,9 @@ CONTAINS
 
       ! Looping over the positive g-vectors
       DO gpt = 1, pw_grid%ngpts_cut_local
-         lp = pw_grid%mapl%pos(pw_grid%g_hat(1, gpt))
-         mp = pw_grid%mapm%pos(pw_grid%g_hat(2, gpt))
-         np = pw_grid%mapn%pos(pw_grid%g_hat(3, gpt))
+         lp = pw_grid_map_pos(pw_grid%g_hat(1, gpt), pw_grid%npts(1))
+         mp = pw_grid_map_pos(pw_grid%g_hat(2, gpt), pw_grid%npts(2))
+         np = pw_grid_map_pos(pw_grid%g_hat(3, gpt), pw_grid%npts(3))
 
          lp = lp + bds(1, 1)
          mp = mp + bds(1, 2)
@@ -798,9 +798,9 @@ CONTAINS
       ! Looping over the positive g-vectors
       DO gpt = 1, pw_grid%ngpts_cut_local
          ! computing the potential energy
-         lp = pw_grid%mapl%pos(pw_grid%g_hat(1, gpt))
-         mp = pw_grid%mapm%pos(pw_grid%g_hat(2, gpt))
-         np = pw_grid%mapn%pos(pw_grid%g_hat(3, gpt))
+         lp = pw_grid_map_pos(pw_grid%g_hat(1, gpt), pw_grid%npts(1))
+         mp = pw_grid_map_pos(pw_grid%g_hat(2, gpt), pw_grid%npts(2))
+         np = pw_grid_map_pos(pw_grid%g_hat(3, gpt), pw_grid%npts(3))
 
          lp = lp + bds(1, 1)
          mp = mp + bds(1, 2)
