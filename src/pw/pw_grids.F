@@ -1471,14 +1471,20 @@ CONTAINS
       CALL timeset(routineN, handle)
 
       ng = SIZE(pw_grid%gsq)
-      ALLOCATE (idx(ng))
 
-      ! grids are (locally) ordered by length of G-vectors
-      CALL sort_lengths(pw_grid%gsq, idx)
-      ! Gather the Miller indices while the sorted shell blocks are still hot.
-      ALLOCATE (int_tmp(3, ng))
-      CALL sort_shells(pw_grid%gsq, pw_grid%g_hat, idx, int_tmp)
-      CALL MOVE_ALLOC(int_tmp, pw_grid%g_hat)
+      ! In distributed mode the G-space is already sorted by the C backend.
+      IF (pw_grid%para%mode /= PW_MODE_DISTRIBUTED) THEN
+         ALLOCATE (idx(ng))
+
+         ! grids are (locally) ordered by length of G-vectors
+         CALL sort_lengths(pw_grid%gsq, idx)
+         ! Gather the Miller indices while the sorted shell blocks are still hot.
+         ALLOCATE (int_tmp(3, ng))
+         CALL sort_shells(pw_grid%gsq, pw_grid%g_hat, idx, int_tmp)
+         CALL MOVE_ALLOC(int_tmp, pw_grid%g_hat)
+
+         DEALLOCATE (idx)
+      END IF
 
       ! Form the Cartesian vectors directly in their final order.
 !$OMP PARALLEL DO DEFAULT(NONE) SHARED(ng, pw_grid, h_inv) PRIVATE(length) IF(ng > sort_grain)
@@ -1488,7 +1494,6 @@ CONTAINS
       END DO
 !$OMP END PARALLEL DO
 
-      DEALLOCATE (idx)
 
       IF (PRESENT(ref_grid)) THEN
          CALL fft_grid_get_local_index_to_ref_grid(pw_grid%fft_grid, ref_grid%fft_grid, &
