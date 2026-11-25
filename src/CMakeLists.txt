@@ -110,7 +110,8 @@ if(CP2K_USE_CUDA)
     set(cusolver_target CUDA::cusolver)
     target_link_libraries(
       cp2k_cuda_libs INTERFACE CUDA::cufft CUDA::cufftw CUDA::cublas
-                               CUDA::cudart CUDA::cuda_driver)
+                               CUDA::cudart CUDA::cuda_driver
+                               $<$<BOOL:${CP2K_USE_CUFFTMP}>:cp2k::CUFFTMP::cufftmp>)
   endif()
   if(CP2K_USE_CUSOLVER_MP)
     target_link_libraries(cp2k_cuda_libs
@@ -408,6 +409,7 @@ target_compile_definitions(
     $<$<STREQUAL:"${CP2K_BLAS_VENDOR}","MKL">:__MKL>
     $<$<BOOL:${CP2K_USE_CUSOLVER_MP}>:__CUSOLVERMP>
     $<$<AND:$<BOOL:${CP2K_USE_CUSOLVER_MP}>,$<BOOL:${CP2K_CUSOLVERMP_USE_NCCL}>>:__CUSOLVERMP_NCCL>
+    $<$<BOOL:${CP2K_USE_CUFFTMP}>:__CUFFTMP>
     $<$<AND:$<STREQUAL:"${CP2K_BLAS_VENDOR}","OpenBLAS">,$<STREQUAL:"${CP2K_BLAS_INTERFACE}","32bits">>:__OPENBLAS>
     $<$<BOOL:${CP2K_USE_CRAY_PM_ENERGY}>:__CRAY_PM_ENERGY>
     $<$<BOOL:${CP2K_USE_CRAY_PM_ACCEL_ENERGY}>:__CRAY_PM_ACCEL_ENERGY>
@@ -666,6 +668,7 @@ foreach(__app fft_unittest fft_perftest)
       $<$<BOOL:${CP2K_USE_MPI}>:__parallel>
       $<$<OR:$<BOOL:${CP2K_USE_FFTW3_}>,$<BOOL:${CP2K_USE_FFTW3_MKL_}>>:__FFTW3>
       $<$<AND:$<BOOL:${CP2K_USE_FFTW3_}>,$<BOOL:${CP2K_ENABLE_FFTW3_MPI_SUPPORT}>>:__FFTW3_MPI>
+      $<$<BOOL:${CP2K_USE_CUFFTMP}>:__CUFFTMP>
       $<$<STREQUAL:"${CP2K_BLAS_VENDOR}","MKL">:__MKL>)
 
   if(NOT CP2K_ENABLE_FFT_GPU)
