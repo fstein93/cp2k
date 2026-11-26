@@ -74,8 +74,6 @@ int main(int argc, char *argv[]) {
       backend = FFT_LIB_FFTW;
     } else if (strcmp(backend_env, "gpu") == 0) {
       backend = FFT_LIB_GPU;
-    } else if (strcmp(backend_env, "cufftmp") == 0) {
-      backend = FFT_LIB_CUFFTMP;
     }
   }
 
