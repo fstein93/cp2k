@@ -1876,36 +1876,18 @@ void fft_3d_gpu_fw_r2c_blocked(
         offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
       }
     } else {
-      if (fft_lib_has_guru_interface()) {
-        memcpy((double *)grid_buffer_2, grid_rs,
-               product3(fft_sizes_rs) * sizeof(double));
+      memcpy((double *)grid_buffer_1, grid_rs,
+             product3(fft_sizes_rs) * sizeof(double));
 
-        // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
-        const fft_iodim dims[2] = {
-            {.n = npts_global[1], .is = fft_sizes_ms[2], .os = 1},
-            {.n = npts_global[0],
-             .is = npts_global[1] * fft_sizes_ms[2],
-             .os = npts_global[1]}};
-        const fft_iodim howmany_dim = {.n = fft_sizes_ms[2],
-                                       .is = 1,
-                                       .os = (npts_global[0] / 2 + 1) *
-                                             npts_global[1]};
-        fft_guru_r2c(2, dims, 1, &howmany_dim, omp_get_max_threads(),
-                     (double *)grid_buffer_2, grid_buffer_1);
-      } else {
-        memcpy((double *)grid_buffer_1, grid_rs,
-               product3(fft_sizes_rs) * sizeof(double));
-
-        // Perform the first FFT
-        fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * fft_sizes_rs[2], true,
-                         false, npts_global[1] * fft_sizes_rs[2],
-                         npts_global[0] / 2 + 1, (double *)grid_buffer_1,
-                         grid_buffer_2);
-        fft_gpu_1d_local(true, npts_global[1],
-                     npts_global_gspace[0] * fft_sizes_rs[2], true, false,
-                     npts_global_gspace[0] * fft_sizes_rs[2], npts_global[1],
-                     grid_buffer_2, grid_buffer_1);
-      }
+      // Perform the first FFT
+      fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * fft_sizes_rs[2], true,
+                       false, npts_global[1] * fft_sizes_rs[2],
+                       npts_global[0] / 2 + 1, (double *)grid_buffer_1,
+                       grid_buffer_2);
+      fft_gpu_1d_local(true, npts_global[1],
+                   npts_global_gspace[0] * fft_sizes_rs[2], true, false,
+                   npts_global_gspace[0] * fft_sizes_rs[2], npts_global[1],
+                   grid_buffer_2, grid_buffer_1);
 
       // Perform second transpose
       collect_z_and_distribute_y_blocked_pack(grid_buffer_1, grid_buffer_2,
@@ -1982,33 +1964,19 @@ void fft_3d_gpu_fw_r2c_blocked(
     double complex *grid_result = NULL;
     if (fft_sizes_rs[2] > 0) {
       // Perform the first FFT
-      if (fft_lib_has_guru_interface()) {
-        const fft_iodim dims[3] = {
-            {.n = npts_global[2], .is = 1, .os = 1},
-            {.n = npts_global[1], .is = npts_global[2], .os = npts_global[2]},
-            {.n = npts_global[0],
-             .is = npts_global[1] * npts_global[2],
-             .os = npts_global[1] * npts_global[2]}};
-        memcpy((double *)grid_buffer_1, grid_rs,
-               product3(fft_sizes_rs) * sizeof(double));
-        fft_guru_r2c(3, dims, 0, NULL, omp_get_max_threads(),
-                     (double *)grid_buffer_1, grid_buffer_2);
-        grid_result = grid_buffer_2;
-      } else {
-        memcpy((double *)grid_buffer_1, grid_rs,
-               product3(fft_sizes_rs) * sizeof(double));
+      memcpy((double *)grid_buffer_1, grid_rs,
+             product3(fft_sizes_rs) * sizeof(double));
 
-        fft_gpu_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
-                         true, true, fft_sizes_rs[1] * fft_sizes_rs[2],
-                         fft_sizes_rs[1] * fft_sizes_rs[2],
-                         (double *)grid_buffer_1, grid_buffer_2);
+      fft_gpu_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+                       true, true, fft_sizes_rs[1] * fft_sizes_rs[2],
+                       fft_sizes_rs[1] * fft_sizes_rs[2],
+                       (double *)grid_buffer_1, grid_buffer_2);
 
-        // Perform the second FFT
-        fft_gpu_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
-                     fft_sizes_gs[0], false, false, grid_buffer_2,
-                     grid_buffer_1);
-        grid_result = grid_buffer_1;
-      }
+      // Perform the second FFT
+      fft_gpu_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
+                   fft_sizes_gs[0], false, false, grid_buffer_2,
+                   grid_buffer_1);
+      grid_result = grid_buffer_1;
     }
 
     // Perform the third FFT
@@ -3125,33 +3093,16 @@ void fft_3d_gpu_bw_c2r_blocked(
       collect_y_and_distribute_z_blocked_unpack(
           grid_buffer_1, grid_buffer_2, redistribution, proc2local_y_gs);
 
-      if (fft_lib_has_guru_interface()) {
-        // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
-        const fft_iodim dims[2] = {
-            {.n = npts_global[1], .is = 1, .os = fft_sizes_ms[2]},
-            {.n = npts_global[0],
-             .is = npts_global[1],
-             .os = npts_global[1] * fft_sizes_ms[2]}};
-        const fft_iodim howmany_dim = {.n = fft_sizes_ms[2],
-                                       .is = npts_global_gspace[0] *
-                                             npts_global_gspace[1],
-                                       .os = 1};
-        fft_guru_c2r(2, dims, 1, &howmany_dim, omp_get_max_threads(),
-                     grid_buffer_2, (double *)grid_buffer_1);
-        // Copy back afterwards to prevent OOB accesses
-        memcpy(grid_rs, grid_buffer_1, product3(fft_sizes_rs) * sizeof(double));
-      } else {
-        // Perform the second FFT and one transposition (z_d,x,y)->(y,z_d,x)
-        fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                     false, true, npts_global[1],
-                     fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_2,
-                     grid_buffer_1);
-        // Perform the second FFT and one transposition (y,z_d,x) -> (x,y,z_d)
-        fft_gpu_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
-                         false, true, npts_global[0] / 2 + 1,
-                         fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_1,
-                         grid_rs);
-      }
+      // Perform the second FFT and one transposition (z_d,x,y)->(y,z_d,x)
+      fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+                   false, true, npts_global[1],
+                   fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_2,
+                   grid_buffer_1);
+      // Perform the second FFT and one transposition (y,z_d,x) -> (x,y,z_d)
+      fft_gpu_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+                       false, true, npts_global[0] / 2 + 1,
+                       fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_1,
+                       grid_rs);
     }
   } else if (proc_grid[1] > 1) {
     if (index_to_cart_pos != NULL) {
@@ -3203,30 +3154,14 @@ void fft_3d_gpu_bw_c2r_blocked(
              product3(fft_sizes_gs) * sizeof(double complex));
     }
 
-    if (fft_lib_has_guru_interface()) {
-      // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
-      const fft_iodim dims[3] = {
-          {.n = npts_global[2], .is = 1, .os = 1},
-          {.n = npts_global[1], .is = npts_global[2], .os = npts_global[2]},
-          {.n = npts_global[0],
-           .is = npts_global[1] * npts_global[2],
-           .os = npts_global[1] * npts_global[2]}};
-      fft_guru_c2r(3, dims, 0, NULL, omp_get_max_threads(), grid_buffer_1,
-                   (double *)grid_buffer_2);
-      // We need to copy afterwards to prevent OOB access within the Guru
-      // interface
-      memcpy(grid_rs, (double *)grid_buffer_2,
-             product3(fft_sizes_rs) * sizeof(double));
-    } else {
-      // Perform the first two FFTs
-      fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
-                   npts_global_gspace[0], false, false, grid_buffer_1,
-                   grid_buffer_2);
-      // And the R2C FFT separately to get rid of additional transposition steps
-      fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * npts_global[2], true,
-                       true, npts_global[1] * npts_global[2],
-                       npts_global[1] * npts_global[2], grid_buffer_2, grid_rs);
-    }
+    // Perform the first two FFTs
+    fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
+                 npts_global_gspace[0], false, false, grid_buffer_1,
+                 grid_buffer_2);
+    // And the R2C FFT separately to get rid of additional transposition steps
+    fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * npts_global[2], true,
+                     true, npts_global[1] * npts_global[2],
+                     npts_global[1] * npts_global[2], grid_buffer_2, grid_rs);
   }
 
 bw_c2r_done:
@@ -4289,38 +4224,20 @@ void fft_3d_gpu_fw_r2c_ray(
     gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   } else if (proc_grid[0] > 1) {
-    if (fft_lib_has_guru_interface()) {
-      memcpy((double *)grid_buffer_1, grid_rs,
-             product3(fft_sizes_rs) * sizeof(double));
+    memcpy((double *)grid_buffer_2, grid_rs,
+           product3(fft_sizes_rs) * sizeof(double));
 
-      // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
-      fft_iodim dims[2] = {
-          {.n = npts_global[1], .is = fft_sizes_ms[2], .os = 1},
-          {.n = npts_global[0],
-           .is = npts_global[1] * fft_sizes_ms[2],
-           .os = npts_global[1]}};
-      fft_iodim howmany_dim = {.n = fft_sizes_ms[2],
-                               .is = 1,
-                               .os = npts_global_gspace[0] *
-                                     npts_global_gspace[1]};
-      fft_guru_r2c(2, dims, 1, &howmany_dim, omp_get_max_threads(),
-                   (double *)grid_buffer_1, grid_buffer_2);
-    } else {
-      memcpy((double *)grid_buffer_2, grid_rs,
-             product3(fft_sizes_rs) * sizeof(double));
-
-      // The first two FFTs can be performed locally
-      // FFTs (x,y,z_d) -> (y,z_d,x)
-      fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * fft_sizes_ms[2], true,
-                       false, npts_global[1] * fft_sizes_ms[2],
-                       npts_global[0] / 2 + 1, (double *)grid_buffer_2,
-                       grid_buffer_1);
-      // second FFT (y,z_d,x) -> (z_d,x,y)
-      fft_gpu_1d_local(true, npts_global[1],
-                   npts_global_gspace[0] * fft_sizes_ms[2], true, false,
-                   npts_global_gspace[0] * fft_sizes_ms[2], npts_global[1],
-                   grid_buffer_1, grid_buffer_2);
-    }
+    // The first two FFTs can be performed locally
+    // FFTs (x,y,z_d) -> (y,z_d,x)
+    fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * fft_sizes_ms[2], true,
+                     false, npts_global[1] * fft_sizes_ms[2],
+                     npts_global[0] / 2 + 1, (double *)grid_buffer_2,
+                     grid_buffer_1);
+    // second FFT (y,z_d,x) -> (z_d,x,y)
+    fft_gpu_1d_local(true, npts_global[1],
+                 npts_global_gspace[0] * fft_sizes_ms[2], true, false,
+                 npts_global_gspace[0] * fft_sizes_ms[2], npts_global[1],
+                 grid_buffer_1, grid_buffer_2);
 
     // but we need to redistribute to rays (z_d,x,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack(grid_buffer_2, grid_buffer_1,
@@ -4402,33 +4319,18 @@ void fft_3d_gpu_fw_r2c_ray(
     gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   } else {
-    if (fft_lib_has_guru_interface()) {
-      memcpy((double *)grid_buffer_2, grid_rs,
-             product3(fft_sizes_rs) * sizeof(double));
+    memcpy((double *)grid_buffer_1, grid_rs,
+           product3(fft_sizes_rs) * sizeof(double));
 
-      // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
-      const fft_iodim dims[3] = {
-          {.n = npts_global[2], .is = 1, .os = 1},
-          {.n = npts_global[1], .is = npts_global[2], .os = npts_global[2]},
-          {.n = npts_global[0],
-           .is = npts_global[1] * npts_global[2],
-           .os = npts_global[1] * npts_global[2]}};
-      fft_guru_r2c(3, dims, 0, NULL, omp_get_max_threads(),
-                   (double *)grid_buffer_2, grid_buffer_1);
-    } else {
-      memcpy((double *)grid_buffer_1, grid_rs,
-             product3(fft_sizes_rs) * sizeof(double));
-
-      // FFTs (x,y,z_d) -> (y,z_d,x)
-      fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * npts_global[2], true,
-                       true, npts_global[1] * npts_global[2],
-                       npts_global[1] * npts_global[2], (double *)grid_buffer_1,
-                       grid_buffer_2);
-      // second FFT (y,z_d,x) -> (z_d,x,y)
-      fft_gpu_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
-                   npts_global_gspace[0], false, false, grid_buffer_2,
-                   grid_buffer_1);
-    }
+    // FFTs (x,y,z_d) -> (y,z_d,x)
+    fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * npts_global[2], true,
+                     true, npts_global[1] * npts_global[2],
+                     npts_global[1] * npts_global[2], (double *)grid_buffer_1,
+                     grid_buffer_2);
+    // second FFT (y,z_d,x) -> (z_d,x,y)
+    fft_gpu_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
+                 npts_global_gspace[0], false, false, grid_buffer_2,
+                 grid_buffer_1);
 
 // Copy to the ray format
     gpu_scatter_index_pairs_host(grid_buffer_1, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
@@ -5240,35 +5142,16 @@ void fft_3d_gpu_bw_c2r_ray(
     collect_xy_and_distribute_z_ray_unpack(grid_buffer_2, grid_buffer_1,
                                            redistribution);
 
-    if (fft_lib_has_guru_interface()) {
-      // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
-      fft_iodim dims[2] = {
-          {.n = npts_global[1], .is = 1, .os = fft_sizes_ms[2]},
-          {.n = npts_global[0],
-           .is = npts_global[1],
-           .os = npts_global[1] * fft_sizes_ms[2]}};
-      fft_iodim howmany_dim = {.n = fft_sizes_ms[2],
-                               .is = npts_global_gspace[0] *
-                                     npts_global_gspace[1],
-                               .os = 1};
-      // two subsequent FFTs (z_d,x,y) -> (x,y,z_d)
-      fft_guru_c2r(2, dims, 1, &howmany_dim, omp_get_max_threads(),
-                   grid_buffer_1, (double *)grid_buffer_2);
-      // We need to copy here to prevent OOB accesses in the Guru interface
-      memcpy(grid_rs, (double *)grid_buffer_2,
-             product3(fft_sizes_rs) * sizeof(double));
-    } else {
-      // second FFT (z_d,x,y) -> (y,z_d,x)
-      fft_gpu_1d_local(false, npts_global[1],
-                   npts_global_gspace[0] * fft_sizes_ms[2], false, true,
-                   npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2],
-                   grid_buffer_1, grid_buffer_2);
-      // third FFT (y,z_d,x) -> (x,y,z_d)
-      fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * fft_sizes_ms[2], false,
-                       true, npts_global[0] / 2 + 1,
-                       npts_global[1] * fft_sizes_ms[2], grid_buffer_2,
-                       grid_rs);
-    }
+    // second FFT (z_d,x,y) -> (y,z_d,x)
+    fft_gpu_1d_local(false, npts_global[1],
+                 npts_global_gspace[0] * fft_sizes_ms[2], false, true,
+                 npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2],
+                 grid_buffer_1, grid_buffer_2);
+    // third FFT (y,z_d,x) -> (x,y,z_d)
+    fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * fft_sizes_ms[2], false,
+                     true, npts_global[0] / 2 + 1,
+                     npts_global[1] * fft_sizes_ms[2], grid_buffer_2,
+                     grid_rs);
   } else if (proc_grid[1] > 1) {
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
@@ -5333,26 +5216,14 @@ void fft_3d_gpu_bw_c2r_ray(
            product3(npts_global_gspace) * sizeof(double complex));
     gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_2, number_of_positive_points);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
-    if (fft_lib_has_guru_interface()) {
-      // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
-      fft_iodim dims[3] = {
-          {.n = npts_global[2], .is = 1, .os = 1},
-          {.n = npts_global[1], .is = npts_global[2], .os = npts_global[2]},
-          {.n = npts_global[0],
-           .is = npts_global[1] * npts_global[2],
-           .os = npts_global[1] * npts_global[2]}};
-      fft_guru_c2r(3, dims, 0, NULL, omp_get_max_threads(), grid_buffer_2,
-                   grid_rs);
-    } else {
-      // second FFT (z_d,x,y) -> (y,z_d,x)
-      fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
-                   npts_global_gspace[0], false, false, grid_buffer_2,
-                   grid_buffer_1);
-      // third FFT (y,z_d,x) -> (x,y,z_d)
-      fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * npts_global[2], true,
-                       true, npts_global[1] * npts_global[2],
-                       npts_global[1] * npts_global[2], grid_buffer_1, grid_rs);
-    }
+    // second FFT (z_d,x,y) -> (y,z_d,x)
+    fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
+                 npts_global_gspace[0], false, false, grid_buffer_2,
+                 grid_buffer_1);
+    // third FFT (y,z_d,x) -> (x,y,z_d)
+    fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * npts_global[2], true,
+                     true, npts_global[1] * npts_global[2],
+                     npts_global[1] * npts_global[2], grid_buffer_1, grid_rs);
   }
 
   fft_stop_timer(handle2);
