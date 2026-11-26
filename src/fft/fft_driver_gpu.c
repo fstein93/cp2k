@@ -97,8 +97,6 @@ static inline void gpu_transpose_2d_host(
   double *d2 = (double *)fft_gpu_get_buffer_2();
   offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
-  offloadMemcpyAsyncHtoD(d2, dst, dst_extent * element_doubles * sizeof(double),
-                         FFT_STREAM);
   fft_gpu_launch_transpose_2d(d1, d2, number_of_columns, number_of_rows,
                               leading_dimension_src, leading_dimension_dst,
                               element_doubles, FFT_STREAM);
@@ -130,8 +128,6 @@ static inline void gpu_transpose_2d_block_host(
   double *d2 = (double *)fft_gpu_get_buffer_2();
   offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
-  offloadMemcpyAsyncHtoD(d2, dst, dst_extent * element_doubles * sizeof(double),
-                         FFT_STREAM);
   fft_gpu_launch_transpose_2d_block(
       d1, d2, number_of_columns, number_of_rows, block_size, total_columns_src,
       total_block_src, total_columns_dst, total_block_dst, element_doubles,
@@ -160,8 +156,6 @@ static inline void gpu_transpose_xyz2zyx_host(
   double *d1 = (double *)fft_gpu_get_buffer_1();
   double *d2 = (double *)fft_gpu_get_buffer_2();
   offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
-                         FFT_STREAM);
-  offloadMemcpyAsyncHtoD(d2, dst, dst_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
   fft_gpu_launch_transpose_xyz2zyx(
       d1, d2, npts_0, npts_1, npts_2, local_dim_1, local_dim_2,
