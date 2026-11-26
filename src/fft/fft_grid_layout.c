@@ -27,18 +27,25 @@ static int current_grid_id = 1;
  * \brief Allocates host memory (zero-initialized).
  ******************************************************************************/
 static void *host_calloc(const size_t count, const size_t size) {
-  return calloc(count, size);
+  void *ptr = NULL;
+  offload_host_malloc(&ptr, size*count);
+  memset(ptr, 0, size * count);
+  return ptr;
 }
 
 /*******************************************************************************
  * \brief Allocates host memory.
  ******************************************************************************/
-static void *host_malloc(const size_t size) { return malloc(size); }
+static void *host_malloc(const size_t size) {
+  void *ptr = NULL;
+  offload_host_malloc(&ptr, size);
+  return ptr;
+}
 
 /*******************************************************************************
  * \brief Frees host memory.
  ******************************************************************************/
-static void host_free(void *ptr) { free(ptr); }
+static void host_free(void *ptr) { offload_host_free(ptr); }
 
 // Could be reformulated with Lapack or calculated
 // For orthorhombic cells, this is at the order of
@@ -1300,7 +1307,7 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
       }
     }
   } else {
-    g->index_to_cart = host_malloc((size_t)nlocal * sizeof(int));
+    g->index_to_cart = host_calloc((size_t)nlocal, sizeof(int));
     g->index_to_cart_pos = NULL;
     g->index_to_cart_neg = NULL;
     for (int index = 0; index < nlocal; index++) {
