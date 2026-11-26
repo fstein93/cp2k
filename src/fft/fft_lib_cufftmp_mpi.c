@@ -645,40 +645,65 @@ void fft_cufftmp_mpi_2d_c2r_distributed(const int npts_global[2],
 }
 
 static void build_map_dim0(int *map, const int l0, const int n1,
-                            const int seg, const int host_last) {
+                            const int seg, const int host_last, const int b,
+                            const int H, const bool dim3) {
   for (int i0 = 0; i0 < l0; i0++)
     for (int i1 = 0; i1 < n1; i1++)
-      for (int k = 0; k < seg; k++)
-        map[((size_t)i0 * n1 + i1) * seg + k] =
-            ((size_t)i0 * n1 + i1) * host_last + k;
+      for (int k = 0; k < seg; k++) {
+        const size_t ridx = ((size_t)i0 * n1 + i1) * seg + k;
+        if (dim3)
+          map[ridx] = (int)(((size_t)i0 * n1 + i1) * host_last + k);
+        else
+          map[ridx] = b + (int)(((size_t)i0 * host_last + i1) * H);
+      }
 }
 
 static void build_map_dim1(int *map, const int n0, const int l1,
-                           const int seg, const int host_last) {
+                           const int seg, const int host_last, const int b,
+                           const int H, const bool dim3) {
   for (int i0 = 0; i0 < n0; i0++)
     for (int i1 = 0; i1 < l1; i1++)
-      for (int k = 0; k < seg; k++)
-        map[((size_t)i0 * l1 + i1) * seg + k] =
-            ((size_t)i1 * n0 + i0) * host_last + k;
+      for (int k = 0; k < seg; k++) {
+        const size_t ridx = ((size_t)i0 * l1 + i1) * seg + k;
+        if (dim3)
+          map[ridx] = (int)(((size_t)i1 * n0 + i0) * host_last + k);
+        else
+          map[ridx] = b + (int)(((size_t)i1 * n0 + i0) * H);
+      }
 }
 
-void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
-                                           const int npts_global[3],
-                                           const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out) {
-  if (npts_global[0] == 0 || npts_global[1] == 0 || npts_global[2] == 0)
+/*******************************************************************************
+ * \brief Execute a (possibly batched, possibly R2C/C2R) distributed FFT
+ *        directly on device buffers.
+ ******************************************************************************/
+static void cufftmp_execute_device(const int rank, const int npts_global[3],
+                                   const cufftmp_type type,
+                                   const bool direction,
+                                   const int number_of_ffts,
+                                   const cp_mpi_comm_t comm,
+                                   const void *dev_in, void *dev_out) {
+  if (npts_global[0] == 0 || npts_global[1] == 0 ||
+      (rank == 3 && npts_global[2] == 0) || number_of_ffts == 0)
     return;
+
   cufftmp_plan_entry *e =
-      cufftmp_get_plan(3, npts_global, CUFFTMP_C2C, direction, comm);
+      cufftmp_get_plan(rank, npts_global, type, direction, comm);
   const cufftXtSubFormat consumed_format =
       e->consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
                             : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
   const int fft_direction = direction ? CUFFT_FORWARD : CUFFT_INVERSE;
 
+  const int consumed_ed = (type == CUFFTMP_R2C) ? 1 : 2;
+  const int produced_ed = (type == CUFFTMP_C2R) ? 1 : 2;
+  const size_t in_bytes = e->consumed_elems * (size_t)consumed_ed *
+                          sizeof(double);
+  const size_t out_bytes = e->produced_elems * (size_t)produced_ed *
+                           sizeof(double);
   const size_t in_elems = e->consumed_elems;
   const size_t out_elems = e->produced_elems;
   const size_t max_elems = in_elems > out_elems ? in_elems : out_elems;
-  const size_t ro_bytes = max_elems * sizeof(double complex);
+  const size_t ro_bytes = in_bytes > out_bytes ? in_bytes : out_bytes;
+
   if (e->dev_ro_bytes < ro_bytes) {
     if (e->dev_ro != NULL)
       cudaFree(e->dev_ro);
@@ -689,53 +714,115 @@ void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
     if (e->dev_map != NULL)
       cudaFree(e->dev_map);
     cp_assert(cudaMalloc((void **)&e->dev_map,
-                         max_elems * sizeof(int)) == cudaSuccess);
+                         2 * max_elems * sizeof(int)) == cudaSuccess);
     e->dev_map_elems = max_elems;
   }
+  int *dev_map_in = e->dev_map;
+  int *dev_map_out = e->dev_map + max_elems;
 
   const bool consumed_dim1 = e->consumed_is_output;
   const bool produced_dim1 = !e->consumed_is_output;
+  const bool dim3 = (e->rank == 3);
   int *map = (int *)malloc(max_elems * sizeof(int));
   cp_assert(map != NULL);
 
+  /* The per-batch maps only differ by a constant offset, so build them once
+   * (batch 0) and add the batch index inside the gather/scatter kernels. */
   if (consumed_dim1) {
-    build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out);
+    build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
+                   number_of_ffts, dim3);
   } else {
-    build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in);
+    build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
+                   number_of_ffts, dim3);
   }
-  cp_assert(cudaMemcpy(e->dev_map, map, in_elems * sizeof(int),
+  cp_assert(cudaMemcpy(dev_map_in, map, in_elems * sizeof(int),
                        cudaMemcpyHostToDevice) == cudaSuccess);
-  fft_gpu_launch_gather_index((const double *)dev_in, (double *)e->dev_ro,
-                              e->dev_map, (int)in_elems, 1.0, false, 0);
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
-
-  cudaLibXtDesc *desc = NULL;
-  cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
-                "cufftXtMalloc");
-  cp_assert(desc->descriptor->size[0] >= in_elems * sizeof(double complex));
-  cp_assert(desc->descriptor->size[0] >= out_elems * sizeof(double complex));
-  cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro,
-                       in_elems * sizeof(double complex),
-                       cudaMemcpyDeviceToDevice) == cudaSuccess);
-  cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
-                "cufftXtExecDescriptor");
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
-  cp_assert(cudaMemcpy(e->dev_ro, desc->descriptor->data[0],
-                       out_elems * sizeof(double complex),
-                       cudaMemcpyDeviceToDevice) == cudaSuccess);
-  cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 
   if (produced_dim1) {
-    build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out);
+    build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
+                   number_of_ffts, dim3);
   } else {
-    build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in);
+    build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
+                   number_of_ffts, dim3);
   }
-  cp_assert(cudaMemcpy(e->dev_map, map, out_elems * sizeof(int),
+  cp_assert(cudaMemcpy(dev_map_out, map, out_elems * sizeof(int),
                        cudaMemcpyHostToDevice) == cudaSuccess);
-  fft_gpu_launch_scatter_index((const double *)e->dev_ro, (double *)dev_out,
-                               e->dev_map, (int)out_elems, 1.0, false, 0);
+
+  for (int b = 0; b < number_of_ffts; b++) {
+    fft_gpu_launch_gather_index_ed(
+        (const double *)dev_in, (double *)e->dev_ro, dev_map_in,
+        (int)in_elems, 1.0, false, consumed_ed, b, 0);
+    cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+
+    cudaLibXtDesc *desc = NULL;
+    cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
+                  "cufftXtMalloc");
+    cp_assert(desc->descriptor->size[0] >= in_bytes);
+    cp_assert(desc->descriptor->size[0] >= out_bytes);
+    cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro, in_bytes,
+                         cudaMemcpyDeviceToDevice) == cudaSuccess);
+    cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
+                  "cufftXtExecDescriptor");
+    cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+    cp_assert(cudaMemcpy(e->dev_ro, desc->descriptor->data[0], out_bytes,
+                         cudaMemcpyDeviceToDevice) == cudaSuccess);
+    cufftmp_check(cufftXtFree(desc), "cufftXtFree");
+
+    fft_gpu_launch_scatter_index_ed((const double *)e->dev_ro,
+                                    (double *)dev_out, dev_map_out,
+                                    (int)out_elems, 1.0, false, produced_ed, b,
+                                    0);
+  }
   cp_assert(cudaDeviceSynchronize() == cudaSuccess);
   free(map);
+}
+
+void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
+                                           const int npts_global[3],
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out) {
+  cufftmp_execute_device(3, npts_global, CUFFTMP_C2C, direction, 1, comm,
+                         dev_in, dev_out);
+}
+
+void fft_cufftmp_mpi_3d_r2c_distributed_device(
+    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
+    void *dev_out) {
+  cufftmp_execute_device(3, npts_global, CUFFTMP_R2C, true, 1, comm, dev_in,
+                         dev_out);
+}
+
+void fft_cufftmp_mpi_3d_c2r_distributed_device(
+    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
+    void *dev_out) {
+  cufftmp_execute_device(3, npts_global, CUFFTMP_C2R, false, 1, comm, dev_in,
+                         dev_out);
+}
+
+void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
+                                           const int npts_global[2],
+                                           const int number_of_ffts,
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out) {
+  cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
+                         CUFFTMP_C2C, direction, number_of_ffts, comm, dev_in,
+                         dev_out);
+}
+
+void fft_cufftmp_mpi_2d_r2c_distributed_device(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out) {
+  cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
+                         CUFFTMP_R2C, true, number_of_ffts, comm, dev_in,
+                         dev_out);
+}
+
+void fft_cufftmp_mpi_2d_c2r_distributed_device(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out) {
+  cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
+                         CUFFTMP_C2R, false, number_of_ffts, comm, dev_in,
+                         dev_out);
 }
 
 
@@ -943,6 +1030,74 @@ void fft_cufftmp_mpi_3d_r2c_distributed(const int npts_global[3],
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(grid_in);
   CUFFTMP_UNUSED(grid_out);
+  cp_assert(0 && "cuFFTMp backend not compiled in.");
+}
+
+void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
+                                           const int npts_global[3],
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out) {
+  CUFFTMP_UNUSED(direction);
+  CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(comm);
+  CUFFTMP_UNUSED(dev_in);
+  CUFFTMP_UNUSED(dev_out);
+  cp_assert(0 && "cuFFTMp backend not compiled in.");
+}
+
+void fft_cufftmp_mpi_3d_r2c_distributed_device(
+    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
+    void *dev_out) {
+  CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(comm);
+  CUFFTMP_UNUSED(dev_in);
+  CUFFTMP_UNUSED(dev_out);
+  cp_assert(0 && "cuFFTMp backend not compiled in.");
+}
+
+void fft_cufftmp_mpi_3d_c2r_distributed_device(
+    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
+    void *dev_out) {
+  CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(comm);
+  CUFFTMP_UNUSED(dev_in);
+  CUFFTMP_UNUSED(dev_out);
+  cp_assert(0 && "cuFFTMp backend not compiled in.");
+}
+
+void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
+                                           const int npts_global[2],
+                                           const int number_of_ffts,
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out) {
+  CUFFTMP_UNUSED(direction);
+  CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(number_of_ffts);
+  CUFFTMP_UNUSED(comm);
+  CUFFTMP_UNUSED(dev_in);
+  CUFFTMP_UNUSED(dev_out);
+  cp_assert(0 && "cuFFTMp backend not compiled in.");
+}
+
+void fft_cufftmp_mpi_2d_r2c_distributed_device(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out) {
+  CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(number_of_ffts);
+  CUFFTMP_UNUSED(comm);
+  CUFFTMP_UNUSED(dev_in);
+  CUFFTMP_UNUSED(dev_out);
+  cp_assert(0 && "cuFFTMp backend not compiled in.");
+}
+
+void fft_cufftmp_mpi_2d_c2r_distributed_device(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out) {
+  CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(number_of_ffts);
+  CUFFTMP_UNUSED(comm);
+  CUFFTMP_UNUSED(dev_in);
+  CUFFTMP_UNUSED(dev_out);
   cp_assert(0 && "cuFFTMp backend not compiled in.");
 }
 
