@@ -76,6 +76,11 @@ typedef struct {
   int seg_in, seg_out;
   int host_last_in, host_last_out;
   bool is_r2c;
+  /* Reusable staging buffer and device descriptor (step 2). */
+  char *ro;
+  size_t ro_size;
+  cudaLibXtDesc *desc;
+  cufftXtSubFormat desc_format;
 } cufftmp_plan_entry;
 
 static cufftmp_plan_entry plan_cache[CUFFTMP_CACHE_SIZE];
@@ -246,8 +251,13 @@ cufftmp_get_plan(const int rank, const int npts_global[3],
 
   cufftmp_plan_entry *e = &plan_cache[cache_oldest];
   cache_oldest = (cache_oldest + 1) % CUFFTMP_CACHE_SIZE;
-  if (e->used)
+  if (e->used) {
+    if (e->desc != NULL)
+      cufftXtFree(e->desc);
+    if (e->ro != NULL)
+      offload_host_free(e->ro);
     cufftDestroy(e->plan);
+  }
   memset(e, 0, sizeof(*e));
   e->used = true;
   e->rank = rank;
@@ -408,8 +418,19 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
   const size_t max_elems = (e->consumed_elems > e->produced_elems)
                                ? e->consumed_elems
                                : e->produced_elems;
-  char *ro = (char *)malloc(max_elems * sizeof(double complex));
-  cp_assert(ro != NULL);
+  const size_t ro_bytes = max_elems * sizeof(double complex);
+  if (e->ro_size < ro_bytes) {
+    if (e->ro != NULL)
+      offload_host_free(e->ro);
+    void *pinned = NULL;
+    if (offload_get_chosen_device() >= 0)
+      offload_activate_chosen_device();
+    offload_host_malloc(&pinned, ro_bytes);
+    e->ro = (char *)pinned;
+    cp_assert(e->ro != NULL);
+    e->ro_size = ro_bytes;
+  }
+  char *ro = e->ro;
 
   for (int b = 0; b < number_of_ffts; b++) {
     if (consumed_dim1) {
@@ -446,7 +467,7 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
                 false);
     }
   }
-  free(ro);
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
 }
 
 /*******************************************************************************
