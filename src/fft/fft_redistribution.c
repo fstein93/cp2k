@@ -922,6 +922,57 @@ void collect_y_and_distribute_z_blocked_unpack_device(
   }
 }
 
+void collect_z_and_distribute_y_blocked_transpose_pack_device(
+    const double complex *restrict grid, double complex *restrict grid_packed,
+    const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
+    void *stream_in) {
+  const int number_of_processes = redistribution->process_grid[0];
+  const int my_size_x_gs = redistribution->my_size_x_gs;
+  const int my_size_z_rs = redistribution->my_size_z_rs;
+  const int gspace_1 = redistribution->npts_global_gspace[1];
+  const size_t element_size = sizeof(double complex);
+  FFT_D2D_MEMSET(grid_packed, 0,
+                 (size_t)my_size_x_gs * gspace_1 * my_size_z_rs * element_size);
+  for (int process = 0; process < number_of_processes; process++) {
+    const int send_size_1 = proc2local_y_gs[process][1];
+    double complex *send_buffer =
+        grid_packed + redistribution->displacements_yz_y[process];
+    const double complex *grid_ptr =
+        grid + proc2local_y_gs[process][0] * my_size_z_rs;
+    for (int index_x = 0; index_x < my_size_x_gs; index_x++) {
+      fft_gpu_launch_transpose_2d(
+          (const double *)(grid_ptr + index_x * gspace_1 * my_size_z_rs),
+          (double *)(send_buffer + index_x * send_size_1), my_size_z_rs,
+          send_size_1, my_size_z_rs, send_size_1 * my_size_x_gs, 2,
+          FFT_STREAM);
+    }
+  }
+}
+
+void collect_y_and_distribute_z_blocked_transpose_unpack_device(
+    const double complex *restrict grid, double complex *restrict transposed,
+    const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
+    void *stream_in) {
+  const int number_of_processes = redistribution->process_grid[0];
+  const int my_size_x_gs = redistribution->my_size_x_gs;
+  const int my_size_z_rs = redistribution->my_size_z_rs;
+  const int gspace_1 = redistribution->npts_global_gspace[1];
+  for (int process = 0; process < number_of_processes; process++) {
+    const int recv_size_1 = proc2local_y_gs[process][1];
+    double complex *transposed_ptr =
+        transposed + proc2local_y_gs[process][0] * my_size_z_rs;
+    const double complex *recv_buffer =
+        grid + redistribution->displacements_yz_y[process];
+    for (int index_x = 0; index_x < my_size_x_gs; index_x++) {
+      fft_gpu_launch_transpose_2d(
+          (const double *)(recv_buffer + index_x * recv_size_1),
+          (double *)(transposed_ptr + index_x * gspace_1 * my_size_z_rs),
+          recv_size_1, my_size_z_rs, my_size_x_gs * recv_size_1, my_size_z_rs, 2,
+          FFT_STREAM);
+    }
+  }
+}
+
 void collect_z_and_distribute_xy_ray_pack_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream_in) {

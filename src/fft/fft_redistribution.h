@@ -216,6 +216,16 @@ void collect_y_and_distribute_z_blocked_unpack_device(
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
     void *stream);
 
+void collect_z_and_distribute_y_blocked_transpose_pack_device(
+    const double complex *restrict grid, double complex *restrict grid_packed,
+    const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
+    void *stream);
+
+void collect_y_and_distribute_z_blocked_transpose_unpack_device(
+    const double complex *restrict grid, double complex *restrict transposed,
+    const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
+    void *stream);
+
 void collect_z_and_distribute_xy_ray_pack_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream);
