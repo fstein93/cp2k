@@ -432,29 +432,44 @@ void fft_gpu_launch_transpose_2d_block(
       element_doubles);
 }
 
-__global__ void transpose_xyz2zyx_kernel(
-    const double *src, double *dst, const int npts_0, const int npts_1,
-    const int npts_2, const long long local_dim_1, const long long local_dim_2,
-    const long long local_dim_transposed_0,
-    const long long local_dim_transposed_2, const int element_doubles) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  const long long total = (long long)npts_0 * npts_1 * npts_2;
-  if (i < total) {
-    const int y = i / (npts_2 * npts_0);
-    const int rem = i % (npts_2 * npts_0);
-    const int c = rem / npts_0;
-    const int r = rem % npts_0;
-    const long long so =
-        ((long long)y * local_dim_2 +
-         (long long)r * local_dim_1 * local_dim_2 + c) *
-        element_doubles;
-    const long long doff =
-        ((long long)y * local_dim_transposed_2 +
-         (long long)c * local_dim_transposed_0 * local_dim_transposed_2 + r) *
-        element_doubles;
-    for (int k = 0; k < element_doubles; k++)
-      dst[doff + k] = src[so + k];
-  }
+__global__ void transpose_xyz2zyx_complex_kernel(
+    const double2 *src, double2 *dst, const int npts_r, const int npts_c,
+    const long long src_r, const long long src_c, const long long src_b,
+    const long long dst_r, const long long dst_c, const long long dst_b) {
+  __shared__ double2 tile[FFT_TRANSPOSE_TILE][FFT_TRANSPOSE_TILE + 1];
+  const int tx = threadIdx.x;
+  const int ty = threadIdx.y;
+  const long long b = blockIdx.z;
+  const int c = blockIdx.x * FFT_TRANSPOSE_TILE + tx;
+  const int r = blockIdx.y * FFT_TRANSPOSE_TILE + ty;
+  if (c < npts_c && r < npts_r)
+    tile[ty][tx] = src[b * src_b + (long long)r * src_r + (long long)c * src_c];
+  __syncthreads();
+  const int c2 = blockIdx.x * FFT_TRANSPOSE_TILE + ty;
+  const int r2 = blockIdx.y * FFT_TRANSPOSE_TILE + tx;
+  if (r2 < npts_r && c2 < npts_c)
+    dst[b * dst_b + (long long)c2 * dst_c + (long long)r2 * dst_r] =
+        tile[tx][ty];
+}
+
+__global__ void transpose_xyz2zyx_double_kernel(
+    const double *src, double *dst, const int npts_r, const int npts_c,
+    const long long src_r, const long long src_c, const long long src_b,
+    const long long dst_r, const long long dst_c, const long long dst_b) {
+  __shared__ double tile[FFT_TRANSPOSE_TILE][FFT_TRANSPOSE_TILE + 1];
+  const int tx = threadIdx.x;
+  const int ty = threadIdx.y;
+  const long long b = blockIdx.z;
+  const int c = blockIdx.x * FFT_TRANSPOSE_TILE + tx;
+  const int r = blockIdx.y * FFT_TRANSPOSE_TILE + ty;
+  if (c < npts_c && r < npts_r)
+    tile[ty][tx] = src[b * src_b + (long long)r * src_r + (long long)c * src_c];
+  __syncthreads();
+  const int c2 = blockIdx.x * FFT_TRANSPOSE_TILE + ty;
+  const int r2 = blockIdx.y * FFT_TRANSPOSE_TILE + tx;
+  if (r2 < npts_r && c2 < npts_c)
+    dst[b * dst_b + (long long)c2 * dst_c + (long long)r2 * dst_r] =
+        tile[tx][ty];
 }
 
 void fft_gpu_launch_transpose_xyz2zyx(
@@ -463,13 +478,26 @@ void fft_gpu_launch_transpose_xyz2zyx(
     const long long local_dim_transposed_0,
     const long long local_dim_transposed_2, const int element_doubles,
     offloadStream_t stream) {
-  const long long total = (long long)npts_0 * npts_1 * npts_2;
-  const int threadsPerBlock = 256;
-  const int numBlocks =
-      (int)((total + threadsPerBlock - 1) / threadsPerBlock);
-  transpose_xyz2zyx_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
-      src, dst, npts_0, npts_1, npts_2, local_dim_1, local_dim_2,
-      local_dim_transposed_0, local_dim_transposed_2, element_doubles);
+  if (npts_0 <= 0 || npts_1 <= 0 || npts_2 <= 0)
+    return;
+  const dim3 block(FFT_TRANSPOSE_TILE, FFT_TRANSPOSE_TILE);
+  const dim3 grid((npts_2 + FFT_TRANSPOSE_TILE - 1) / FFT_TRANSPOSE_TILE,
+                  (npts_0 + FFT_TRANSPOSE_TILE - 1) / FFT_TRANSPOSE_TILE,
+                  npts_1);
+  const long long src_r = local_dim_1 * local_dim_2;
+  const long long src_c = 1;
+  const long long src_b = local_dim_2;
+  const long long dst_r = 1;
+  const long long dst_c = local_dim_transposed_0 * local_dim_transposed_2;
+  const long long dst_b = local_dim_transposed_2;
+  if (element_doubles == 2) {
+    transpose_xyz2zyx_complex_kernel<<<grid, block>>>(
+        (const double2 *)src, (double2 *)dst, npts_0, npts_2, src_r, src_c,
+        src_b, dst_r, dst_c, dst_b);
+  } else {
+    transpose_xyz2zyx_double_kernel<<<grid, block>>>(
+        src, dst, npts_0, npts_2, src_r, src_c, src_b, dst_r, dst_c, dst_b);
+  }
 }
 
 #endif // defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
