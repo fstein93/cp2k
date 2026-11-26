@@ -108,6 +108,28 @@ void fft_free_double(double *buffer);
 void fft_free_complex(double complex *buffer);
 
 /*******************************************************************************
+ * \brief Allocate an integer index buffer using the active backend's host
+ *        allocator (FFTW: fftw_malloc, GPU: offload_host_malloc).
+ * \param size Size in bytes.
+ * \author Frederick Stein
+ ******************************************************************************/
+void *fft_lib_allocate_int(const size_t size);
+
+/*******************************************************************************
+ * \brief Allocate a zero-initialized integer index buffer.
+ * \param size Size in bytes.
+ * \author Frederick Stein
+ ******************************************************************************/
+void *fft_lib_allocate_int_zeroed(const size_t size);
+
+/*******************************************************************************
+ * \brief Free an integer index buffer allocated with fft_lib_allocate_int.
+ * \param ptr Buffer pointer.
+ * \author Frederick Stein
+ ******************************************************************************/
+void fft_lib_free_int(void *ptr);
+
+/*******************************************************************************
  * \brief Register a local 1D C2C FFT.
  * \author Frederick Stein
  ******************************************************************************/

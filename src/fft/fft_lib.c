@@ -329,6 +329,65 @@ void fft_free_double(double *buffer) {
  * \param buffer Buffer pointer.
  * \author Frederick Stein
  ******************************************************************************/
+/*******************************************************************************
+ * \brief Allocate an integer index buffer using the active backend's host
+ *        allocator.
+ * \author Frederick Stein
+ ******************************************************************************/
+void *fft_lib_allocate_int(const size_t size) {
+  switch (fft_lib_choice) {
+  case FFT_LIB_FFTW:
+#if defined(__FFTW3)
+    return fftw_malloc(size);
+#else
+    cp_assert(0 && "FFTW backend not available.");
+    return NULL;
+#endif
+  case FFT_LIB_GPU:
+    // These integer index buffers are staged to the device by the GPU code;
+    // keep them in pageable host memory (pinned memory is not beneficial here
+    // and is incompatible with the mixed host/GPU access pattern).
+    return malloc(size);
+  default:
+    cp_assert(0 && "Unknown FFT library.");
+    return NULL;
+  }
+}
+
+/*******************************************************************************
+ * \brief Allocate a zero-initialized integer index buffer.
+ * \author Frederick Stein
+ ******************************************************************************/
+void *fft_lib_allocate_int_zeroed(const size_t size) {
+  void *ptr = fft_lib_allocate_int(size);
+  memset(ptr, 0, size);
+  return ptr;
+}
+
+/*******************************************************************************
+ * \brief Free an integer index buffer allocated with fft_lib_allocate_int.
+ * \author Frederick Stein
+ ******************************************************************************/
+void fft_lib_free_int(void *ptr) {
+  if (ptr == NULL)
+    return;
+  switch (fft_lib_choice) {
+  case FFT_LIB_FFTW:
+#if defined(__FFTW3)
+    fftw_free(ptr);
+    break;
+#else
+    cp_assert(0 && "FFTW backend not available.");
+    break;
+#endif
+  case FFT_LIB_GPU:
+    free(ptr);
+    break;
+  default:
+    cp_assert(0 && "Unknown FFT library.");
+  }
+}
+
 void fft_free_complex(double complex *buffer) {
   if (fft_lib_choice == FFT_LIB_FFTW) {
     fft_fftw_free_complex(buffer);
