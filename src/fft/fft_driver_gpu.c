@@ -39,7 +39,6 @@ static inline void reorder_gather_index(const double complex *src,
   fft_gpu_ensure_map_size(n);
   int *map = fft_gpu_get_map_buffer();
   offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
-  offloadStreamSynchronize(FFT_STREAM);
   fft_gpu_launch_gather_index((const double *)src, (double *)dst, map, n, scale,
                               conj, FFT_STREAM);
 }
@@ -53,7 +52,6 @@ static inline void reorder_scatter_pairs(const double complex *src,
   fft_gpu_ensure_map_size(2 * n);
   int *map = fft_gpu_get_map_buffer();
   offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int), FFT_STREAM);
-  offloadStreamSynchronize(FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)src, (double *)dst, map, n,
                                scale, conj, false, FFT_STREAM);
 }
@@ -66,7 +64,6 @@ static inline void reorder_scatter_index(const double complex *src,
   fft_gpu_ensure_map_size(n);
   int *map = fft_gpu_get_map_buffer();
   offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
-  offloadStreamSynchronize(FFT_STREAM);
   fft_gpu_launch_scatter_index((const double *)src, (double *)dst, map, n,
                                scale, conj, FFT_STREAM);
 }
@@ -78,7 +75,6 @@ static inline void reorder_scatter_pairs_reverse(
   fft_gpu_ensure_map_size(2 * n);
   int *map = fft_gpu_get_map_buffer();
   offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int), FFT_STREAM);
-  offloadStreamSynchronize(FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)src, (double *)dst, map, n,
                                scale, conj, true, FFT_STREAM);
 }
@@ -270,7 +266,6 @@ static inline void gpu_reorder_gather_host(const double complex *src,
   offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
-  offloadStreamSynchronize(FFT_STREAM);
   fft_gpu_launch_gather_index((const double *)d1, (double *)d2, map, n, scale,
                               false, FFT_STREAM);
   offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double complex),
@@ -314,7 +309,6 @@ static inline void gpu_scatter_index_host(const double complex *src,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
-  offloadStreamSynchronize(FFT_STREAM);
   fft_gpu_launch_scatter_index((const double *)d1, (double *)d2, map, n, 1.0,
                                false, FFT_STREAM);
   offloadMemcpyAsyncDtoH(dst, d2,
@@ -352,7 +346,6 @@ static inline void gpu_scatter_index_pairs_input_host(
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int),
                          FFT_STREAM);
-  offloadStreamSynchronize(FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, 1.0,
                                false, true, FFT_STREAM);
   offloadMemcpyAsyncDtoH(dst, d2,
@@ -392,7 +385,6 @@ static inline void gpu_scatter_index_pairs_host(const double complex *src,
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int),
                          FFT_STREAM);
-  offloadStreamSynchronize(FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, scale,
                                conj, false, FFT_STREAM);
   offloadMemcpyAsyncDtoH(dst, d2,
