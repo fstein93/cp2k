@@ -12,6 +12,8 @@
 #include "fft_lib_fftw.h"
 #include "fft_utils.h"
 
+#include "../offload/offload_library.h"
+
 #include "../base/cp_assert.h"
 #include <math.h>
 #include <stddef.h>
@@ -20,6 +22,34 @@
 #include <string.h>
 
 static int current_grid_id = 1;
+
+/*******************************************************************************
+ * \brief Allocates pinned host memory (zero-initialized).
+ ******************************************************************************/
+static void *host_calloc(const size_t count, const size_t size) {
+  void *ptr = NULL;
+  if (offload_get_chosen_device() >= 0)
+    offload_activate_chosen_device();
+  offload_host_malloc(&ptr, count * size);
+  memset(ptr, 0, count * size);
+  return ptr;
+}
+
+/*******************************************************************************
+ * \brief Allocates pinned host memory.
+ ******************************************************************************/
+static void *host_malloc(const size_t size) {
+  void *ptr = NULL;
+  if (offload_get_chosen_device() >= 0)
+    offload_activate_chosen_device();
+  offload_host_malloc(&ptr, size);
+  return ptr;
+}
+
+/*******************************************************************************
+ * \brief Frees pinned host memory.
+ ******************************************************************************/
+static void host_free(void *ptr) { offload_host_free(ptr); }
 
 // Could be reformulated with Lapack or calculated
 // For orthorhombic cells, this is at the order of
@@ -206,9 +236,9 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
       free(fft_grid->rays_per_process);
       free(fft_grid->index_to_g);
       free(fft_grid->local_index_to_ref_grid);
-      free(fft_grid->index_to_cart);
-      free(fft_grid->index_to_cart_neg);
-      free(fft_grid->index_to_cart_pos);
+      host_free(fft_grid->index_to_cart);
+      host_free(fft_grid->index_to_cart_neg);
+      host_free(fft_grid->index_to_cart_pos);
       free(fft_grid->index_to_ray);
       free(fft_grid->index_to_ray_neg);
       free(fft_grid->index_to_ray_pos);
@@ -783,9 +813,9 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
   free(g->index_to_g);
   free(g->index_to_gsquared);
   free(g->local_index_to_ref_grid);
-  free(g->index_to_cart);
-  free(g->index_to_cart_pos);
-  free(g->index_to_cart_neg);
+  host_free(g->index_to_cart);
+  host_free(g->index_to_cart_pos);
+  host_free(g->index_to_cart_neg);
   free(g->index_to_ray);
   free(g->index_to_ray_pos);
   free(g->index_to_ray_neg);
@@ -1238,9 +1268,9 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   g->number_of_negative_gs_points = nlocal - number_of_positive_gs_points;
 
   int (*bounds_gs)[2] = g->proc2local_gs[me];
-  free(g->index_to_cart);
-  free(g->index_to_cart_pos);
-  free(g->index_to_cart_neg);
+  host_free(g->index_to_cart);
+  host_free(g->index_to_cart_pos);
+  host_free(g->index_to_cart_neg);
   free(g->index_to_ray);
   free(g->index_to_ray_pos);
   free(g->index_to_ray_neg);
@@ -1251,9 +1281,9 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   if (g->use_halfspace) {
     g->index_to_cart = NULL;
     g->index_to_cart_pos =
-        calloc(g->number_of_positive_gs_points, sizeof(int[2]));
+        host_calloc(g->number_of_positive_gs_points, sizeof(int[2]));
     g->index_to_cart_neg =
-        calloc(g->number_of_negative_gs_points, sizeof(int[2]));
+        host_calloc(g->number_of_negative_gs_points, sizeof(int[2]));
     int positive_index = 0;
     int negative_index = 0;
     for (int index = 0; index < nlocal; index++) {
@@ -1281,7 +1311,7 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
       }
     }
   } else {
-    g->index_to_cart = malloc((size_t)nlocal * sizeof(int));
+    g->index_to_cart = host_malloc((size_t)nlocal * sizeof(int));
     g->index_to_cart_pos = NULL;
     g->index_to_cart_neg = NULL;
     for (int index = 0; index < nlocal; index++) {
@@ -1742,9 +1772,9 @@ void grid_create_fft_grid_layout(
   if (use_halfspace) {
     my_fft_grid->index_to_cart = NULL;
     my_fft_grid->index_to_cart_pos =
-        calloc(number_of_positive_gs_points, sizeof(int[2]));
+        host_calloc(number_of_positive_gs_points, sizeof(int[2]));
     my_fft_grid->index_to_cart_neg =
-        calloc(number_of_negative_gs_points, sizeof(int[2]));
+        host_calloc(number_of_negative_gs_points, sizeof(int[2]));
     my_fft_grid->index_to_ray = NULL;
     my_fft_grid->index_to_ray_pos =
         calloc(number_of_positive_gs_points, sizeof(int[2]));
@@ -1752,7 +1782,7 @@ void grid_create_fft_grid_layout(
         calloc(number_of_negative_gs_points, sizeof(int[2]));
   } else {
     my_fft_grid->index_to_cart =
-        calloc(number_of_positive_gs_points, sizeof(int));
+        host_calloc(number_of_positive_gs_points, sizeof(int));
     my_fft_grid->index_to_cart_pos = NULL;
     my_fft_grid->index_to_cart_neg = NULL;
     my_fft_grid->index_to_ray =
@@ -2276,15 +2306,15 @@ void grid_create_fft_grid_layout_from_reference(
         calloc(my_fft_grid->number_of_negative_gs_points, sizeof(int[2]));
     my_fft_grid->index_to_cart = NULL;
     my_fft_grid->index_to_cart_pos =
-        calloc(my_fft_grid->number_of_positive_gs_points, sizeof(int[2]));
+        host_calloc(my_fft_grid->number_of_positive_gs_points, sizeof(int[2]));
     my_fft_grid->index_to_cart_neg =
-        calloc(my_fft_grid->number_of_negative_gs_points, sizeof(int[2]));
+        host_calloc(my_fft_grid->number_of_negative_gs_points, sizeof(int[2]));
   } else {
     my_fft_grid->index_to_ray = calloc(my_fft_grid->npts_gs_local, sizeof(int));
     my_fft_grid->index_to_ray_pos = NULL;
     my_fft_grid->index_to_ray_neg = NULL;
     my_fft_grid->index_to_cart =
-        calloc(my_fft_grid->npts_gs_local, sizeof(int));
+        host_calloc(my_fft_grid->npts_gs_local, sizeof(int));
     my_fft_grid->index_to_cart_pos = NULL;
     my_fft_grid->index_to_cart_neg = NULL;
   }

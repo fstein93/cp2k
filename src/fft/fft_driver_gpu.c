@@ -79,6 +79,403 @@ static inline void reorder_scatter_pairs_reverse(
                                scale, conj, true, FFT_STREAM);
 }
 
+static inline void gpu_transpose_2d_host(
+    const void *src, void *dst, const int number_of_columns,
+    const int number_of_rows, const long long leading_dimension_src,
+    const long long leading_dimension_dst, const int element_doubles) {
+  void *fft_stream = fft_gpu_get_stream();
+  const long long src_extent =
+      (long long)(number_of_rows - 1) * leading_dimension_src +
+      number_of_columns;
+  const long long dst_extent =
+      (long long)(number_of_columns - 1) * leading_dimension_dst +
+      number_of_rows;
+  const long long extent = src_extent > dst_extent ? src_extent : dst_extent;
+  fft_gpu_ensure_buffer_size(
+      element_doubles == 2 ? (int)extent : (int)((extent + 1) / 2));
+  double *d1 = (double *)fft_gpu_get_buffer_1();
+  double *d2 = (double *)fft_gpu_get_buffer_2();
+  offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(d2, dst, dst_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  fft_gpu_launch_transpose_2d(d1, d2, number_of_columns, number_of_rows,
+                              leading_dimension_src, leading_dimension_dst,
+                              element_doubles, FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2, dst_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_transpose_2d_block_host(
+    const void *src, void *dst, const int number_of_columns,
+    const int number_of_rows, const int block_size,
+    const long long total_columns_src, const long long total_block_src,
+    const long long total_columns_dst, const long long total_block_dst,
+    const int element_doubles) {
+  void *fft_stream = fft_gpu_get_stream();
+  const long long src_extent =
+      ((long long)(number_of_rows - 1) * total_columns_src +
+       (number_of_columns - 1)) *
+          total_block_src +
+      block_size;
+  const long long dst_extent =
+      ((long long)(number_of_columns - 1) * total_columns_dst +
+       (number_of_rows - 1)) *
+          total_block_dst +
+      block_size;
+  const long long extent = src_extent > dst_extent ? src_extent : dst_extent;
+  fft_gpu_ensure_buffer_size(
+      element_doubles == 2 ? (int)extent : (int)((extent + 1) / 2));
+  double *d1 = (double *)fft_gpu_get_buffer_1();
+  double *d2 = (double *)fft_gpu_get_buffer_2();
+  offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(d2, dst, dst_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  fft_gpu_launch_transpose_2d_block(
+      d1, d2, number_of_columns, number_of_rows, block_size, total_columns_src,
+      total_block_src, total_columns_dst, total_block_dst, element_doubles,
+      FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2, dst_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_transpose_xyz2zyx_host(
+    const void *src, void *dst, const int npts_0, const int npts_1,
+    const int npts_2, const long long local_dim_1, const long long local_dim_2,
+    const long long local_dim_transposed_0,
+    const long long local_dim_transposed_2, const int element_doubles) {
+  void *fft_stream = fft_gpu_get_stream();
+  const long long src_extent =
+      (long long)(npts_1 - 1) * local_dim_2 +
+      (long long)(npts_0 - 1) * local_dim_1 * local_dim_2 + npts_2;
+  const long long dst_extent =
+      (long long)(npts_1 - 1) * local_dim_transposed_2 +
+      (long long)(npts_2 - 1) * local_dim_transposed_0 *
+          local_dim_transposed_2 +
+      npts_0;
+  const long long extent = src_extent > dst_extent ? src_extent : dst_extent;
+  fft_gpu_ensure_buffer_size(
+      element_doubles == 2 ? (int)extent : (int)((extent + 1) / 2));
+  double *d1 = (double *)fft_gpu_get_buffer_1();
+  double *d2 = (double *)fft_gpu_get_buffer_2();
+  offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(d2, dst, dst_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  fft_gpu_launch_transpose_xyz2zyx(
+      d1, d2, npts_0, npts_1, npts_2, local_dim_1, local_dim_2,
+      local_dim_transposed_0, local_dim_transposed_2, element_doubles,
+      FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2, dst_extent * element_doubles * sizeof(double),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_transpose_local_complex_host(
+    const double complex *restrict grid, double complex *restrict grid_out,
+    const int number_of_columns_grid, const int number_of_rows_grid,
+    const int total_number_of_columns_grid,
+    const int total_number_of_columns_out) {
+  gpu_transpose_2d_host(grid, grid_out, number_of_columns_grid,
+                        number_of_rows_grid, total_number_of_columns_grid,
+                        total_number_of_columns_out, 2);
+}
+
+static inline void gpu_transpose_local_double_host(
+    const double *restrict grid, double *restrict grid_out,
+    const int number_of_columns_grid, const int number_of_rows_grid,
+    const int total_number_of_columns_grid,
+    const int total_number_of_columns_out) {
+  gpu_transpose_2d_host(grid, grid_out, number_of_columns_grid,
+                        number_of_rows_grid, total_number_of_columns_grid,
+                        total_number_of_columns_out, 1);
+}
+
+static inline void gpu_transpose_local_complex_block_host(
+    const double complex *restrict grid, double complex *restrict grid_out,
+    const int number_of_columns_grid, const int number_of_rows_grid,
+    const int block_size, const int total_number_of_columns_grid,
+    const int total_block_size_grid,
+    const int total_number_of_columns_out, const int total_block_size_out) {
+  if (block_size == 1) {
+    gpu_transpose_local_complex_host(grid, grid_out, number_of_columns_grid,
+                                     number_of_rows_grid,
+                                     number_of_columns_grid, number_of_rows_grid);
+    return;
+  }
+  gpu_transpose_2d_block_host(
+      grid, grid_out, number_of_columns_grid, number_of_rows_grid, block_size,
+      total_number_of_columns_grid, total_block_size_grid,
+      total_number_of_columns_out, total_block_size_out, 2);
+}
+
+static inline void gpu_transpose_local_double_block_host(
+    const double *restrict grid, double *restrict grid_out,
+    const int number_of_columns_grid, const int number_of_rows_grid,
+    const int block_size, const int total_number_of_columns_grid,
+    const int total_block_size_grid,
+    const int total_number_of_columns_out,
+    const int total_block_size_out) {
+  if (block_size == 1) {
+    gpu_transpose_local_double_host(grid, grid_out, number_of_columns_grid,
+                                    number_of_rows_grid,
+                                    total_number_of_columns_grid,
+                                    total_number_of_columns_out);
+    return;
+  }
+  gpu_transpose_2d_block_host(
+      grid, grid_out, number_of_columns_grid, number_of_rows_grid, block_size,
+      total_number_of_columns_grid, total_block_size_grid,
+      total_number_of_columns_out, total_block_size_out, 1);
+}
+
+static inline void gpu_transpose_xyz2zyx_complex_host(
+    const double complex *restrict grid, double complex *restrict grid_out,
+    const int npts_0, const int npts_1, const int npts_2,
+    const int local_dim_1, const int local_dim_2,
+    const int local_dim_transposed_0, const int local_dim_transposed_2) {
+  gpu_transpose_xyz2zyx_host(grid, grid_out, npts_0, npts_1, npts_2,
+                             local_dim_1, local_dim_2,
+                             local_dim_transposed_0,
+                             local_dim_transposed_2, 2);
+}
+
+static inline void gpu_transpose_xyz2zyx_double_host(
+    const double *restrict grid, double *restrict grid_out, const int npts_0,
+    const int npts_1, const int npts_2, const int local_dim_1,
+    const int local_dim_2, const int local_dim_transposed_0,
+    const int local_dim_transposed_2) {
+  gpu_transpose_xyz2zyx_host(grid, grid_out, npts_0, npts_1, npts_2,
+                             local_dim_1, local_dim_2,
+                             local_dim_transposed_0,
+                             local_dim_transposed_2, 1);
+}
+
+static inline void gpu_reorder_gather_host(const double complex *src,
+                                           const int *idx,
+                                           double complex *dst, const int n,
+                                           const double scale) {
+  void *fft_stream = fft_gpu_get_stream();
+  double complex *d1 = fft_gpu_get_buffer_1();
+  double complex *d2 = fft_gpu_get_buffer_2();
+  fft_gpu_ensure_map_size(n);
+  int *map = fft_gpu_get_map_buffer();
+  offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
+  fft_gpu_launch_gather_index((const double *)d1, (double *)d2, map, n, scale,
+                              false, FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_copy_scale_host(const double complex *src,
+                                        double complex *dst, const int n,
+                                        const double scale) {
+  void *fft_stream = fft_gpu_get_stream();
+  fft_gpu_ensure_buffer_size(n);
+  double complex *d1 = fft_gpu_get_buffer_1();
+  offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  fft_gpu_launch_scale((double *)d1, scale, n, FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d1, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_scatter_index_host(const double complex *src,
+                                           const int *idx, double complex *dst,
+                                           const int n) {
+  if (n <= 0)
+    return;
+  void *fft_stream = fft_gpu_get_stream();
+  long long dst_extent = 0;
+  for (int i = 0; i < n; i++) {
+    if ((long long)idx[i] + 1 > dst_extent)
+      dst_extent = (long long)idx[i] + 1;
+  }
+  fft_gpu_ensure_buffer_size((int)dst_extent);
+  fft_gpu_ensure_map_size(n);
+  double complex *d1 = fft_gpu_get_buffer_1();
+  double complex *d2 = fft_gpu_get_buffer_2();
+  int *map = fft_gpu_get_map_buffer();
+  offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(d2, dst,
+                         (size_t)dst_extent * sizeof(double complex),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
+  fft_gpu_launch_scatter_index((const double *)d1, (double *)d2, map, n, 1.0,
+                               false, FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2,
+                         (size_t)dst_extent * sizeof(double complex),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_scatter_index_pairs_input_host(
+    const double complex *src, const int (*idx)[2], double complex *dst,
+    const int n) {
+  if (n <= 0)
+    return;
+  long long src_extent = 0, dst_extent = 0;
+  for (int i = 0; i < n; i++) {
+    const int si = idx[i][0];
+    const int di = idx[i][1];
+    if ((long long)si + 1 > src_extent)
+      src_extent = (long long)si + 1;
+    if ((long long)di + 1 > dst_extent)
+      dst_extent = (long long)di + 1;
+  }
+  const long long extent = src_extent > dst_extent ? src_extent : dst_extent;
+  void *fft_stream = fft_gpu_get_stream();
+  fft_gpu_ensure_buffer_size((int)extent);
+  fft_gpu_ensure_map_size(2 * n);
+  double complex *d1 = fft_gpu_get_buffer_1();
+  double complex *d2 = fft_gpu_get_buffer_2();
+  int *map = fft_gpu_get_map_buffer();
+  offloadMemcpyAsyncHtoD(d1, src,
+                         (size_t)src_extent * sizeof(double complex),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(d2, dst,
+                         (size_t)dst_extent * sizeof(double complex),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int),
+                         FFT_STREAM);
+  fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, 1.0,
+                               false, true, FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2,
+                         (size_t)dst_extent * sizeof(double complex),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_scatter_index_pairs_host(const double complex *src,
+                                                const int (*idx)[2],
+                                                double complex *dst,
+                                                const int n, const double scale,
+                                                const bool conj) {
+  if (n <= 0)
+    return;
+  long long src_extent = 0, dst_extent = 0;
+  for (int i = 0; i < n; i++) {
+    const int di = idx[i][0];
+    const int si = idx[i][1];
+    if ((long long)si + 1 > src_extent)
+      src_extent = (long long)si + 1;
+    if ((long long)di + 1 > dst_extent)
+      dst_extent = (long long)di + 1;
+  }
+  const long long extent = src_extent > dst_extent ? src_extent : dst_extent;
+  void *fft_stream = fft_gpu_get_stream();
+  fft_gpu_ensure_buffer_size((int)extent);
+  fft_gpu_ensure_map_size(2 * n);
+  double complex *d1 = fft_gpu_get_buffer_1();
+  double complex *d2 = fft_gpu_get_buffer_2();
+  int *map = fft_gpu_get_map_buffer();
+  offloadMemcpyAsyncHtoD(d1, src,
+                         (size_t)src_extent * sizeof(double complex),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(d2, dst,
+                         (size_t)dst_extent * sizeof(double complex),
+                         FFT_STREAM);
+  offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int),
+                         FFT_STREAM);
+  fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, scale,
+                               conj, false, FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2,
+                         (size_t)dst_extent * sizeof(double complex),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_scale_host(double complex *data, const int n,
+                                  const double scale) {
+  void *fft_stream = fft_gpu_get_stream();
+  double complex *d1 = fft_gpu_get_buffer_1();
+  offloadMemcpyAsyncHtoD(d1, data, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  fft_gpu_launch_scale((double *)d1, scale, n, FFT_STREAM);
+  offloadMemcpyAsyncDtoH(data, d1, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_real_to_complex_host(const double *src,
+                                            double complex *dst, const int n) {
+  void *fft_stream = fft_gpu_get_stream();
+  fft_gpu_ensure_buffer_size((n + 1) / 2);
+  double complex *d1 = fft_gpu_get_buffer_1();
+  double complex *d2 = fft_gpu_get_buffer_2();
+  offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double), FFT_STREAM);
+  fft_gpu_launch_real_to_complex((const double *)d1, (double *)d2, n,
+                                 FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_complex_to_real_host(const double complex *src,
+                                             double *dst, const int n) {
+  void *fft_stream = fft_gpu_get_stream();
+  fft_gpu_ensure_buffer_size(n);
+  double complex *d1 = fft_gpu_get_buffer_1();
+  double complex *d2 = fft_gpu_get_buffer_2();
+  offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
+                         FFT_STREAM);
+  fft_gpu_launch_complex_to_real((const double *)d1, (double *)d2, n,
+                                 FFT_STREAM);
+  offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double), FFT_STREAM);
+  offloadStreamSynchronize(FFT_STREAM);
+}
+
+static inline void gpu_2d_r2c_local_host(
+    const int fft_size[2], const int number_of_ffts, const bool transpose_in,
+    const bool transpose_out, double *grid_in, double complex *grid_out) {
+  fft_gpu_2d_r2c_local(grid_in, (double *)grid_out, true, fft_size,
+                       number_of_ffts, transpose_in, transpose_out);
+}
+
+static inline void gpu_2d_c2r_local_host(
+    const int fft_size[2], const int number_of_ffts, const bool transpose_in,
+    const bool transpose_out, double complex *grid_in, double *grid_out) {
+  fft_gpu_2d_r2c_local((const double *)grid_in, grid_out, false, fft_size,
+                       number_of_ffts, transpose_in, transpose_out);
+}
+
+static inline void gpu_3d_r2c_local_host(
+    const int fft_size[3], const int number_of_ffts, const bool transpose_in,
+    const bool transpose_out, double *grid_in, double complex *grid_out) {
+  fft_gpu_3d_r2c_local(grid_in, (double *)grid_out, true, fft_size,
+                       number_of_ffts, transpose_in, transpose_out);
+}
+
+static inline void gpu_3d_c2r_local_host(
+    const int fft_size[3], const int number_of_ffts, const bool transpose_in,
+    const bool transpose_out, double complex *grid_in, double *grid_out) {
+  fft_gpu_3d_r2c_local((const double *)grid_in, grid_out, false, fft_size,
+                       number_of_ffts, transpose_in, transpose_out);
+}
+
+/*******************************************************************************
+ * \brief Registers all FFTs using a blocked distribution.
+ * \author Frederick Stein
+ ******************************************************************************/
+
+/*******************************************************************************
+ * \brief Registers all FFTs using a blocked distribution.
+ * \author Frederick Stein
+ ******************************************************************************/
+
+/*******************************************************************************
+ * \brief Registers all FFTs using a blocked distribution.
+ * \author Frederick Stein
+ ******************************************************************************/
+
 /*******************************************************************************
  * \brief Registers all FFTs using a blocked distribution.
  * \author Frederick Stein
@@ -696,15 +1093,13 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
       // Perform the first FFT
       if (fft_lib_use_mpi()) {
         if (is_complex) {
-          transpose_local_complex_block(grid_rs, grid_buffer_2, fft_sizes_rs[1],
+          gpu_transpose_local_complex_block_host(grid_rs, grid_buffer_2, fft_sizes_rs[1],
                                         fft_sizes_rs[0], fft_sizes_rs[2],
                                         fft_sizes_rs[1], fft_sizes_rs[2],
                                         fft_sizes_rs[0], fft_sizes_rs[2]);
         } else {
-          const double *grid_rs_double = (const double *)grid_rs;
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
-          transpose_local_complex_block(
+          gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_1, product3(fft_sizes_rs));
+          gpu_transpose_local_complex_block_host(
               grid_buffer_1, grid_buffer_2, fft_sizes_rs[1], fft_sizes_rs[0],
               fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
               fft_sizes_rs[0], fft_sizes_rs[2]);
@@ -727,14 +1122,10 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
           memcpy(grid_buffer_1, grid_rs,
                  product3(fft_sizes_rs) * sizeof(double complex));
         } else {
-          const double *grid_rs_double = (const double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_buffer_1, grid_rs_double)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
+          gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_1, product3(fft_sizes_rs));
         }
 
-        fft_1d_local(true, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_local(true, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                      true, false, fft_sizes_rs[1] * fft_sizes_rs[2],
                      npts_global[0], grid_buffer_1, grid_buffer_2);
 
@@ -747,7 +1138,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
                                                 redistribution, sub_comm[1]);
 
         // Perform the second FFT
-        fft_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+        fft_gpu_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                      true, false, fft_sizes_ms[0] * fft_sizes_ms[2],
                      npts_global[1], grid_buffer_2, grid_buffer_1);
 
@@ -763,21 +1154,16 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
 
     // Perform the third FFT
     if (index_to_cart != NULL) {
-      fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+      fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                    true, false, fft_sizes_gs[0] * fft_sizes_gs[1],
                    npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none) shared(                                 \
-        npts_gs_local, index_to_cart, grid_gs, grid_buffer_2, scaling_factor)
-      for (int index = 0; index < npts_gs_local; index++) {
-        grid_gs[index] = scaling_factor * grid_buffer_2[index_to_cart[index]];
-      }
+      gpu_reorder_gather_host(grid_buffer_2, index_to_cart, grid_gs, npts_gs_local, scaling_factor);
     } else {
-      fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+      fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                    true, false, fft_sizes_gs[0] * fft_sizes_gs[1],
                    npts_global[2], grid_buffer_1, grid_gs);
-      zdscal_(&number_of_points_to_scale, &scaling_factor, grid_gs,
-              &stride_size);
+      gpu_scale_host(grid_gs, number_of_points_to_scale, scaling_factor);
     }
   } else if (proc_grid[0] > 1) {
     cp_assert(fft_sizes_rs[1] == npts_global[1]);
@@ -785,14 +1171,12 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
       // Perform the distributed 3D FFT in one shot
       // First, we need to change to the correct layout (x,y,z_d) -> (z_d,y,x)
       if (is_complex) {
-        transpose_xyz2zyx(grid_rs, grid_buffer_2, fft_sizes_rs[0],
+        gpu_transpose_xyz2zyx_complex_host(grid_rs, grid_buffer_2, fft_sizes_rs[0],
                           fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[1],
                           fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[0]);
       } else {
-        const double *grid_rs_double = (const double *)grid_rs;
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
-          grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
-        transpose_xyz2zyx(grid_buffer_1, grid_buffer_2, fft_sizes_rs[0],
+        gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_1, product3(fft_sizes_rs));
+        gpu_transpose_xyz2zyx_complex_host(grid_buffer_1, grid_buffer_2, fft_sizes_rs[0],
                           fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[1],
                           fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[0]);
       }
@@ -802,32 +1186,23 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
           sub_comm[0], grid_buffer_2, grid_buffer_1);
       // Transpose the data (y_D,z,x) -> (x,y_D,z)
       if (index_to_cart != NULL) {
-#pragma omp parallel for default(none) shared(                                 \
-        npts_gs_local, index_to_cart, grid_buffer_1, grid_gs, scaling_factor)
-        for (int index = 0; index < npts_gs_local; index++) {
-          grid_gs[index] = scaling_factor * grid_buffer_1[index_to_cart[index]];
-        }
+        gpu_reorder_gather_host(grid_buffer_1, index_to_cart, grid_gs, npts_gs_local, scaling_factor);
       } else {
-        transpose_local_complex(grid_buffer_1, grid_gs, fft_sizes_gs[0],
+        gpu_transpose_local_complex_host(grid_buffer_1, grid_gs, fft_sizes_gs[0],
                                 fft_sizes_gs[1] * fft_sizes_gs[2],
                                 fft_sizes_gs[0],
                                 fft_sizes_gs[1] * fft_sizes_gs[2]);
-        zdscal_(&number_of_points_to_scale, &scaling_factor, grid_gs,
-                &stride_size);
+        gpu_scale_host(grid_gs, number_of_points_to_scale, scaling_factor);
       }
     } else {
       if (is_complex) {
         memcpy(grid_buffer_2, grid_rs,
                product3(fft_sizes_rs) * sizeof(double complex));
       } else {
-        const double *grid_rs_double = (const double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_buffer_2, grid_rs_double)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
-          grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
+        gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_2, product3(fft_sizes_rs));
       }
 
-      fft_2d_local(true, (const int[2]){npts_global[0], npts_global[1]},
+      fft_gpu_2d_local(true, (const int[2]){npts_global[0], npts_global[1]},
                    fft_sizes_rs[2], true, false, grid_buffer_2, grid_buffer_1);
 
       // Perform second transpose
@@ -838,21 +1213,16 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
 
       // Perform the third FFT
       if (index_to_cart != NULL) {
-        fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+        fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                      true, false, fft_sizes_gs[0] * fft_sizes_gs[1],
                      npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none) shared(                                 \
-        npts_gs_local, index_to_cart, grid_gs, grid_buffer_2, scaling_factor)
-        for (int index = 0; index < npts_gs_local; index++) {
-          grid_gs[index] = scaling_factor * grid_buffer_2[index_to_cart[index]];
-        }
+        gpu_reorder_gather_host(grid_buffer_2, index_to_cart, grid_gs, npts_gs_local, scaling_factor);
       } else {
-        fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+        fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                      true, false, fft_sizes_gs[0] * fft_sizes_gs[1],
                      npts_global[2], grid_buffer_1, grid_gs);
-        zdscal_(&number_of_points_to_scale, &scaling_factor, grid_gs,
-                &stride_size);
+        gpu_scale_host(grid_gs, number_of_points_to_scale, scaling_factor);
       }
     }
   } else if (proc_grid[1] > 1) {
@@ -860,15 +1230,13 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
       // Perform the first FFT
       if (fft_lib_use_mpi()) {
         if (is_complex) {
-          transpose_local_complex_block(grid_rs, grid_buffer_2, fft_sizes_rs[1],
+          gpu_transpose_local_complex_block_host(grid_rs, grid_buffer_2, fft_sizes_rs[1],
                                         fft_sizes_rs[0], fft_sizes_rs[2],
                                         fft_sizes_rs[1], fft_sizes_rs[2],
                                         fft_sizes_rs[0], fft_sizes_rs[2]);
         } else {
-          const double *grid_rs_double = (const double *)grid_rs;
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
-          transpose_local_complex_block(
+          gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_1, product3(fft_sizes_rs));
+          gpu_transpose_local_complex_block_host(
               grid_buffer_1, grid_buffer_2, fft_sizes_rs[1], fft_sizes_rs[0],
               fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
               fft_sizes_rs[0], fft_sizes_rs[2]);
@@ -887,14 +1255,10 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
           memcpy(grid_buffer_1, grid_rs,
                  product3(fft_sizes_rs) * sizeof(double complex));
         } else {
-          const double *grid_rs_double = (const double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_buffer_1, grid_rs_double)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
+          gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_1, product3(fft_sizes_rs));
         }
 
-        fft_1d_local(true, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_local(true, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                      true, false, fft_sizes_rs[1] * fft_sizes_rs[2],
                      npts_global[0], grid_buffer_1, grid_buffer_2);
 
@@ -907,7 +1271,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
                                                 redistribution, sub_comm[1]);
 
         // Perform the second FFT
-        fft_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
+        fft_gpu_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
                      fft_sizes_ms[0], true, false, grid_buffer_2,
                      grid_buffer_1);
       }
@@ -915,43 +1279,26 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
 
     // Perform the third FFT
     if (index_to_cart != NULL) {
-#pragma omp parallel for default(none) shared(                                 \
-        npts_gs_local, index_to_cart, grid_gs, grid_buffer_1, scaling_factor)
-      for (int index = 0; index < npts_gs_local; index++) {
-        grid_gs[index] = scaling_factor * grid_buffer_1[index_to_cart[index]];
-      }
+      gpu_reorder_gather_host(grid_buffer_1, index_to_cart, grid_gs, npts_gs_local, scaling_factor);
     } else {
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_points_to_scale, grid_gs, grid_buffer_1, scaling_factor)
-      for (int index = 0; index < number_of_points_to_scale; index++) {
-        grid_gs[index] = scaling_factor * grid_buffer_1[index];
-      }
+      gpu_copy_scale_host(grid_buffer_1, grid_gs, number_of_points_to_scale, scaling_factor);
     }
   } else {
     if (is_complex) {
       memcpy(grid_buffer_1, grid_rs,
              product3(fft_sizes_rs) * sizeof(double complex));
     } else {
-      const double *grid_rs_double = (const double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_buffer_1, grid_rs_double)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
-        grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
+      gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_1, product3(fft_sizes_rs));
     }
 
     if (index_to_cart != NULL) {
-      fft_3d_local(true, npts_global, 1, false, false, grid_buffer_1,
+      fft_gpu_3d_local(true, npts_global, 1, false, false, grid_buffer_1,
                    grid_buffer_2);
 
-#pragma omp parallel for default(none) shared(                                 \
-        npts_gs_local, index_to_cart, grid_gs, grid_buffer_2, scaling_factor)
-      for (int index = 0; index < npts_gs_local; index++) {
-        grid_gs[index] = scaling_factor * grid_buffer_2[index_to_cart[index]];
-      }
+      gpu_reorder_gather_host(grid_buffer_2, index_to_cart, grid_gs, npts_gs_local, scaling_factor);
     } else {
-      fft_3d_local(true, npts_global, 1, false, false, grid_buffer_1, grid_gs);
-      zdscal_(&number_of_points_to_scale, &scaling_factor, grid_gs,
-              &stride_size);
+      fft_gpu_3d_local(true, npts_global, 1, false, false, grid_buffer_1, grid_gs);
+      gpu_scale_host(grid_gs, number_of_points_to_scale, scaling_factor);
     }
   }
 
@@ -1264,7 +1611,7 @@ void fft_3d_gpu_fw_r2c_blocked(
         // transpose the last two indices (is cheaper)
         // (x,y_d,z_d) -> (y_d,x,z_d)
         // Padd the z-direction as required by FFTW
-        transpose_local_double_block(
+        gpu_transpose_local_double_block_host(
             grid_rs, (double *)grid_buffer_2, fft_sizes_rs[1], npts_global[0],
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
             2 * npts_global_gspace[0], fft_sizes_rs[2]);
@@ -1280,7 +1627,7 @@ void fft_3d_gpu_fw_r2c_blocked(
         memcpy((double *)grid_buffer_1, grid_rs,
                product3(fft_sizes_rs) * sizeof(double));
 
-        fft_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                          true, false, fft_sizes_rs[1] * fft_sizes_rs[2],
                          npts_global[0] / 2 + 1, (double *)grid_buffer_1,
                          grid_buffer_2);
@@ -1294,7 +1641,7 @@ void fft_3d_gpu_fw_r2c_blocked(
                                                 redistribution, sub_comm[1]);
 
         // Perform the second FFT
-        fft_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+        fft_gpu_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                      true, false, fft_sizes_ms[0] * fft_sizes_ms[2],
                      npts_global[1], grid_buffer_2, grid_buffer_1);
 
@@ -1310,30 +1657,17 @@ void fft_3d_gpu_fw_r2c_blocked(
 
     // Perform the third FFT
     if (index_to_cart_neg != NULL && index_to_cart_pos != NULL) {
-      fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+      fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                    true, false, fft_sizes_gs[0] * fft_sizes_gs[1],
                    npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_cart_pos, grid_gs,              \
-               grid_buffer_2, scaling_factor)
-      for (int index = 0; index < number_of_positive_points; index++) {
-        grid_gs[index_to_cart_pos[index][0]] =
-            scaling_factor * grid_buffer_2[index_to_cart_pos[index][1]];
-      }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_cart_neg, grid_gs,              \
-               grid_buffer_2, scaling_factor)
-      for (int index = 0; index < number_of_negative_points; index++) {
-        grid_gs[index_to_cart_neg[index][0]] =
-            scaling_factor * conj(grid_buffer_2[index_to_cart_neg[index][1]]);
-      }
+      gpu_scatter_index_pairs_host(grid_buffer_2, index_to_cart_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+      gpu_scatter_index_pairs_host(grid_buffer_2, index_to_cart_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     } else {
-      fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+      fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                    true, false, fft_sizes_gs[0] * fft_sizes_gs[1],
                    npts_global[2], grid_buffer_1, grid_gs);
-      zdscal_(&number_of_points_to_scale, &scaling_factor, grid_gs,
-              &stride_size);
+      gpu_scale_host(grid_gs, number_of_points_to_scale, scaling_factor);
     }
   } else if (proc_grid[0] > 1) {
     cp_assert(fft_sizes_rs[1] == npts_global[1]);
@@ -1341,7 +1675,7 @@ void fft_3d_gpu_fw_r2c_blocked(
 
       // We need to reorder the data because the data is padded for the
       // distributed case (x,y,z_d) -> (z_d,y,x)
-      transpose_xyz2zyx_double(grid_rs, (double *)grid_buffer_2, npts_global[0],
+      gpu_transpose_xyz2zyx_double_host(grid_rs, (double *)grid_buffer_2, npts_global[0],
                                npts_global[1], fft_sizes_rs[2], fft_sizes_rs[1],
                                fft_sizes_rs[2], fft_sizes_rs[1],
                                2 * npts_global_gspace[0]);
@@ -1354,22 +1688,10 @@ void fft_3d_gpu_fw_r2c_blocked(
       // Exchange the first two dimensions to arrive at the correct layout
       // Transpose the data (y_D,z,x) -> (x,y_D,z)
       if (index_to_cart_neg != NULL && index_to_cart_pos != NULL) {
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_cart_pos, grid_gs,              \
-               grid_buffer_1, scaling_factor)
-        for (int index = 0; index < number_of_positive_points; index++) {
-          grid_gs[index_to_cart_pos[index][0]] =
-              scaling_factor * grid_buffer_1[index_to_cart_pos[index][1]];
-        }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_cart_neg, grid_gs,              \
-               grid_buffer_1, scaling_factor)
-        for (int index = 0; index < number_of_negative_points; index++) {
-          grid_gs[index_to_cart_neg[index][0]] =
-              scaling_factor * conj(grid_buffer_1[index_to_cart_neg[index][1]]);
-        }
+        gpu_scatter_index_pairs_host(grid_buffer_1, index_to_cart_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+        gpu_scatter_index_pairs_host(grid_buffer_1, index_to_cart_neg, grid_gs, number_of_negative_points, scaling_factor, true);
       } else {
-        transpose_local_complex(grid_buffer_1, grid_gs, fft_sizes_gs[0],
+        gpu_transpose_local_complex_host(grid_buffer_1, grid_gs, fft_sizes_gs[0],
                                 fft_sizes_gs[1] * fft_sizes_gs[2],
                                 fft_sizes_gs[0],
                                 fft_sizes_gs[1] * fft_sizes_gs[2]);
@@ -1396,11 +1718,11 @@ void fft_3d_gpu_fw_r2c_blocked(
                product3(fft_sizes_rs) * sizeof(double));
 
         // Perform the first FFT
-        fft_1d_r2c_local(npts_global[0], npts_global[1] * fft_sizes_rs[2], true,
+        fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * fft_sizes_rs[2], true,
                          false, npts_global[1] * fft_sizes_rs[2],
                          npts_global[0] / 2 + 1, (double *)grid_buffer_1,
                          grid_buffer_2);
-        fft_1d_local(true, npts_global[1],
+        fft_gpu_1d_local(true, npts_global[1],
                      npts_global_gspace[0] * fft_sizes_rs[2], true, false,
                      npts_global_gspace[0] * fft_sizes_rs[2], npts_global[1],
                      grid_buffer_2, grid_buffer_1);
@@ -1414,30 +1736,17 @@ void fft_3d_gpu_fw_r2c_blocked(
 
       // Perform the third FFT
       if (index_to_cart_neg != NULL) {
-        fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+        fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                      true, false, fft_sizes_gs[0] * fft_sizes_gs[1],
                      npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_cart_pos, grid_gs,              \
-               grid_buffer_2, scaling_factor)
-        for (int index = 0; index < number_of_positive_points; index++) {
-          grid_gs[index_to_cart_pos[index][0]] =
-              scaling_factor * grid_buffer_2[index_to_cart_pos[index][1]];
-        }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_cart_neg, grid_gs,              \
-               grid_buffer_2, scaling_factor)
-        for (int index = 0; index < number_of_negative_points; index++) {
-          grid_gs[index_to_cart_neg[index][0]] =
-              scaling_factor * conj(grid_buffer_2[index_to_cart_neg[index][1]]);
-        }
+        gpu_scatter_index_pairs_host(grid_buffer_2, index_to_cart_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+        gpu_scatter_index_pairs_host(grid_buffer_2, index_to_cart_neg, grid_gs, number_of_negative_points, scaling_factor, true);
       } else {
-        fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+        fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                      true, false, fft_sizes_gs[0] * fft_sizes_gs[1],
                      npts_global[2], grid_buffer_1, grid_gs);
-        zdscal_(&number_of_points_to_scale, &scaling_factor, grid_gs,
-                &stride_size);
+        gpu_scale_host(grid_gs, number_of_points_to_scale, scaling_factor);
       }
     }
   } else if (proc_grid[1] > 1) {
@@ -1449,14 +1758,14 @@ void fft_3d_gpu_fw_r2c_blocked(
         // transpose the last two indices (is cheaper)
         // (x,y_d,z_d) -> (y_d,x,z_d)
         // Padd the z-direction as required by FFTW
-        transpose_local_double_block(
+        gpu_transpose_local_double_block_host(
             grid_rs, (double *)grid_buffer_2, fft_sizes_rs[1], npts_global[0],
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
             2 * npts_global_gspace[0], fft_sizes_rs[2]);
         fft_cufftmp_mpi_2d_r2c_distributed((const int[2]){npts_global[1], npts_global[0]},
                                fft_sizes_rs[2], sub_comm[1],
                                (double *)grid_buffer_2, grid_buffer_1);
-        fft_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+        fft_gpu_1d_local(true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                      false, false, npts_global[2], npts_global[2],
                      grid_buffer_1, grid_buffer_2);
         grid_result = grid_buffer_2;
@@ -1465,7 +1774,7 @@ void fft_3d_gpu_fw_r2c_blocked(
         memcpy((double *)grid_buffer_1, grid_rs,
                product3(fft_sizes_rs) * sizeof(double));
 
-        fft_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                          true, false, fft_sizes_rs[1] * fft_sizes_rs[2],
                          npts_global[0] / 2 + 1, (double *)grid_buffer_1,
                          grid_buffer_2);
@@ -1479,7 +1788,7 @@ void fft_3d_gpu_fw_r2c_blocked(
                                                 redistribution, sub_comm[1]);
 
         // Perform the second FFT
-        fft_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
+        fft_gpu_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
                      fft_sizes_gs[0], true, false, grid_buffer_2,
                      grid_buffer_1);
         grid_result = grid_buffer_1;
@@ -1488,26 +1797,10 @@ void fft_3d_gpu_fw_r2c_blocked(
 
     // Perform the third FFT
     if (index_to_cart_neg != NULL && index_to_cart_pos != NULL) {
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_cart_pos, grid_gs, grid_result, \
-               scaling_factor)
-      for (int index = 0; index < number_of_positive_points; index++) {
-        grid_gs[index_to_cart_pos[index][0]] =
-            scaling_factor * grid_result[index_to_cart_pos[index][1]];
-      }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_cart_neg, grid_gs, grid_result, \
-               scaling_factor)
-      for (int index = 0; index < number_of_negative_points; index++) {
-        grid_gs[index_to_cart_neg[index][0]] =
-            scaling_factor * conj(grid_result[index_to_cart_neg[index][1]]);
-      }
+      gpu_scatter_index_pairs_host(grid_result, index_to_cart_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+      gpu_scatter_index_pairs_host(grid_result, index_to_cart_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     } else {
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_points_to_scale, grid_gs, grid_result, scaling_factor)
-      for (int index = 0; index < number_of_points_to_scale; index++) {
-        grid_gs[index] = scaling_factor * grid_result[index];
-      }
+      gpu_copy_scale_host(grid_result, grid_gs, number_of_points_to_scale, scaling_factor);
     }
   } else {
     double complex *grid_result = NULL;
@@ -1529,13 +1822,13 @@ void fft_3d_gpu_fw_r2c_blocked(
         memcpy((double *)grid_buffer_1, grid_rs,
                product3(fft_sizes_rs) * sizeof(double));
 
-        fft_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                          true, true, fft_sizes_rs[1] * fft_sizes_rs[2],
                          fft_sizes_rs[1] * fft_sizes_rs[2],
                          (double *)grid_buffer_1, grid_buffer_2);
 
         // Perform the second FFT
-        fft_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
+        fft_gpu_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
                      fft_sizes_gs[0], false, false, grid_buffer_2,
                      grid_buffer_1);
         grid_result = grid_buffer_1;
@@ -1544,26 +1837,10 @@ void fft_3d_gpu_fw_r2c_blocked(
 
     // Perform the third FFT
     if (index_to_cart_neg != NULL && index_to_cart_pos != NULL) {
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_cart_pos, grid_gs, grid_result, \
-               scaling_factor)
-      for (int index = 0; index < number_of_positive_points; index++) {
-        grid_gs[index_to_cart_pos[index][0]] =
-            scaling_factor * grid_result[index_to_cart_pos[index][1]];
-      }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_cart_neg, grid_gs, grid_result, \
-               scaling_factor)
-      for (int index = 0; index < number_of_negative_points; index++) {
-        grid_gs[index_to_cart_neg[index][0]] =
-            scaling_factor * conj(grid_result[index_to_cart_neg[index][1]]);
-      }
+      gpu_scatter_index_pairs_host(grid_result, index_to_cart_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+      gpu_scatter_index_pairs_host(grid_result, index_to_cart_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     } else {
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_points_to_scale, grid_gs, grid_result, scaling_factor)
-      for (int index = 0; index < number_of_points_to_scale; index++) {
-        grid_gs[index] = scaling_factor * grid_result[index];
-      }
+      gpu_copy_scale_host(grid_result, grid_gs, number_of_points_to_scale, scaling_factor);
     }
   }
 
@@ -1906,18 +2183,14 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     if (index_to_cart != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_local_gpts, index_to_cart, grid_buffer_1, grid_gs)
-      for (int i = 0; i < number_of_local_gpts; i++) {
-        grid_buffer_1[index_to_cart[i]] = grid_gs[i];
-      }
+      gpu_scatter_index_host(grid_gs, index_to_cart, grid_buffer_1, number_of_local_gpts);
     } else {
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
     }
 
     // Perform the first FFT in z-direction
-    fft_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+    fft_gpu_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                  false, true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                  grid_buffer_1, grid_buffer_2);
 
@@ -1938,28 +2211,24 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
             false, (const int[2]){npts_global[1], npts_global[0]},
             fft_sizes_rs[2], sub_comm[1], grid_buffer_2, grid_buffer_1);
         if (is_complex) {
-          transpose_local_complex_block(grid_buffer_1, grid_rs, fft_sizes_rs[0],
+          gpu_transpose_local_complex_block_host(grid_buffer_1, grid_rs, fft_sizes_rs[0],
                                         fft_sizes_rs[1], fft_sizes_rs[2],
                                         fft_sizes_rs[0], fft_sizes_rs[2],
                                         fft_sizes_rs[1], fft_sizes_rs[2]);
         } else {
-          transpose_local_complex_block(
+          gpu_transpose_local_complex_block_host(
               grid_buffer_1, grid_buffer_2, fft_sizes_rs[0], fft_sizes_rs[1],
               fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
               fft_sizes_rs[1], fft_sizes_rs[2]);
 
-          double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_rs_double[i] = creal(grid_buffer_2[i]);
+          gpu_complex_to_real_host(grid_buffer_2, (double *)grid_rs, product3(fft_sizes_rs));
         }
       } else {
         collect_y_and_distribute_z_blocked_unpack(
             grid_buffer_1, grid_buffer_2, redistribution, proc2local_y_gs);
 
         // Perform the second FFT and one transposition (z_D,x_D,y)->(y,z_D,x_D)
-        fft_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+        fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                      false, true, npts_global[1],
                      fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_2,
                      grid_buffer_1);
@@ -1973,17 +2242,13 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
             grid_buffer_2, grid_buffer_1, redistribution, proc2local_x_gs);
 
         // Perform the third FFT and one transposition (y_D,z_D,x)->(x,y_D,z_D)
-        fft_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                      false, true, npts_global[0],
                      fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_1,
                      is_complex ? grid_rs : grid_buffer_2);
 
         if (!is_complex) {
-          double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_rs_double[i] = creal(grid_buffer_2[i]);
+          gpu_complex_to_real_host(grid_buffer_2, (double *)grid_rs, product3(fft_sizes_rs));
         }
       }
     }
@@ -1992,13 +2257,9 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
       if (index_to_cart != NULL) {
         memset(grid_buffer_1, 0,
                product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_local_gpts, index_to_cart, grid_buffer_2, grid_gs)
-        for (int i = 0; i < number_of_local_gpts; i++) {
-          grid_buffer_2[index_to_cart[i]] = grid_gs[i];
-        }
+        gpu_scatter_index_host(grid_gs, index_to_cart, grid_buffer_2, number_of_local_gpts);
       } else {
-        transpose_local_complex(
+        gpu_transpose_local_complex_host(
             grid_gs, grid_buffer_2, fft_sizes_gs[1] * fft_sizes_gs[2],
             fft_sizes_gs[0], fft_sizes_gs[1] * fft_sizes_gs[2],
             fft_sizes_gs[0]);
@@ -2011,35 +2272,27 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
       // Transpose back (z_d,y,x) -> (x,y,z_d)
 
       if (is_complex) {
-        transpose_xyz2zyx(grid_buffer_1, grid_rs, fft_sizes_rs[2],
+        gpu_transpose_xyz2zyx_complex_host(grid_buffer_1, grid_rs, fft_sizes_rs[2],
                           fft_sizes_rs[1], fft_sizes_rs[0], fft_sizes_rs[1],
                           fft_sizes_rs[0], fft_sizes_rs[1], fft_sizes_rs[2]);
       } else {
-        transpose_xyz2zyx(grid_buffer_1, grid_buffer_2, fft_sizes_rs[2],
+        gpu_transpose_xyz2zyx_complex_host(grid_buffer_1, grid_buffer_2, fft_sizes_rs[2],
                           fft_sizes_rs[1], fft_sizes_rs[0], fft_sizes_rs[1],
                           fft_sizes_rs[0], fft_sizes_rs[1], fft_sizes_rs[2]);
-        double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
-          grid_rs_double[i] = creal(grid_buffer_2[i]);
+        gpu_complex_to_real_host(grid_buffer_2, (double *)grid_rs, product3(fft_sizes_rs));
       }
     } else {
       if (index_to_cart != NULL) {
         memset(grid_buffer_1, 0,
                product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_local_gpts, index_to_cart, grid_buffer_1, grid_gs)
-        for (int i = 0; i < number_of_local_gpts; i++) {
-          grid_buffer_1[index_to_cart[i]] = grid_gs[i];
-        }
+        gpu_scatter_index_host(grid_gs, index_to_cart, grid_buffer_1, number_of_local_gpts);
       } else {
         memcpy(grid_buffer_1, grid_gs,
                product3(fft_sizes_gs) * sizeof(double complex));
       }
 
       // Perform the first FFT and one transposition (x,y_d,z)->(z,x,y_d)
-      fft_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+      fft_gpu_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                    false, true, npts_global[2],
                    fft_sizes_gs[0] * fft_sizes_gs[1], grid_buffer_1,
                    grid_buffer_2);
@@ -2053,26 +2306,18 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
 
       // Perform the second FFT and one transposition (z_d,x,y)->(x,y,z_d)
 
-      fft_2d_local(false, (const int[2]){npts_global[0], npts_global[1]},
+      fft_gpu_2d_local(false, (const int[2]){npts_global[0], npts_global[1]},
                    fft_sizes_ms[2], false, true, grid_buffer_2,
                    is_complex ? grid_rs : grid_buffer_1);
 
       if (!is_complex) {
-        double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
-          grid_rs_double[i] = creal(grid_buffer_1[i]);
+        gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
       }
     }
   } else if (proc_grid[1] > 1) {
     if (index_to_cart != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_local_gpts, index_to_cart, grid_buffer_1, grid_gs)
-      for (int i = 0; i < number_of_local_gpts; i++) {
-        grid_buffer_1[index_to_cart[i]] = grid_gs[i];
-      }
+      gpu_scatter_index_host(grid_gs, index_to_cart, grid_buffer_1, number_of_local_gpts);
     } else {
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
@@ -2088,25 +2333,21 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
             (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
             sub_comm[1], grid_buffer_1, grid_buffer_2);
         if (is_complex) {
-          transpose_local_complex_block(grid_buffer_2, grid_rs, fft_sizes_rs[0],
+          gpu_transpose_local_complex_block_host(grid_buffer_2, grid_rs, fft_sizes_rs[0],
                                         fft_sizes_rs[1], fft_sizes_rs[2],
                                         fft_sizes_rs[0], fft_sizes_rs[2],
                                         fft_sizes_rs[1], fft_sizes_rs[2]);
         } else {
-          transpose_local_complex_block(
+          gpu_transpose_local_complex_block_host(
               grid_buffer_2, grid_buffer_1, fft_sizes_rs[0], fft_sizes_rs[1],
               fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
               fft_sizes_rs[1], fft_sizes_rs[2]);
 
-          double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_rs_double[i] = creal(grid_buffer_1[i]);
+          gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
         }
       } else {
         // Perform the first FFT in z-direction
-        fft_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
+        fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
                      fft_sizes_gs[0], false, true, grid_buffer_1,
                      grid_buffer_2);
 
@@ -2120,42 +2361,30 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
 
         // Perform the third FFT and one transposition (y_D,z_D,x)->(x,y_D,z_D)
 
-        fft_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                      false, true, npts_global[0],
                      fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_2,
                      is_complex ? grid_rs : grid_buffer_1);
 
         if (!is_complex) {
-          double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_rs_double[i] = creal(grid_buffer_1[i]);
+          gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
         }
       }
     }
   } else {
     if (index_to_cart != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_local_gpts, index_to_cart, grid_buffer_1, grid_gs)
-      for (int i = 0; i < number_of_local_gpts; i++) {
-        grid_buffer_1[index_to_cart[i]] = grid_gs[i];
-      }
+      gpu_scatter_index_host(grid_gs, index_to_cart, grid_buffer_1, number_of_local_gpts);
     } else {
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
     }
 
-    fft_3d_local(false, npts_global, 1, false, false, grid_buffer_1,
+    fft_gpu_3d_local(false, npts_global, 1, false, false, grid_buffer_1,
                  is_complex ? grid_rs : grid_buffer_2);
 
     if (!is_complex) {
-      double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
-        grid_rs_double[i] = creal(grid_buffer_2[i]);
+      gpu_complex_to_real_host(grid_buffer_2, (double *)grid_rs, product3(fft_sizes_rs));
     }
   }
 
@@ -2457,11 +2686,7 @@ void fft_3d_gpu_bw_c2r_blocked(
 
   if (index_to_cart_pos != NULL) {
     memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_cart_pos, grid_gs, grid_buffer_1)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_1[index_to_cart_pos[i][1]] = grid_gs[index_to_cart_pos[i][0]];
-    }
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
   } else {
     memcpy(grid_buffer_1, grid_gs,
            product3(fft_sizes_gs) * sizeof(double complex));
@@ -2476,19 +2701,14 @@ void fft_3d_gpu_bw_c2r_blocked(
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     if (index_to_cart_pos != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_cart_pos, grid_gs, grid_buffer_1)
-      for (int i = 0; i < number_of_positive_points; i++) {
-        grid_buffer_1[index_to_cart_pos[i][1]] =
-            grid_gs[index_to_cart_pos[i][0]];
-      }
+      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
     } else {
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
     }
 
     // Perform the first FFT in z-direction (x_d,y_d,z)->(z,x_d,y_d)
-    fft_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+    fft_gpu_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                  false, true, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                  grid_buffer_1, grid_buffer_2);
 
@@ -2508,7 +2728,7 @@ void fft_3d_gpu_bw_c2r_blocked(
         fft_cufftmp_mpi_2d_c2r_distributed((const int[2]){npts_global[1], npts_global[0]},
                                fft_sizes_rs[2], sub_comm[1], grid_buffer_2,
                                (double *)grid_buffer_1);
-        transpose_local_double_block(
+        gpu_transpose_local_double_block_host(
             (const double *)grid_buffer_1, grid_rs, npts_global[0],
             fft_sizes_rs[1], fft_sizes_rs[2], 2 * npts_global_gspace[0],
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2]);
@@ -2517,7 +2737,7 @@ void fft_3d_gpu_bw_c2r_blocked(
             grid_buffer_1, grid_buffer_2, redistribution, proc2local_y_gs);
 
         // Perform the second FFT and one transposition (x,z,y)->(y,x,z)
-        fft_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+        fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                      false, true, npts_global[1],
                      fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_2,
                      grid_buffer_1);
@@ -2529,7 +2749,7 @@ void fft_3d_gpu_bw_c2r_blocked(
             grid_buffer_2, grid_buffer_1, redistribution, proc2local_x_gs);
 
         // Perform the third FFT and one transposition (y,x,z)->(z,y,x)
-        fft_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                          false, true, npts_global[0] / 2 + 1,
                          fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_1,
                          grid_rs);
@@ -2541,14 +2761,9 @@ void fft_3d_gpu_bw_c2r_blocked(
       if (index_to_cart_pos != NULL) {
         memset(grid_buffer_1, 0,
                product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_cart_pos, grid_gs, grid_buffer_2)
-        for (int i = 0; i < number_of_positive_points; i++) {
-          grid_buffer_2[index_to_cart_pos[i][1]] =
-              grid_gs[index_to_cart_pos[i][0]];
-        }
+        gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_2, number_of_positive_points);
       } else {
-        transpose_local_complex(
+        gpu_transpose_local_complex_host(
             grid_gs, grid_buffer_2, fft_sizes_gs[1] * fft_sizes_gs[2],
             fft_sizes_gs[0], fft_sizes_gs[1] * fft_sizes_gs[2],
             fft_sizes_gs[0]);
@@ -2559,7 +2774,7 @@ void fft_3d_gpu_bw_c2r_blocked(
           (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
           sub_comm[0], grid_buffer_2, (double *)grid_buffer_1);
       // Swap indices back (z_d,y,x) -> (x,y,z_d)
-      transpose_xyz2zyx_double((const double *)grid_buffer_1, grid_rs,
+      gpu_transpose_xyz2zyx_double_host((const double *)grid_buffer_1, grid_rs,
                                fft_sizes_rs[2], fft_sizes_rs[1], npts_global[0],
                                fft_sizes_rs[1], 2 * npts_global_gspace[0],
                                fft_sizes_rs[1], fft_sizes_rs[2]);
@@ -2567,19 +2782,14 @@ void fft_3d_gpu_bw_c2r_blocked(
       if (index_to_cart_pos != NULL) {
         memset(grid_buffer_1, 0,
                product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_cart_pos, grid_gs, grid_buffer_1)
-        for (int i = 0; i < number_of_positive_points; i++) {
-          grid_buffer_1[index_to_cart_pos[i][1]] =
-              grid_gs[index_to_cart_pos[i][0]];
-        }
+        gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
       } else {
         memcpy(grid_buffer_1, grid_gs,
                product3(fft_sizes_gs) * sizeof(double complex));
       }
 
       // Perform the first FFT and one transposition (x,y_d,z)->(z,x,y_d)
-      fft_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+      fft_gpu_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                    false, true, npts_global[2],
                    fft_sizes_gs[0] * fft_sizes_gs[1], grid_buffer_1,
                    grid_buffer_2);
@@ -2608,12 +2818,12 @@ void fft_3d_gpu_bw_c2r_blocked(
         memcpy(grid_rs, grid_buffer_1, product3(fft_sizes_rs) * sizeof(double));
       } else {
         // Perform the second FFT and one transposition (z_d,x,y)->(y,z_d,x)
-        fft_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+        fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                      false, true, npts_global[1],
                      fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_2,
                      grid_buffer_1);
         // Perform the second FFT and one transposition (y,z_d,x) -> (x,y,z_d)
-        fft_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                          false, true, npts_global[0] / 2 + 1,
                          fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_1,
                          grid_rs);
@@ -2622,12 +2832,7 @@ void fft_3d_gpu_bw_c2r_blocked(
   } else if (proc_grid[1] > 1) {
     if (index_to_cart_pos != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_cart_pos, grid_gs, grid_buffer_1)
-      for (int i = 0; i < number_of_positive_points; i++) {
-        grid_buffer_1[index_to_cart_pos[i][1]] =
-            grid_gs[index_to_cart_pos[i][0]];
-      }
+      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
     } else {
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
@@ -2636,7 +2841,7 @@ void fft_3d_gpu_bw_c2r_blocked(
     if (fft_sizes_rs[2] > 0) {
       if (fft_lib_use_mpi()) {
         // Perform the first FFT in z-direction (x_d,y,z)->(x_d,y,z)
-        fft_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
+        fft_gpu_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                      false, false, npts_global[2], npts_global[2],
                      grid_buffer_1, grid_buffer_2);
 
@@ -2646,13 +2851,13 @@ void fft_3d_gpu_bw_c2r_blocked(
         fft_cufftmp_mpi_2d_c2r_distributed((const int[2]){npts_global[1], npts_global[0]},
                                fft_sizes_rs[2], sub_comm[1], grid_buffer_2,
                                (double *)grid_buffer_1);
-        transpose_local_double_block(
+        gpu_transpose_local_double_block_host(
             (const double *)grid_buffer_1, grid_rs, npts_global[0],
             fft_sizes_rs[1], fft_sizes_rs[2], 2 * npts_global_gspace[0],
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2]);
       } else {
         // Perform the first FFT in z-direction (x_d,y_d,z)->(z,x_d,y_d)
-        fft_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
+        fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
                      fft_sizes_gs[0], false, true, grid_buffer_1,
                      grid_buffer_2);
 
@@ -2663,7 +2868,7 @@ void fft_3d_gpu_bw_c2r_blocked(
             grid_buffer_1, grid_buffer_2, redistribution, proc2local_x_gs);
 
         // Perform the third FFT and one transposition (y,x,z)->(z,y,x)
-        fft_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+        fft_gpu_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                          false, true, npts_global[0] / 2 + 1,
                          fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_2,
                          grid_rs);
@@ -2672,12 +2877,7 @@ void fft_3d_gpu_bw_c2r_blocked(
   } else {
     if (index_to_cart_pos != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_cart_pos, grid_gs, grid_buffer_1)
-      for (int i = 0; i < number_of_positive_points; i++) {
-        grid_buffer_1[index_to_cart_pos[i][1]] =
-            grid_gs[index_to_cart_pos[i][0]];
-      }
+      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
     } else {
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
@@ -2699,11 +2899,11 @@ void fft_3d_gpu_bw_c2r_blocked(
              product3(fft_sizes_rs) * sizeof(double));
     } else {
       // Perform the first two FFTs
-      fft_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
+      fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
                    npts_global_gspace[0], false, false, grid_buffer_1,
                    grid_buffer_2);
       // And the R2C FFT separately to get rid of additional transposition steps
-      fft_1d_c2r_local(npts_global[0], npts_global[1] * npts_global[2], true,
+      fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * npts_global[2], true,
                        true, npts_global[1] * npts_global[2],
                        npts_global[1] * npts_global[2], grid_buffer_2, grid_rs);
     }
@@ -2986,15 +3186,13 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
         // transpose the last two indices (is cheaper)
         // (x,y_d,z_d) -> (y_d,x,z_d)
         if (is_complex) {
-          transpose_local_complex_block(grid_rs, grid_buffer_1, fft_sizes_rs[1],
+          gpu_transpose_local_complex_block_host(grid_rs, grid_buffer_1, fft_sizes_rs[1],
                                         fft_sizes_rs[0], fft_sizes_rs[2],
                                         fft_sizes_rs[1], fft_sizes_rs[2],
                                         fft_sizes_rs[0], fft_sizes_rs[2]);
         } else {
-          const double *grid_rs_double = (const double *)grid_rs;
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
-          transpose_local_complex_block(
+          gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_2, product3(fft_sizes_rs));
+          gpu_transpose_local_complex_block_host(
               grid_buffer_2, grid_buffer_1, fft_sizes_rs[1], fft_sizes_rs[0],
               fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
               fft_sizes_rs[0], fft_sizes_rs[2]);
@@ -3020,15 +3218,11 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
         memcpy(grid_buffer_2, grid_rs,
                product3(fft_sizes_rs) * sizeof(double complex));
       } else {
-        const double *grid_rs_double = (const double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_buffer_2, grid_rs_double)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
-          grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
+        gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_2, product3(fft_sizes_rs));
       }
 
       // Perform the first FFT (x,y_d,z_d) -> (y_d,z_d,x)
-      fft_1d_local(true, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+      fft_gpu_1d_local(true, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                    true, false, fft_sizes_rs[1] * fft_sizes_rs[2],
                    npts_global[0], grid_buffer_2, grid_buffer_1);
 
@@ -3041,7 +3235,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                                               redistribution, sub_comm[1]);
 
       // Perform the second FFT (y,z_d,x_d) -> (z_d,x_d,y)
-      fft_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+      fft_gpu_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                    true, false, fft_sizes_ms[0] * fft_sizes_ms[2],
                    npts_global[1], grid_buffer_1, grid_buffer_2);
 
@@ -3055,28 +3249,20 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     }
 
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
-    fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
+    fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none) shared(                                 \
-        npts_gs_local, grid_gs, grid_buffer_2, scaling_factor, index_to_ray)
-    for (int index = 0; index < npts_gs_local; index++) {
-      grid_gs[index] = scaling_factor * grid_buffer_2[index_to_ray[index]];
-    }
+    gpu_reorder_gather_host(grid_buffer_2, index_to_ray, grid_gs, npts_gs_local, scaling_factor);
   } else if (proc_grid[0] > 1) {
     if (is_complex) {
       memcpy(grid_buffer_1, grid_rs,
              product3(fft_sizes_rs) * sizeof(double complex));
     } else {
-      const double *grid_rs_double = (const double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_buffer_1, grid_rs_double)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
-        grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
+      gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_1, product3(fft_sizes_rs));
     }
 
     // Now, we only need a local 2D FFT (x,y,z_d) -> (z_d,x,y)
-    fft_2d_local(true, (const int[2]){npts_global[0], npts_global[1]},
+    fft_gpu_2d_local(true, (const int[2]){npts_global[0], npts_global[1]},
                  fft_sizes_ms[2], true, false, grid_buffer_1, grid_buffer_2);
 
     // Perform second transpose (z_d,x,y) -> (z,xy_d)
@@ -3088,15 +3274,10 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                                            redistribution);
 
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
-    fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
+    fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none)                                         \
-    shared(npts_gs_local, grid_gs, grid_buffer_2, scaling_factor,              \
-               index_to_ray, my_process)
-    for (int index = 0; index < npts_gs_local; index++) {
-      grid_gs[index] = scaling_factor * grid_buffer_2[index_to_ray[index]];
-    }
+    gpu_reorder_gather_host(grid_buffer_2, index_to_ray, grid_gs, npts_gs_local, scaling_factor);
   } else if (proc_grid[1] > 1) {
     if (fft_lib_use_mpi()) {
       if (fft_sizes_rs[2] > 0) {
@@ -3104,15 +3285,13 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
         // transpose the last two indices (is cheaper)
         // (x,y_d,z_d) -> (y_d,x,z_d)
         if (is_complex) {
-          transpose_local_complex_block(grid_rs, grid_buffer_1, fft_sizes_rs[1],
+          gpu_transpose_local_complex_block_host(grid_rs, grid_buffer_1, fft_sizes_rs[1],
                                         fft_sizes_rs[0], fft_sizes_rs[2],
                                         fft_sizes_rs[1], fft_sizes_rs[2],
                                         fft_sizes_rs[0], fft_sizes_rs[2]);
         } else {
-          const double *grid_rs_double = (const double *)grid_rs;
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
-          transpose_local_complex_block(
+          gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_2, product3(fft_sizes_rs));
+          gpu_transpose_local_complex_block_host(
               grid_buffer_2, grid_buffer_1, fft_sizes_rs[1], fft_sizes_rs[0],
               fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
               fft_sizes_rs[0], fft_sizes_rs[2]);
@@ -3138,15 +3317,11 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
         memcpy(grid_buffer_2, grid_rs,
                product3(fft_sizes_rs) * sizeof(double complex));
       } else {
-        const double *grid_rs_double = (const double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_buffer_2, grid_rs_double)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
-          grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
+        gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_2, product3(fft_sizes_rs));
       }
 
       // Perform the first FFT (x,y_d,z_d) -> (y_d,z_d,x)
-      fft_1d_local(true, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+      fft_gpu_1d_local(true, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                    true, false, fft_sizes_rs[1] * fft_sizes_rs[2],
                    npts_global[0], grid_buffer_2, grid_buffer_1);
 
@@ -3159,7 +3334,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                                               redistribution, sub_comm[1]);
 
       // Perform the second FFT (y,z_d,x_d) -> (z_d,x_d,y)
-      fft_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+      fft_gpu_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                    true, false, fft_sizes_ms[0] * fft_sizes_ms[2],
                    npts_global[1], grid_buffer_1, grid_buffer_2);
 
@@ -3173,33 +3348,21 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     }
 
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
-    fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
+    fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none) shared(                                 \
-        npts_gs_local, grid_gs, grid_buffer_2, scaling_factor, index_to_ray)
-    for (int index = 0; index < npts_gs_local; index++) {
-      grid_gs[index] = scaling_factor * grid_buffer_2[index_to_ray[index]];
-    }
+    gpu_reorder_gather_host(grid_buffer_2, index_to_ray, grid_gs, npts_gs_local, scaling_factor);
   } else {
     if (is_complex) {
       memcpy(grid_buffer_2, grid_rs,
              product3(fft_sizes_rs) * sizeof(double complex));
     } else {
-      const double *grid_rs_double = (const double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_buffer_2, grid_rs_double)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
-        grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
+      gpu_real_to_complex_host((const double *)grid_rs, grid_buffer_2, product3(fft_sizes_rs));
     }
 
-    fft_3d_local(true, npts_global, 1, false, false, grid_buffer_2,
+    fft_gpu_3d_local(true, npts_global, 1, false, false, grid_buffer_2,
                  grid_buffer_1);
-#pragma omp parallel for default(none) shared(                                 \
-        npts_gs_local, grid_gs, grid_buffer_1, scaling_factor, index_to_ray)
-    for (int index = 0; index < npts_gs_local; index++) {
-      grid_gs[index] = scaling_factor * grid_buffer_1[index_to_ray[index]];
-    }
+    gpu_reorder_gather_host(grid_buffer_1, index_to_ray, grid_gs, npts_gs_local, scaling_factor);
   }
 
   fft_stop_timer(handle2);
@@ -3477,7 +3640,7 @@ void fft_3d_gpu_fw_r2c_ray(
       if (fft_sizes_rs[2] > 0) {
         // Perform the first two FFTs in x- and y-direction
         // Transpose to prepare distributed FFT (x,y_d,z_d) -> (y_d,x,z_d)
-        transpose_local_double_block(
+        gpu_transpose_local_double_block_host(
             grid_rs, (double *)grid_buffer_1, fft_sizes_rs[1], npts_global[0],
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
             2 * npts_global_gspace[0], fft_sizes_rs[2]);
@@ -3499,7 +3662,7 @@ void fft_3d_gpu_fw_r2c_ray(
                                              redistribution);
 
       // Perform the third FFT (z,xy_d) -> (xy_d,z)
-      fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
     } else {
@@ -3507,7 +3670,7 @@ void fft_3d_gpu_fw_r2c_ray(
              product3(fft_sizes_rs) * sizeof(double));
 
       // Perform the first FFT (x,y_d,z_d) -> (y_d,z_d,x)
-      fft_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true,
+      fft_gpu_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true,
                        false, fft_sizes_rs[1] * fft_sizes_rs[2],
                        npts_global[0] / 2 + 1, (double *)grid_buffer_2,
                        grid_buffer_1);
@@ -3521,7 +3684,7 @@ void fft_3d_gpu_fw_r2c_ray(
                                               redistribution, sub_comm[1]);
 
       // Perform the second FFT (y,z_d,x_d) -> (z_d,x_d,y)
-      fft_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+      fft_gpu_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                    true, false, fft_sizes_ms[0] * fft_sizes_ms[2],
                    npts_global[1], grid_buffer_1, grid_buffer_2);
 
@@ -3534,25 +3697,13 @@ void fft_3d_gpu_fw_r2c_ray(
                                              redistribution);
 
       // Perform the third FFT (z,xy_d) -> (xy_d,z)
-      fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
     }
 
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_ray_pos, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_positive_points; index++) {
-      grid_gs[index_to_ray_pos[index][0]] =
-          scaling_factor * grid_buffer_2[index_to_ray_pos[index][1]];
-    }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_ray_neg, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_negative_points; index++) {
-      grid_gs[index_to_ray_neg[index][0]] =
-          scaling_factor * conj(grid_buffer_2[index_to_ray_neg[index][1]]);
-    }
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
   } else if (proc_grid[0] > 1) {
     if (fft_lib_has_guru_interface()) {
       memcpy((double *)grid_buffer_1, grid_rs,
@@ -3576,12 +3727,12 @@ void fft_3d_gpu_fw_r2c_ray(
 
       // The first two FFTs can be performed locally
       // FFTs (x,y,z_d) -> (y,z_d,x)
-      fft_1d_r2c_local(npts_global[0], npts_global[1] * fft_sizes_ms[2], true,
+      fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * fft_sizes_ms[2], true,
                        false, npts_global[1] * fft_sizes_ms[2],
                        npts_global[0] / 2 + 1, (double *)grid_buffer_2,
                        grid_buffer_1);
       // second FFT (y,z_d,x) -> (z_d,x,y)
-      fft_1d_local(true, npts_global[1],
+      fft_gpu_1d_local(true, npts_global[1],
                    npts_global_gspace[0] * fft_sizes_ms[2], true, false,
                    npts_global_gspace[0] * fft_sizes_ms[2], npts_global[1],
                    grid_buffer_1, grid_buffer_2);
@@ -3596,29 +3747,17 @@ void fft_3d_gpu_fw_r2c_ray(
                                            redistribution);
 
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
-    fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
+    fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_ray_pos, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_positive_points; index++) {
-      grid_gs[index_to_ray_pos[index][0]] =
-          scaling_factor * grid_buffer_2[index_to_ray_pos[index][1]];
-    }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_ray_neg, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_negative_points; index++) {
-      grid_gs[index_to_ray_neg[index][0]] =
-          scaling_factor * conj(grid_buffer_2[index_to_ray_neg[index][1]]);
-    }
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
   } else if (proc_grid[1] > 1) {
     if (fft_lib_use_mpi()) {
       if (fft_sizes_rs[2] > 0) {
         // Perform the first two FFTs in x- and y-direction
         // Transpose to prepare distributed FFT (x,y_d,z_d) -> (y_d,x,z_d)
-        transpose_local_double_block(
+        gpu_transpose_local_double_block_host(
             grid_rs, (double *)grid_buffer_1, fft_sizes_rs[1], npts_global[0],
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
             2 * npts_global_gspace[0], fft_sizes_rs[2]);
@@ -3640,7 +3779,7 @@ void fft_3d_gpu_fw_r2c_ray(
                                              redistribution);
 
       // Perform the third FFT (z,xy_d) -> (xy_d,z)
-      fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
     } else {
@@ -3648,7 +3787,7 @@ void fft_3d_gpu_fw_r2c_ray(
              product3(fft_sizes_rs) * sizeof(double));
 
       // Perform the first FFT (x,y_d,z_d) -> (y_d,z_d,x)
-      fft_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true,
+      fft_gpu_1d_r2c_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true,
                        false, fft_sizes_rs[1] * fft_sizes_rs[2],
                        npts_global[0] / 2 + 1, (double *)grid_buffer_2,
                        grid_buffer_1);
@@ -3662,7 +3801,7 @@ void fft_3d_gpu_fw_r2c_ray(
                                               redistribution, sub_comm[1]);
 
       // Perform the second FFT (y,z_d,x_d) -> (z_d,x_d,y)
-      fft_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+      fft_gpu_1d_local(true, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                    true, false, fft_sizes_ms[0] * fft_sizes_ms[2],
                    npts_global[1], grid_buffer_1, grid_buffer_2);
 
@@ -3675,25 +3814,13 @@ void fft_3d_gpu_fw_r2c_ray(
                                              redistribution);
 
       // Perform the third FFT (z,xy_d) -> (xy_d,z)
-      fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
     }
 
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_ray_pos, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_positive_points; index++) {
-      grid_gs[index_to_ray_pos[index][0]] =
-          scaling_factor * grid_buffer_2[index_to_ray_pos[index][1]];
-    }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_ray_neg, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_negative_points; index++) {
-      grid_gs[index_to_ray_neg[index][0]] =
-          scaling_factor * conj(grid_buffer_2[index_to_ray_neg[index][1]]);
-    }
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
   } else {
     if (fft_lib_has_guru_interface()) {
       memcpy((double *)grid_buffer_2, grid_rs,
@@ -3713,31 +3840,19 @@ void fft_3d_gpu_fw_r2c_ray(
              product3(fft_sizes_rs) * sizeof(double));
 
       // FFTs (x,y,z_d) -> (y,z_d,x)
-      fft_1d_r2c_local(npts_global[0], npts_global[1] * npts_global[2], true,
+      fft_gpu_1d_r2c_local(npts_global[0], npts_global[1] * npts_global[2], true,
                        true, npts_global[1] * npts_global[2],
                        npts_global[1] * npts_global[2], (double *)grid_buffer_1,
                        grid_buffer_2);
       // second FFT (y,z_d,x) -> (z_d,x,y)
-      fft_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
+      fft_gpu_2d_local(true, (const int[2]){npts_global[1], npts_global[2]},
                    npts_global_gspace[0], false, false, grid_buffer_2,
                    grid_buffer_1);
     }
 
 // Copy to the ray format
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_ray_pos, grid_gs,               \
-               grid_buffer_1, scaling_factor)
-    for (int index = 0; index < number_of_positive_points; index++) {
-      grid_gs[index_to_ray_pos[index][0]] =
-          scaling_factor * grid_buffer_1[index_to_ray_pos[index][1]];
-    }
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_negative_points, index_to_ray_neg, grid_gs,               \
-               grid_buffer_1, scaling_factor)
-    for (int index = 0; index < number_of_negative_points; index++) {
-      grid_gs[index_to_ray_neg[index][0]] =
-          scaling_factor * conj(grid_buffer_1[index_to_ray_neg[index][1]]);
-    }
+    gpu_scatter_index_pairs_host(grid_buffer_1, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+    gpu_scatter_index_pairs_host(grid_buffer_1, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
   }
 
   fft_stop_timer(handle2);
@@ -4034,7 +4149,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     }
     if (fft_lib_use_mpi()) {
       // Perform the first FFT in z-direction
-      fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
 
@@ -4056,26 +4171,22 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
             fft_sizes_rs[2], sub_comm[1], grid_buffer_1, grid_buffer_2);
 
         if (is_complex) {
-          transpose_local_complex_block(grid_buffer_2, grid_rs, fft_sizes_rs[0],
+          gpu_transpose_local_complex_block_host(grid_buffer_2, grid_rs, fft_sizes_rs[0],
                                         fft_sizes_rs[1], fft_sizes_rs[2],
                                         fft_sizes_rs[0], fft_sizes_rs[2],
                                         fft_sizes_rs[1], fft_sizes_rs[2]);
         } else {
-          transpose_local_complex_block(
+          gpu_transpose_local_complex_block_host(
               grid_buffer_2, grid_buffer_1, fft_sizes_rs[0], fft_sizes_rs[1],
               fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
               fft_sizes_rs[1], fft_sizes_rs[2]);
 
-          double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_rs_double[i] = creal(grid_buffer_1[i]);
+          gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
         }
       }
     } else {
       // Perform the first FFT (xy_d,z) -> (z,xy_d)
-      fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
 
@@ -4088,7 +4199,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
                                              redistribution);
 
       // Perform the second FFT (z_d,x_d,y) -> (y,z_d,x_d)
-      fft_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+      fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                    false, true, npts_global[1],
                    fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_1,
                    grid_buffer_2);
@@ -4102,17 +4213,13 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
           grid_buffer_1, grid_buffer_2, redistribution, proc2local_x_gs);
 
       // Perform the third FFT (y_d,z_d,x) -> (x,y_d,z_d)
-      fft_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+      fft_gpu_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                    false, true, npts_global[0],
                    fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_2,
                    is_complex ? grid_rs : grid_buffer_1);
 
       if (!is_complex) {
-        double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
-          grid_rs_double[i] = creal(grid_buffer_1[i]);
+        gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
       }
     }
   } else if (proc_grid[0] > 1) {
@@ -4124,7 +4231,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
       grid_buffer_1[index_to_ray[i]] = grid_gs[i];
     }
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
-    fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+    fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
 
     // Perform transpose (z,xy_d) -> (z_d,x,y)
@@ -4136,15 +4243,11 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
                                            redistribution);
 
     // Perform the second FFT
-    fft_2d_local(false, (const int[2]){npts_global[0], npts_global[1]},
+    fft_gpu_2d_local(false, (const int[2]){npts_global[0], npts_global[1]},
                  fft_sizes_rs[2], false, true, grid_buffer_1,
                  is_complex ? grid_rs : grid_buffer_2);
     if (!is_complex) {
-      double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
-        grid_rs_double[i] = creal(grid_buffer_2[i]);
+      gpu_complex_to_real_host(grid_buffer_2, (double *)grid_rs, product3(fft_sizes_rs));
     }
   } else if (proc_grid[1] > 1) {
     memset(grid_buffer_1, 0,
@@ -4156,7 +4259,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     }
     if (fft_lib_use_mpi()) {
       // Perform the first FFT in z-direction
-      fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
 
@@ -4178,26 +4281,22 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
             fft_sizes_rs[2], sub_comm[1], grid_buffer_1, grid_buffer_2);
 
         if (is_complex) {
-          transpose_local_complex_block(grid_buffer_2, grid_rs, fft_sizes_rs[0],
+          gpu_transpose_local_complex_block_host(grid_buffer_2, grid_rs, fft_sizes_rs[0],
                                         fft_sizes_rs[1], fft_sizes_rs[2],
                                         fft_sizes_rs[0], fft_sizes_rs[2],
                                         fft_sizes_rs[1], fft_sizes_rs[2]);
         } else {
-          transpose_local_complex_block(
+          gpu_transpose_local_complex_block_host(
               grid_buffer_2, grid_buffer_1, fft_sizes_rs[0], fft_sizes_rs[1],
               fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
               fft_sizes_rs[1], fft_sizes_rs[2]);
 
-          double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
-            grid_rs_double[i] = creal(grid_buffer_1[i]);
+          gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
         }
       }
     } else {
       // Perform the first FFT (xy_d,z) -> (z,xy_d)
-      fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
 
@@ -4210,7 +4309,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
                                              redistribution);
 
       // Perform the second FFT (z_d,x_d,y) -> (y,z_d,x_d)
-      fft_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+      fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                    false, true, npts_global[1],
                    fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_1,
                    grid_buffer_2);
@@ -4224,16 +4323,12 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
           grid_buffer_1, grid_buffer_2, redistribution, proc2local_x_gs);
 
       // Perform the third FFT (y_d,z_d,x) -> (x,y_d,z_d)
-      fft_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
+      fft_gpu_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
                    false, true, npts_global[0],
                    fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_2,
                    is_complex ? grid_rs : grid_buffer_1);
       if (!is_complex) {
-        double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
-          grid_rs_double[i] = creal(grid_buffer_1[i]);
+        gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
       }
     }
   } else {
@@ -4246,16 +4341,12 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     }
 
     if (is_complex) {
-      fft_3d_local(false, npts_global, 1, false, false, grid_buffer_2, grid_rs);
+      fft_gpu_3d_local(false, npts_global, 1, false, false, grid_buffer_2, grid_rs);
     } else {
-      fft_3d_local(false, npts_global, 1, false, false, grid_buffer_2,
+      fft_gpu_3d_local(false, npts_global, 1, false, false, grid_buffer_2,
                    grid_buffer_1);
 
-      double *grid_rs_double = (double *)grid_rs;
-#pragma omp parallel for default(none)                                         \
-    shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
-        grid_rs_double[i] = creal(grid_buffer_1[i]);
+      gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
     }
   }
 
@@ -4534,14 +4625,10 @@ void fft_3d_gpu_bw_c2r_ray(
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_ray_pos, grid_buffer_1, grid_gs)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_1[index_to_ray_pos[i][1]] = grid_gs[index_to_ray_pos[i][0]];
-    }
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_points);
     if (fft_lib_use_mpi()) {
       // Perform the first FFT in x-direction
-      fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
 
@@ -4561,14 +4648,14 @@ void fft_3d_gpu_bw_c2r_ray(
         fft_cufftmp_mpi_2d_c2r_distributed((const int[2]){npts_global[1], npts_global[0]},
                                fft_sizes_rs[2], sub_comm[1], grid_buffer_1,
                                (double *)grid_buffer_2);
-        transpose_local_double_block(
+        gpu_transpose_local_double_block_host(
             (const double *)grid_buffer_2, grid_rs, npts_global[0],
             fft_sizes_rs[1], fft_sizes_rs[2], 2 * npts_global_gspace[0],
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2]);
       }
     } else {
       // Perform the first FFT (xy_d,z) -> (z,xy_d)
-      fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
 
@@ -4581,7 +4668,7 @@ void fft_3d_gpu_bw_c2r_ray(
                                              redistribution);
 
       // Perform the second FFT (z_d,x_d,y) -> (y,z_d,x_d)
-      fft_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+      fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                    false, true, npts_global[1],
                    fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_1,
                    grid_buffer_2);
@@ -4594,7 +4681,7 @@ void fft_3d_gpu_bw_c2r_ray(
           grid_buffer_1, grid_buffer_2, redistribution, proc2local_x_gs);
 
       // Perform the third FFT (y_d,z_d,x) -> (x,y_d,z_d)
-      fft_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false,
+      fft_gpu_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false,
                        true, npts_global[0] / 2 + 1,
                        fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_2,
                        grid_rs);
@@ -4603,13 +4690,9 @@ void fft_3d_gpu_bw_c2r_ray(
 
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_ray_pos, grid_buffer_1, grid_gs)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_1[index_to_ray_pos[i][1]] = grid_gs[index_to_ray_pos[i][0]];
-    }
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_points);
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
-    fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+    fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
 
     // Perform transpose (z,xy_d) -> (z_d,x,y)
@@ -4639,12 +4722,12 @@ void fft_3d_gpu_bw_c2r_ray(
              product3(fft_sizes_rs) * sizeof(double));
     } else {
       // second FFT (z_d,x,y) -> (y,z_d,x)
-      fft_1d_local(false, npts_global[1],
+      fft_gpu_1d_local(false, npts_global[1],
                    npts_global_gspace[0] * fft_sizes_ms[2], false, true,
                    npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2],
                    grid_buffer_1, grid_buffer_2);
       // third FFT (y,z_d,x) -> (x,y,z_d)
-      fft_1d_c2r_local(npts_global[0], npts_global[1] * fft_sizes_ms[2], false,
+      fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * fft_sizes_ms[2], false,
                        true, npts_global[0] / 2 + 1,
                        npts_global[1] * fft_sizes_ms[2], grid_buffer_2,
                        grid_rs);
@@ -4652,14 +4735,10 @@ void fft_3d_gpu_bw_c2r_ray(
   } else if (proc_grid[1] > 1) {
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_ray_pos, grid_buffer_1, grid_gs)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_1[index_to_ray_pos[i][1]] = grid_gs[index_to_ray_pos[i][0]];
-    }
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_points);
     if (fft_lib_use_mpi()) {
       // Perform the first FFT in x-direction
-      fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
 
@@ -4679,14 +4758,14 @@ void fft_3d_gpu_bw_c2r_ray(
         fft_cufftmp_mpi_2d_c2r_distributed((const int[2]){npts_global[1], npts_global[0]},
                                fft_sizes_rs[2], sub_comm[1], grid_buffer_1,
                                (double *)grid_buffer_2);
-        transpose_local_double_block(
+        gpu_transpose_local_double_block_host(
             (const double *)grid_buffer_2, grid_rs, npts_global[0],
             fft_sizes_rs[1], fft_sizes_rs[2], 2 * npts_global_gspace[0],
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2]);
       }
     } else {
       // Perform the first FFT (xy_d,z) -> (z,xy_d)
-      fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
+      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                    npts_global[2], npts_global[2], grid_buffer_1,
                    grid_buffer_2);
 
@@ -4699,7 +4778,7 @@ void fft_3d_gpu_bw_c2r_ray(
                                              redistribution);
 
       // Perform the second FFT (z_d,x_d,y) -> (y,z_d,x_d)
-      fft_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
+      fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
                    false, true, npts_global[1],
                    fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_1,
                    grid_buffer_2);
@@ -4712,7 +4791,7 @@ void fft_3d_gpu_bw_c2r_ray(
           grid_buffer_1, grid_buffer_2, redistribution, proc2local_x_gs);
 
       // Perform the third FFT (y_d,z_d,x) -> (x,y_d,z_d)
-      fft_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false,
+      fft_gpu_1d_c2r_local(npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false,
                        true, npts_global[0] / 2 + 1,
                        fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_2,
                        grid_rs);
@@ -4720,11 +4799,7 @@ void fft_3d_gpu_bw_c2r_ray(
   } else {
     memset(grid_buffer_2, 0,
            product3(npts_global_gspace) * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_ray_pos, grid_buffer_2, grid_gs)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_2[index_to_ray_pos[i][1]] = grid_gs[index_to_ray_pos[i][0]];
-    }
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_2, number_of_positive_points);
     if (fft_lib_has_guru_interface()) {
       // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
       fft_iodim dims[3] = {
@@ -4737,11 +4812,11 @@ void fft_3d_gpu_bw_c2r_ray(
                    grid_rs);
     } else {
       // second FFT (z_d,x,y) -> (y,z_d,x)
-      fft_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
+      fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
                    npts_global_gspace[0], false, false, grid_buffer_2,
                    grid_buffer_1);
       // third FFT (y,z_d,x) -> (x,y,z_d)
-      fft_1d_c2r_local(npts_global[0], npts_global[1] * npts_global[2], true,
+      fft_gpu_1d_c2r_local(npts_global[0], npts_global[1] * npts_global[2], true,
                        true, npts_global[1] * npts_global[2],
                        npts_global[1] * npts_global[2], grid_buffer_1, grid_rs);
     }
