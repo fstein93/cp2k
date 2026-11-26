@@ -24,32 +24,21 @@
 static int current_grid_id = 1;
 
 /*******************************************************************************
- * \brief Allocates pinned host memory (zero-initialized).
+ * \brief Allocates host memory (zero-initialized).
  ******************************************************************************/
 static void *host_calloc(const size_t count, const size_t size) {
-  void *ptr = NULL;
-  if (offload_get_chosen_device() >= 0)
-    offload_activate_chosen_device();
-  offload_host_malloc(&ptr, count * size);
-  memset(ptr, 0, count * size);
-  return ptr;
+  return calloc(count, size);
 }
 
 /*******************************************************************************
- * \brief Allocates pinned host memory.
+ * \brief Allocates host memory.
  ******************************************************************************/
-static void *host_malloc(const size_t size) {
-  void *ptr = NULL;
-  if (offload_get_chosen_device() >= 0)
-    offload_activate_chosen_device();
-  offload_host_malloc(&ptr, size);
-  return ptr;
-}
+static void *host_malloc(const size_t size) { return malloc(size); }
 
 /*******************************************************************************
- * \brief Frees pinned host memory.
+ * \brief Frees host memory.
  ******************************************************************************/
-static void host_free(void *ptr) { offload_host_free(ptr); }
+static void host_free(void *ptr) { free(ptr); }
 
 // Could be reformulated with Lapack or calculated
 // For orthorhombic cells, this is at the order of
