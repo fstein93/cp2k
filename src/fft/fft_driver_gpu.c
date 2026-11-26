@@ -1268,12 +1268,10 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
           FFT_D2H(grid_gs, dfin,
                   (size_t)npts_gs_local * sizeof(double complex));
         } else {
-          fft_gpu_launch_transpose_2d(
-              (double *)dout, (double *)dfin, fft_sizes_gs[0],
+          fft_gpu_launch_transpose_2d_scale(
+              (const double *)dout, (double *)dfin, fft_sizes_gs[0],
               fft_sizes_gs[1] * fft_sizes_gs[2], fft_sizes_gs[0],
-              fft_sizes_gs[1] * fft_sizes_gs[2], 2, FFT_STREAM);
-          fft_gpu_launch_scale((double *)dfin, scaling_factor,
-                               number_of_points_to_scale, FFT_STREAM);
+              fft_sizes_gs[1] * fft_sizes_gs[2], 2, scaling_factor, FFT_STREAM);
           FFT_D2H(grid_gs, dfin,
                   (size_t)number_of_points_to_scale * sizeof(double complex));
         }
