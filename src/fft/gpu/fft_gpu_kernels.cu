@@ -192,51 +192,81 @@ void fft_gpu_launch_ray_unpack_z_xy(
 
 __global__ void gather_index_kernel(const double *src, double *dst,
                                     const int *idx, const int n,
-                                    const double scale, const bool conj) {
+                                    const double scale, const bool conj,
+                                    const int element_doubles,
+                                    const int idx_offset) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
   if (i < n) {
-    const int j = idx[i];
-    double re = src[2 * j];
-    double im = src[2 * j + 1];
-    if (conj)
-      im = -im;
-    dst[2 * i] = scale * re;
-    dst[2 * i + 1] = scale * im;
+    const int j = idx[i] + idx_offset;
+    if (element_doubles == 2) {
+      double re = src[2 * j];
+      double im = src[2 * j + 1];
+      if (conj)
+        im = -im;
+      dst[2 * i] = scale * re;
+      dst[2 * i + 1] = scale * im;
+    } else {
+      dst[i] = scale * src[j];
+    }
   }
+}
+
+void fft_gpu_launch_gather_index_ed(const double *src, double *dst,
+                                    const int *idx, const int n,
+                                    const double scale, const bool conj,
+                                    const int element_doubles,
+                                    const int idx_offset,
+                                    offloadStream_t stream) {
+  const int threadsPerBlock = 256;
+  const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
+  gather_index_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
+      src, dst, idx, n, scale, conj, element_doubles, idx_offset);
 }
 
 void fft_gpu_launch_gather_index(const double *src, double *dst, const int *idx,
                                  const int n, const double scale,
                                  const bool conj, offloadStream_t stream) {
-  const int threadsPerBlock = 256;
-  const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
-  gather_index_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
-      src, dst, idx, n, scale, conj);
+  fft_gpu_launch_gather_index_ed(src, dst, idx, n, scale, conj, 2, 0, stream);
 }
 
 __global__ void scatter_index_kernel(const double *src, double *dst,
                                      const int *idx, const int n,
-                                     const double scale, const bool conj) {
+                                     const double scale, const bool conj,
+                                     const int element_doubles,
+                                     const int idx_offset) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
   if (i < n) {
-    double re = src[2 * i];
-    double im = src[2 * i + 1];
-    if (conj)
-      im = -im;
-    const int j = idx[i];
-    dst[2 * j] = scale * re;
-    dst[2 * j + 1] = scale * im;
+    const int j = idx[i] + idx_offset;
+    if (element_doubles == 2) {
+      double re = src[2 * i];
+      double im = src[2 * i + 1];
+      if (conj)
+        im = -im;
+      dst[2 * j] = scale * re;
+      dst[2 * j + 1] = scale * im;
+    } else {
+      dst[j] = scale * src[i];
+    }
   }
+}
+
+void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
+                                     const int *idx, const int n,
+                                     const double scale, const bool conj,
+                                     const int element_doubles,
+                                     const int idx_offset,
+                                     offloadStream_t stream) {
+  const int threadsPerBlock = 256;
+  const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
+  scatter_index_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
+      src, dst, idx, n, scale, conj, element_doubles, idx_offset);
 }
 
 void fft_gpu_launch_scatter_index(const double *src, double *dst,
                                   const int *idx, const int n,
                                   const double scale, const bool conj,
                                   offloadStream_t stream) {
-  const int threadsPerBlock = 256;
-  const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
-  scatter_index_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
-      src, dst, idx, n, scale, conj);
+  fft_gpu_launch_scatter_index_ed(src, dst, idx, n, scale, conj, 2, 0, stream);
 }
 
 __global__ void scatter_pairs_kernel(const double *src, double *dst,

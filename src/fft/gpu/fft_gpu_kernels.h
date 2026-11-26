@@ -64,10 +64,24 @@ void fft_gpu_launch_gather_index(const double *src, double *dst, const int *idx,
                                  const int n, const double scale,
                                  const bool conj, offloadStream_t stream);
 
+void fft_gpu_launch_gather_index_ed(const double *src, double *dst,
+                                    const int *idx, const int n,
+                                    const double scale, const bool conj,
+                                    const int element_doubles,
+                                    const int idx_offset,
+                                    offloadStream_t stream);
+
 void fft_gpu_launch_scatter_index(const double *src, double *dst,
                                   const int *idx, const int n,
                                   const double scale, const bool conj,
                                   offloadStream_t stream);
+
+void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
+                                     const int *idx, const int n,
+                                     const double scale, const bool conj,
+                                     const int element_doubles,
+                                     const int idx_offset,
+                                     offloadStream_t stream);
 
 void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
                                   const int *pairs, const int n,
