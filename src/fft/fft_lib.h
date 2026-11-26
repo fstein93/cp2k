@@ -13,12 +13,7 @@
 #include <complex.h>
 #include <stdbool.h>
 
-typedef enum {
-  FFT_LIB_FFTW,
-  FFT_LIB_GPU,
-  FFT_LIB_CUFFTMP,
-  FFT_LIB_DEFAULT
-} fft_lib;
+typedef enum { FFT_LIB_FFTW, FFT_LIB_GPU, FFT_LIB_DEFAULT } fft_lib;
 
 /*******************************************************************************
  * \brief Initialize the FFT library (if not done externally).
@@ -51,6 +46,12 @@ int fft_lib_backend_in_use();
  * \author Frederick Stein
  ******************************************************************************/
 bool fft_lib_use_mpi();
+
+/*******************************************************************************
+ * \brief Whether the device-resident GPU driver is the active FFT driver.
+ * \author Frederick Stein
+ ******************************************************************************/
+bool fft_lib_use_gpu_driver();
 
 /*******************************************************************************
  * \brief Inquire the availability of the Guru interface.
