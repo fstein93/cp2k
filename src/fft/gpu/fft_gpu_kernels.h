@@ -97,6 +97,12 @@ void fft_gpu_launch_transpose_2d(const double *src, double *dst,
                                  const int element_doubles,
                                  offloadStream_t stream);
 
+void fft_gpu_launch_transpose_2d_scale(
+    const double *src, double *dst, const int number_of_columns,
+    const int number_of_rows, const long long leading_dimension_src,
+    const long long leading_dimension_dst, const int element_doubles,
+    const double scale, offloadStream_t stream);
+
 void fft_gpu_launch_transpose_2d_block(
     const double *src, double *dst, const int number_of_columns,
     const int number_of_rows, const int block_size,
