@@ -74,6 +74,29 @@ void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
                                   const double scale, const bool conj,
                                   const bool reverse, offloadStream_t stream);
 
+
+void fft_gpu_launch_transpose_2d(const double *src, double *dst,
+                                 const int number_of_columns,
+                                 const int number_of_rows,
+                                 const long long leading_dimension_src,
+                                 const long long leading_dimension_dst,
+                                 const int element_doubles,
+                                 offloadStream_t stream);
+
+void fft_gpu_launch_transpose_2d_block(
+    const double *src, double *dst, const int number_of_columns,
+    const int number_of_rows, const int block_size,
+    const long long total_columns_src, const long long total_block_src,
+    const long long total_columns_dst, const long long total_block_dst,
+    const int element_doubles, offloadStream_t stream);
+
+void fft_gpu_launch_transpose_xyz2zyx(
+    const double *src, double *dst, const int npts_0, const int npts_1,
+    const int npts_2, const long long local_dim_1, const long long local_dim_2,
+    const long long local_dim_transposed_0,
+    const long long local_dim_transposed_2, const int element_doubles,
+    offloadStream_t stream);
+
 #ifdef __cplusplus
 }
 #endif

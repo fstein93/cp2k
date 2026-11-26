@@ -282,6 +282,118 @@ void fft_gpu_launch_scale(double *data, const double scale, const int ngpts,
   scale_complex<<<numBlocks, threadsPerBlock, 0, stream>>>(data, scale, ngpts);
 }
 
+
+__global__ void transpose_2d_kernel(const double *src, double *dst,
+                                    const int number_of_columns,
+                                    const int number_of_rows,
+                                    const long long leading_dimension_src,
+                                    const long long leading_dimension_dst,
+                                    const int element_doubles) {
+  const int i = blockIdx.x * blockDim.x + threadIdx.x;
+  const int total = number_of_columns * number_of_rows;
+  if (i < total) {
+    const int c = i / number_of_rows;
+    const int r = i % number_of_rows;
+    const long long so = ((long long)r * leading_dimension_src + c) *
+                         element_doubles;
+    const long long doff =
+        ((long long)c * leading_dimension_dst + r) * element_doubles;
+    for (int k = 0; k < element_doubles; k++)
+      dst[doff + k] = src[so + k];
+  }
+}
+
+void fft_gpu_launch_transpose_2d(const double *src, double *dst,
+                                 const int number_of_columns,
+                                 const int number_of_rows,
+                                 const long long leading_dimension_src,
+                                 const long long leading_dimension_dst,
+                                 const int element_doubles,
+                                 offloadStream_t stream) {
+  const int total = number_of_columns * number_of_rows;
+  const int threadsPerBlock = 256;
+  const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
+  transpose_2d_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
+      src, dst, number_of_columns, number_of_rows, leading_dimension_src,
+      leading_dimension_dst, element_doubles);
+}
+
+__global__ void transpose_2d_block_kernel(
+    const double *src, double *dst, const int number_of_columns,
+    const int number_of_rows, const int block_size,
+    const long long total_columns_src, const long long total_block_src,
+    const long long total_columns_dst, const long long total_block_dst,
+    const int element_doubles) {
+  const int i = blockIdx.x * blockDim.x + threadIdx.x;
+  const int total = number_of_columns * number_of_rows;
+  if (i < total) {
+    const int c = i / number_of_rows;
+    const int r = i % number_of_rows;
+    const long long so =
+        ((long long)r * total_columns_src + c) * total_block_src;
+    const long long doff =
+        ((long long)c * total_columns_dst + r) * total_block_dst;
+    const long long n = (long long)block_size * element_doubles;
+    for (long long k = 0; k < n; k++)
+      dst[doff + k] = src[so + k];
+  }
+}
+
+void fft_gpu_launch_transpose_2d_block(
+    const double *src, double *dst, const int number_of_columns,
+    const int number_of_rows, const int block_size,
+    const long long total_columns_src, const long long total_block_src,
+    const long long total_columns_dst, const long long total_block_dst,
+    const int element_doubles, offloadStream_t stream) {
+  const int total = number_of_columns * number_of_rows;
+  const int threadsPerBlock = 256;
+  const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
+  transpose_2d_block_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
+      src, dst, number_of_columns, number_of_rows, block_size,
+      total_columns_src, total_block_src, total_columns_dst, total_block_dst,
+      element_doubles);
+}
+
+__global__ void transpose_xyz2zyx_kernel(
+    const double *src, double *dst, const int npts_0, const int npts_1,
+    const int npts_2, const long long local_dim_1, const long long local_dim_2,
+    const long long local_dim_transposed_0,
+    const long long local_dim_transposed_2, const int element_doubles) {
+  const int i = blockIdx.x * blockDim.x + threadIdx.x;
+  const long long total = (long long)npts_0 * npts_1 * npts_2;
+  if (i < total) {
+    const int y = i / (npts_2 * npts_0);
+    const int rem = i % (npts_2 * npts_0);
+    const int c = rem / npts_0;
+    const int r = rem % npts_0;
+    const long long so =
+        ((long long)y * local_dim_2 +
+         (long long)r * local_dim_1 * local_dim_2 + c) *
+        element_doubles;
+    const long long doff =
+        ((long long)y * local_dim_transposed_2 +
+         (long long)c * local_dim_transposed_0 * local_dim_transposed_2 + r) *
+        element_doubles;
+    for (int k = 0; k < element_doubles; k++)
+      dst[doff + k] = src[so + k];
+  }
+}
+
+void fft_gpu_launch_transpose_xyz2zyx(
+    const double *src, double *dst, const int npts_0, const int npts_1,
+    const int npts_2, const long long local_dim_1, const long long local_dim_2,
+    const long long local_dim_transposed_0,
+    const long long local_dim_transposed_2, const int element_doubles,
+    offloadStream_t stream) {
+  const long long total = (long long)npts_0 * npts_1 * npts_2;
+  const int threadsPerBlock = 256;
+  const int numBlocks =
+      (int)((total + threadsPerBlock - 1) / threadsPerBlock);
+  transpose_xyz2zyx_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
+      src, dst, npts_0, npts_1, npts_2, local_dim_1, local_dim_2,
+      local_dim_transposed_0, local_dim_transposed_2, element_doubles);
+}
+
 #endif // defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 
 // EOF
