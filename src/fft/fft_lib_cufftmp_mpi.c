@@ -28,6 +28,8 @@
 #include "../mpiwrap/cp_mpi.h"
 #include "../offload/offload_library.h"
 #include "fft_utils.h"
+#include "gpu/fft_gpu.h"
+#include "gpu/fft_gpu_kernels.h"
 
 #include <complex.h>
 #include <stdbool.h>
@@ -81,6 +83,10 @@ typedef struct {
   size_t ro_size;
   cudaLibXtDesc *desc;
   cufftXtSubFormat desc_format;
+  void *dev_ro;
+  size_t dev_ro_bytes;
+  int *dev_map;
+  size_t dev_map_elems;
 } cufftmp_plan_entry;
 
 static cufftmp_plan_entry plan_cache[CUFFTMP_CACHE_SIZE];
@@ -256,6 +262,10 @@ cufftmp_get_plan(const int rank, const int npts_global[3],
       cufftXtFree(e->desc);
     if (e->ro != NULL)
       offload_host_free(e->ro);
+    if (e->dev_ro != NULL)
+      cudaFree(e->dev_ro);
+    if (e->dev_map != NULL)
+      cudaFree(e->dev_map);
     cufftDestroy(e->plan);
   }
   memset(e, 0, sizeof(*e));
@@ -633,6 +643,101 @@ void fft_cufftmp_mpi_2d_c2r_distributed(const int npts_global[2],
   cufftmp_execute(2, (const int[3]){npts_global[0], npts_global[1], 0},
                   CUFFTMP_C2R, false, number_of_ffts, comm, grid_in, grid_out);
 }
+
+static void build_map_dim0(int *map, const int l0, const int n1,
+                            const int seg, const int host_last) {
+  for (int i0 = 0; i0 < l0; i0++)
+    for (int i1 = 0; i1 < n1; i1++)
+      for (int k = 0; k < seg; k++)
+        map[((size_t)i0 * n1 + i1) * seg + k] =
+            ((size_t)i0 * n1 + i1) * host_last + k;
+}
+
+static void build_map_dim1(int *map, const int n0, const int l1,
+                           const int seg, const int host_last) {
+  for (int i0 = 0; i0 < n0; i0++)
+    for (int i1 = 0; i1 < l1; i1++)
+      for (int k = 0; k < seg; k++)
+        map[((size_t)i0 * l1 + i1) * seg + k] =
+            ((size_t)i1 * n0 + i0) * host_last + k;
+}
+
+void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
+                                           const int npts_global[3],
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out) {
+  if (npts_global[0] == 0 || npts_global[1] == 0 || npts_global[2] == 0)
+    return;
+  cufftmp_plan_entry *e =
+      cufftmp_get_plan(3, npts_global, CUFFTMP_C2C, direction, comm);
+  const cufftXtSubFormat consumed_format =
+      e->consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
+                            : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
+  const int fft_direction = direction ? CUFFT_FORWARD : CUFFT_INVERSE;
+
+  const size_t in_elems = e->consumed_elems;
+  const size_t out_elems = e->produced_elems;
+  const size_t max_elems = in_elems > out_elems ? in_elems : out_elems;
+  const size_t ro_bytes = max_elems * sizeof(double complex);
+  if (e->dev_ro_bytes < ro_bytes) {
+    if (e->dev_ro != NULL)
+      cudaFree(e->dev_ro);
+    cp_assert(cudaMalloc(&e->dev_ro, ro_bytes) == cudaSuccess);
+    e->dev_ro_bytes = ro_bytes;
+  }
+  if (e->dev_map_elems < max_elems) {
+    if (e->dev_map != NULL)
+      cudaFree(e->dev_map);
+    cp_assert(cudaMalloc((void **)&e->dev_map,
+                         max_elems * sizeof(int)) == cudaSuccess);
+    e->dev_map_elems = max_elems;
+  }
+
+  const bool consumed_dim1 = e->consumed_is_output;
+  const bool produced_dim1 = !e->consumed_is_output;
+  int *map = (int *)malloc(max_elems * sizeof(int));
+  cp_assert(map != NULL);
+
+  if (consumed_dim1) {
+    build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out);
+  } else {
+    build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in);
+  }
+  cp_assert(cudaMemcpy(e->dev_map, map, in_elems * sizeof(int),
+                       cudaMemcpyHostToDevice) == cudaSuccess);
+  fft_gpu_launch_gather_index((const double *)dev_in, (double *)e->dev_ro,
+                              e->dev_map, (int)in_elems, 1.0, false, 0);
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+
+  cudaLibXtDesc *desc = NULL;
+  cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
+                "cufftXtMalloc");
+  cp_assert(desc->descriptor->size[0] >= in_elems * sizeof(double complex));
+  cp_assert(desc->descriptor->size[0] >= out_elems * sizeof(double complex));
+  cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro,
+                       in_elems * sizeof(double complex),
+                       cudaMemcpyDeviceToDevice) == cudaSuccess);
+  cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
+                "cufftXtExecDescriptor");
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+  cp_assert(cudaMemcpy(e->dev_ro, desc->descriptor->data[0],
+                       out_elems * sizeof(double complex),
+                       cudaMemcpyDeviceToDevice) == cudaSuccess);
+  cufftmp_check(cufftXtFree(desc), "cufftXtFree");
+
+  if (produced_dim1) {
+    build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out);
+  } else {
+    build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in);
+  }
+  cp_assert(cudaMemcpy(e->dev_map, map, out_elems * sizeof(int),
+                       cudaMemcpyHostToDevice) == cudaSuccess);
+  fft_gpu_launch_scatter_index((const double *)e->dev_ro, (double *)dev_out,
+                               e->dev_map, (int)out_elems, 1.0, false, 0);
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+  free(map);
+}
+
 
 void fft_cufftmp_mpi_3d_distributed(const bool direction,
                                 const int npts_global[3],
