@@ -318,7 +318,8 @@ __global__ void transpose_2d_kernel(const double *src, double *dst,
                                     const int number_of_rows,
                                     const long long leading_dimension_src,
                                     const long long leading_dimension_dst,
-                                    const int element_doubles) {
+                                    const int element_doubles,
+                                    const double scale) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
   const int total = number_of_columns * number_of_rows;
   if (i < total) {
@@ -329,7 +330,7 @@ __global__ void transpose_2d_kernel(const double *src, double *dst,
     const long long doff =
         ((long long)c * leading_dimension_dst + r) * element_doubles;
     for (int k = 0; k < element_doubles; k++)
-      dst[doff + k] = src[so + k];
+      dst[doff + k] = scale * src[so + k];
   }
 }
 
@@ -340,12 +341,23 @@ void fft_gpu_launch_transpose_2d(const double *src, double *dst,
                                  const long long leading_dimension_dst,
                                  const int element_doubles,
                                  offloadStream_t stream) {
+  fft_gpu_launch_transpose_2d_scale(src, dst, number_of_columns,
+                                    number_of_rows, leading_dimension_src,
+                                    leading_dimension_dst, element_doubles, 1.0,
+                                    stream);
+}
+
+void fft_gpu_launch_transpose_2d_scale(
+    const double *src, double *dst, const int number_of_columns,
+    const int number_of_rows, const long long leading_dimension_src,
+    const long long leading_dimension_dst, const int element_doubles,
+    const double scale, offloadStream_t stream) {
   const int total = number_of_columns * number_of_rows;
   const int threadsPerBlock = 256;
   const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
   transpose_2d_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
       src, dst, number_of_columns, number_of_rows, leading_dimension_src,
-      leading_dimension_dst, element_doubles);
+      leading_dimension_dst, element_doubles, scale);
 }
 
 __global__ void transpose_2d_block_kernel(
