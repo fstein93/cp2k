@@ -167,7 +167,7 @@ static int run_sheared_tests(void) {
 }
 
 int main(int argc, char *argv[]) {
-  cp_mpi_init(&argc, &argv);
+  cp_mpi_init(&argc, &argv, false);
 
   if (argc != 2) {
     printf("Usage: grid_unittest.x <cp2k-root-dir>\n");

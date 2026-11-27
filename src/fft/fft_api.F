@@ -24,6 +24,7 @@ MODULE fft_api
    CHARACTER(len=*), PARAMETER, PRIVATE :: moduleN = 'fft_api'
 
    PUBLIC :: fft_library_init, fft_library_finalize
+   PUBLIC :: fft_library_set_device_mpi
    PUBLIC :: fft_print_timing_report
    PUBLIC :: fft_backend_in_use, fft_has_guru_interface
    PUBLIC :: fft_allocate, fft_deallocate
@@ -179,6 +180,23 @@ CONTAINS
       DEALLOCATE (wisdom_file_c)
 
    END SUBROUTINE fft_library_init
+
+! **************************************************************************************************
+!> \brief Tell the FFT/MPI layer whether GPU-to-GPU (GPU-aware) MPI may be used.
+!> \param use_device_mpi whether device buffers may be passed directly to MPI
+! **************************************************************************************************
+   SUBROUTINE fft_library_set_device_mpi(use_device_mpi)
+      LOGICAL, INTENT(IN)                                :: use_device_mpi
+      INTERFACE
+         SUBROUTINE cp_mpi_set_use_g2g_c(flag) BIND(C, name="cp_mpi_set_use_g2g")
+            IMPORT :: C_BOOL
+            LOGICAL(C_BOOL), VALUE :: flag
+         END SUBROUTINE cp_mpi_set_use_g2g_c
+      END INTERFACE
+
+      CALL cp_mpi_set_use_g2g_c(LOGICAL(use_device_mpi, C_BOOL))
+
+   END SUBROUTINE fft_library_set_device_mpi
 
 ! **************************************************************************************************
 !> \brief Finalize FFT library
