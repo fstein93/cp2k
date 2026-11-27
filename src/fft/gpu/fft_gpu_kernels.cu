@@ -190,6 +190,42 @@ void fft_gpu_launch_ray_unpack_z_xy(
       npts_global_y, my_size_z_rs);
 }
 
+/* Copy a set of contiguous segments described by (offset0, offset1, length)
+ * triples.  One block per segment replaces millions of tiny memcpy calls. */
+__global__ void ray_segment_copy_kernel(const double2 *src, double2 *dst,
+                                        const int *segments,
+                                        const int nsegments,
+                                        const int o0_is_source) {
+  const int r = blockIdx.x;
+  if (r >= nsegments)
+    return;
+  const int o0 = segments[3 * r];
+  const int o1 = segments[3 * r + 1];
+  const int len = segments[3 * r + 2];
+  const double2 *s;
+  double2 *d;
+  if (o0_is_source) {
+    s = src + o0;
+    d = dst + o1;
+  } else {
+    s = src + o1;
+    d = dst + o0;
+  }
+  for (int i = threadIdx.x; i < len; i += blockDim.x)
+    d[i] = s[i];
+}
+
+void fft_gpu_launch_ray_segment_copy(const double *src, double *dst,
+                                     const int *segments, const int nsegments,
+                                     const int o0_is_source,
+                                     offloadStream_t stream) {
+  if (nsegments <= 0)
+    return;
+  ray_segment_copy_kernel<<<nsegments, 128, 0, stream>>>(
+      (const double2 *)src, (double2 *)dst, segments, nsegments,
+      o0_is_source);
+}
+
 __global__ void gather_index_kernel(const double *src, double *dst,
                                     const int *idx, const int n,
                                     const double scale, const bool conj,

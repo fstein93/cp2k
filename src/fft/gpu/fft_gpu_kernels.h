@@ -57,6 +57,11 @@ void fft_gpu_launch_ray_unpack_z_xy(
     const int number_of_xy, const int my_size_x_gs, const int npts_global_y,
     const int my_size_z_rs, offloadStream_t stream);
 
+void fft_gpu_launch_ray_segment_copy(const double *src, double *dst,
+                                     const int *segments, const int nsegments,
+                                     const int o0_is_source,
+                                     offloadStream_t stream);
+
 void fft_gpu_launch_scale(double *data, const double scale, const int ngpts,
                           offloadStream_t stream);
 
