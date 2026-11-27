@@ -88,6 +88,11 @@ void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
                                      const int idx_offset,
                                      offloadStream_t stream);
 
+void fft_gpu_launch_packed_block_transpose(
+    const double *a, double *b, const int n0, const int l1, const int seg,
+    const long long a_cell_stride, const long long b_cell_stride,
+    const int a_is_ro, offloadStream_t stream);
+
 void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
                                   const int *pairs, const int n,
                                   const double scale, const bool conj,

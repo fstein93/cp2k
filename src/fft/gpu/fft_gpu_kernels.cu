@@ -226,6 +226,38 @@ void fft_gpu_launch_ray_segment_copy(const double *src, double *dst,
       o0_is_source);
 }
 
+/* Coalesced block transpose used to convert between the cuFFTMp produced /
+ * consumed layout and CP2K's transposed layout without an index map. */
+__global__ void packed_block_transpose_kernel(
+    const double2 *a, double2 *b, const int n0, const int l1, const int seg,
+    const long long a_cell_stride, const long long b_cell_stride,
+    const int a_is_ro) {
+  const int i0 = blockIdx.x;
+  const int i1 = blockIdx.y;
+  long long so, doff;
+  if (a_is_ro) {
+    so = ((long long)i0 * l1 + i1) * a_cell_stride;
+    doff = ((long long)i1 * n0 + i0) * b_cell_stride;
+  } else {
+    so = ((long long)i1 * n0 + i0) * a_cell_stride;
+    doff = ((long long)i0 * l1 + i1) * b_cell_stride;
+  }
+  for (int k = threadIdx.x; k < seg; k += blockDim.x)
+    b[doff + k] = a[so + k];
+}
+
+void fft_gpu_launch_packed_block_transpose(
+    const double *a, double *b, const int n0, const int l1, const int seg,
+    const long long a_cell_stride, const long long b_cell_stride,
+    const int a_is_ro, offloadStream_t stream) {
+  if (n0 <= 0 || l1 <= 0 || seg <= 0)
+    return;
+  const dim3 grid(n0, l1);
+  packed_block_transpose_kernel<<<grid, 128, 0, stream>>>(
+      (const double2 *)a, (double2 *)b, n0, l1, seg, a_cell_stride,
+      b_cell_stride, a_is_ro);
+}
+
 __global__ void gather_index_kernel(const double *src, double *dst,
                                     const int *idx, const int n,
                                     const double scale, const bool conj,
