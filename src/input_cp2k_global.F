@@ -384,6 +384,16 @@ CONTAINS
       CALL section_add_keyword(section, keyword)
       CALL keyword_release(keyword)
 
+      CALL keyword_create(keyword, __LOCATION__, name="FFT_DEVICE_MPI", &
+                          description="Allow the distributed FFT to pass device buffers directly "// &
+                          "to MPI (GPU-to-GPU / GPU-aware MPI). Requires an MPI library that is "// &
+                          "CUDA-aware for MPI_Alltoallv. When disabled (default) the data is "// &
+                          "staged through host memory, which is portable but slower.", &
+                          usage="FFT_DEVICE_MPI .TRUE.", &
+                          default_l_val=.FALSE., lone_keyword_l_val=.TRUE.)
+      CALL section_add_keyword(section, keyword)
+      CALL keyword_release(keyword)
+
       CALL keyword_create(keyword, __LOCATION__, name="FFT_POOL_SCRATCH_LIMIT", &
                           description="Limits the memory usage of the FFT scratch pool, potentially reducing efficiency a bit", &
                           usage="FFT_POOL_SCRATCH_LIMIT {INTEGER}", default_i_val=15)

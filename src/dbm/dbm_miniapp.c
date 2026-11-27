@@ -296,7 +296,7 @@ static bool run_benchmarks(const int nargs, char *args[],
 int main(int argc, char *argv[]) {
   int result = EXIT_SUCCESS;
 
-  cp_mpi_init(&argc, &argv);
+  cp_mpi_init(&argc, &argv, false);
   dbm_library_init();
 
   const cp_mpi_comm_t world_comm = cp_mpi_get_comm_world();

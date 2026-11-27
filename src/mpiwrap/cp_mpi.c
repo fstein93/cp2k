@@ -13,6 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Whether GPU-to-GPU (GPU-aware) MPI may be used for device buffers. */
+static bool cp_mpi_g2g = false;
+
 #if defined(__parallel)
 static bool mpi_initialized_by_cp2k = false;
 static bool mpi_attached_by_cp2k = false;
@@ -76,7 +79,8 @@ static void require_thread_multiple(const int provided) {
  * \brief Initialize MPI with MPI_THREAD_MULTIPLE or attach to an active MPI.
  * \author Ole Schuett
  ******************************************************************************/
-void cp_mpi_init(int *argc, char ***argv) {
+void cp_mpi_init(int *argc, char ***argv, bool use_g2g) {
+  cp_mpi_g2g = use_g2g;
 #if defined(__parallel)
   assert_outside_parallel("cp_mpi_init");
   if (mpi_attached_by_cp2k) {
@@ -105,6 +109,18 @@ void cp_mpi_init(int *argc, char ***argv) {
   (void)argv;
 #endif
 }
+
+/*******************************************************************************
+ * \brief Whether GPU-to-GPU (GPU-aware) MPI has been requested.
+ * \author Frederick Stein
+ ******************************************************************************/
+bool cp_mpi_use_g2g(void) { return cp_mpi_g2g; }
+
+/*******************************************************************************
+ * \brief Set whether GPU-to-GPU (GPU-aware) MPI may be used for device buffers.
+ * \author Frederick Stein
+ ******************************************************************************/
+void cp_mpi_set_use_g2g(bool use_g2g) { cp_mpi_g2g = use_g2g; }
 
 /*******************************************************************************
  * \brief Detach from MPI and finalize it only if cp_mpi_init initialized it.

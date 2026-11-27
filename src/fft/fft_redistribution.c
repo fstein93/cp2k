@@ -741,24 +741,6 @@ void collect_xy_and_distribute_z_ray_unpack_transposed(
   fft_stop_timer(handle);
 }
 
-#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-/*******************************************************************************
- * \brief Decides whether device buffers may be handed directly to
- *        MPI_Alltoallv (GPU-aware MPI) or must be staged through host memory.
- *        Some MPI stacks (e.g. OpenMPI's CUDA datatype copy) crash inside
- *        MPI_Alltoallv on device buffers for more than two ranks, so unless the
- *        fast path is explicitly requested we stage through the host.
- * \author Frederick Stein
- ******************************************************************************/
-static bool use_device_mpi(void) {
-  const char *env = getenv("CP2K_FFT_DEVICE_MPI");
-  if (env != NULL) {
-    return env[0] == '1';
-  }
-  return cp_mpi_comm_size(cp_mpi_get_comm_world()) <= 2;
-}
-#endif
-
 static void
 staged_alltoallv(const double complex *send_buffer, const int *send_counts,
                  const int *send_displacements, double complex *recv_buffer,
@@ -766,7 +748,7 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
                  const int number_of_processes, const cp_mpi_comm_t comm) {
   (void)number_of_processes;
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-  if (!use_device_mpi()) {
+  if (!cp_mpi_use_g2g()) {
     /* Bounce the device buffers through pinned host memory. This is portable
      * (no reliance on GPU-aware MPI) and correct regardless of how many ranks
      * share a device. */
