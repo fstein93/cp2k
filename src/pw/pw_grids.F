@@ -39,10 +39,12 @@ MODULE pw_grids
                                               C_PTR,&
                                               C_SIZE_T
    USE fft_api,                         ONLY: &
-        fft_choose_proc_grid, fft_create_grid, fft_free_grid, fft_grid_generate_g_space, &
-        fft_grid_generate_local_g_space, fft_grid_get_comm, fft_grid_get_gsquared, &
-        fft_grid_get_index_to_fft, fft_grid_get_index_to_g, fft_grid_get_local_index_to_ref_grid, &
-        fft_grid_get_npts_gs_local, fft_grid_get_proc2local_gs, fft_grid_get_proc2local_ms, &
+        fft_choose_proc_grid, fft_create_grid, fft_free_grid, fft_grid_compute_g_vectors, &
+        fft_grid_generate_g_space, fft_grid_generate_local_g_space, fft_grid_get_comm, &
+        fft_grid_get_g_hat, fft_grid_get_gsquared, fft_grid_get_index_to_fft, &
+        fft_grid_get_index_to_g, fft_grid_get_local_ghatmap, &
+        fft_grid_get_local_index_to_ref_grid, fft_grid_get_npts_gs_local, &
+        fft_grid_get_proc2local_gs, fft_grid_get_proc2local_ms, &
         fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
         fft_grid_set_spherical
@@ -477,7 +479,7 @@ CONTAINS
 
       CHARACTER(LEN=*), PARAMETER :: routineN = 'pw_grid_create_ghatmap'
 
-      INTEGER                                            :: gpt, handle, l, m, n, nmaps
+      INTEGER                                            :: gpt, handle, nmaps
       INTEGER, ALLOCATABLE, DIMENSION(:, :)              :: index_to_fft
 
       CALL timeset(routineN, handle)
@@ -486,30 +488,10 @@ CONTAINS
       nmaps = SIZE(pw_grid%g_hatmap, 2)
 
       IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
-         DO gpt = 1, SIZE(pw_grid%g_hat, 2)
-            l = pw_grid%g_hat(1, gpt)
-            m = pw_grid%g_hat(2, gpt)
-            n = pw_grid%g_hat(3, gpt)
-            IF (l < 0) THEN
-               l = l + pw_grid%npts(1)
-            END IF
-            IF (m < 0) THEN
-               m = m + pw_grid%npts(2)
-            END IF
-            IF (n < 0) THEN
-               n = n + pw_grid%npts(3)
-            END IF
-            pw_grid%g_hatmap(gpt, 1) = l + pw_grid%npts(1)*(m + pw_grid%npts(2)*n)
-            IF (nmaps > 1) THEN
-               l = pw_grid%g_hat(1, gpt)
-               m = pw_grid%g_hat(2, gpt)
-               n = pw_grid%g_hat(3, gpt)
-               l = MERGE(-l, pw_grid%npts(1) - l, l <= 0)
-               m = MERGE(-m, pw_grid%npts(2) - m, m <= 0)
-               n = MERGE(-n, pw_grid%npts(3) - n, n <= 0)
-               pw_grid%g_hatmap(gpt, 2) = l + pw_grid%npts(1)*(m + pw_grid%npts(2)*n)
-            END IF
-         END DO
+         IF (SIZE(pw_grid%g_hat, 2) > 0) THEN
+            CALL fft_grid_get_local_ghatmap(pw_grid%npts, pw_grid%g_hat, nmaps, &
+                                            pw_grid%g_hatmap)
+         END IF
       ELSE
          CALL fft_grid_get_index_to_fft(pw_grid%fft_grid, pw_grid%g_hat, index_to_fft)
          CPASSERT(SIZE(index_to_fft, 1) == 2)
@@ -1028,70 +1010,6 @@ CONTAINS
    END SUBROUTINE pw_grid_distribute
 
 ! **************************************************************************************************
-!> \brief compute the length of g vectors
-!> \param h_inv ...
-!> \param length_x ...
-!> \param length_y ...
-!> \param length_z ...
-!> \param length ...
-!> \param l ...
-!> \param m ...
-!> \param n ...
-! **************************************************************************************************
-   PURE SUBROUTINE pw_vec_length(h_inv, length_x, length_y, length_z, length, l, m, n)
-
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: h_inv
-      REAL(KIND=dp), INTENT(OUT)                         :: length_x, length_y, length_z, length
-      INTEGER, INTENT(IN)                                :: l, m, n
-
-      length_x &
-         = REAL(l, dp)*h_inv(1, 1) &
-           + REAL(m, dp)*h_inv(2, 1) &
-           + REAL(n, dp)*h_inv(3, 1)
-      length_y &
-         = REAL(l, dp)*h_inv(1, 2) &
-           + REAL(m, dp)*h_inv(2, 2) &
-           + REAL(n, dp)*h_inv(3, 2)
-      length_z &
-         = REAL(l, dp)*h_inv(1, 3) &
-           + REAL(m, dp)*h_inv(2, 3) &
-           + REAL(n, dp)*h_inv(3, 3)
-
-      ! enforce strict zero-ness in this case (compiler optimization)
-      IF (l == 0 .AND. m == 0 .AND. n == 0) THEN
-         length_x = 0
-         length_y = 0
-         length_z = 0
-      END IF
-
-      length_x = length_x*twopi
-      length_y = length_y*twopi
-      length_z = length_z*twopi
-
-      length = length_x**2 + length_y**2 + length_z**2
-
-   END SUBROUTINE pw_vec_length
-
-! **************************************************************************************************
-!> \brief Convert a C-space index to the shifted Fortran frequency convention.
-!> \param c ...
-!> \param n ...
-!> \return ...
-! **************************************************************************************************
-   PURE INTEGER FUNCTION shifted_index_from_c(c, n) RESULT(s)
-
-      INTEGER, INTENT(IN)                                :: c, n
-
-      s = c
-      IF (MOD(n, 2) == 0 .AND. s == n/2) THEN
-         s = -n/2
-      ELSE IF (s > n/2) THEN
-         s = s - n
-      END IF
-
-   END FUNCTION shifted_index_from_c
-
-! **************************************************************************************************
 !> \brief Allocate all (Pointer) Arrays in pw_grid
 !> \param pw_grid ...
 !> \param ng ...
@@ -1153,42 +1071,26 @@ CONTAINS
 ! **************************************************************************************************
    SUBROUTINE pw_grid_assign(h_inv, pw_grid)
 
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: h_inv
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN), TARGET :: h_inv
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
 
       CHARACTER(LEN=*), PARAMETER                        :: routineN = 'pw_grid_assign'
 
-      INTEGER                                            :: gpt, handle, l, m, n, nc
+      INTEGER                                            :: gpt, handle, nc
       INTEGER(KIND=int_8)                                :: gpt_global
-      INTEGER, ALLOCATABLE, DIMENSION(:, :)              :: cidx
-      REAL(KIND=dp)                                      :: length, length_x, length_y, length_z
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: cgsq
 
       CALL timeset(routineN, handle)
 
       nc = fft_grid_get_npts_gs_local(pw_grid%fft_grid)
       CPASSERT(nc == pw_grid%ngpts_cut_local)
-      ALLOCATE (cidx(3, nc), cgsq(nc))
-      CALL fft_grid_get_index_to_g(pw_grid%fft_grid, cidx)
+
+      ! Fill shifted indices (%g_hat), Cartesian vectors (%g) and |g|^2 (%gsq)
+      CALL fft_grid_get_g_hat(pw_grid%fft_grid, pw_grid%g_hat)
+      CALL fft_grid_compute_g_vectors(pw_grid%g_hat, h_inv, pw_grid%g)
       CALL fft_grid_get_gsquared(pw_grid%fft_grid, cgsq)
-      DO gpt = 1, nc
-         IF (pw_grid%grid_span == HALFSPACE) THEN
-            n = MERGE(0, -cidx(1, gpt), cidx(1, gpt) == 0)
-         ELSE
-            n = shifted_index_from_c(cidx(1, gpt), pw_grid%npts(3))
-         END IF
-         m = shifted_index_from_c(cidx(2, gpt), pw_grid%npts(2))
-         l = shifted_index_from_c(cidx(3, gpt), pw_grid%npts(1))
-         CALL pw_vec_length(h_inv, length_x, length_y, length_z, length, l, m, n)
-         pw_grid%g(1, gpt) = length_x
-         pw_grid%g(2, gpt) = length_y
-         pw_grid%g(3, gpt) = length_z
-         pw_grid%gsq(gpt) = cgsq(gpt)
-         pw_grid%g_hat(1, gpt) = l
-         pw_grid%g_hat(2, gpt) = m
-         pw_grid%g_hat(3, gpt) = n
-      END DO
-      DEALLOCATE (cidx, cgsq)
+      pw_grid%gsq = cgsq
+      DEALLOCATE (cgsq)
 
       CPASSERT(pw_grid%ngpts_cut_local == nc)
       IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
@@ -1279,10 +1181,8 @@ CONTAINS
       REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_hmat
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
 
-      INTEGER                                            :: gpt
-      REAL(KIND=dp)                                      :: cell_deth, l, m, n
+      REAL(KIND=dp)                                      :: cell_deth
       REAL(KIND=dp), DIMENSION(3, 3)                     :: cell_h_inv
-      REAL(KIND=dp), DIMENSION(:, :), POINTER            :: g
 
       cell_deth = ABS(det_3x3(cell_hmat))
       IF (cell_deth < 1.0E-10_dp) THEN
@@ -1292,25 +1192,10 @@ CONTAINS
       END IF
       cell_h_inv = inv_3x3(cell_hmat)
 
-      g => pw_grid%g
-
       CALL cell2grid(cell_hmat, cell_h_inv, cell_deth, pw_grid)
 
-      DO gpt = 1, SIZE(g, 2)
-
-         l = twopi*REAL(pw_grid%g_hat(1, gpt), KIND=dp)
-         m = twopi*REAL(pw_grid%g_hat(2, gpt), KIND=dp)
-         n = twopi*REAL(pw_grid%g_hat(3, gpt), KIND=dp)
-
-         g(1, gpt) = l*cell_h_inv(1, 1) + m*cell_h_inv(2, 1) + n*cell_h_inv(3, 1)
-         g(2, gpt) = l*cell_h_inv(1, 2) + m*cell_h_inv(2, 2) + n*cell_h_inv(3, 2)
-         g(3, gpt) = l*cell_h_inv(1, 3) + m*cell_h_inv(2, 3) + n*cell_h_inv(3, 3)
-
-         pw_grid%gsq(gpt) = g(1, gpt)*g(1, gpt) &
-                            + g(2, gpt)*g(2, gpt) &
-                            + g(3, gpt)*g(3, gpt)
-
-      END DO
+      CALL fft_grid_compute_g_vectors(pw_grid%g_hat, cell_h_inv, pw_grid%g, &
+                                      gsquared=pw_grid%gsq)
 
    END SUBROUTINE pw_grid_change
 
