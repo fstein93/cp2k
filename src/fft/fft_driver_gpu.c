@@ -36,9 +36,7 @@ static inline void reorder_gather_index(const double complex *src,
                                         double complex *dst, const int *idx,
                                         const int n, const double scale,
                                         const bool conj, void *fft_stream) {
-  fft_gpu_ensure_map_size(n);
-  int *map = fft_gpu_get_map_buffer();
-  offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
+  int *map = fft_gpu_get_device_map(idx, n, FFT_STREAM);
   fft_gpu_launch_gather_index((const double *)src, (double *)dst, map, n, scale,
                               conj, FFT_STREAM);
 }
@@ -49,9 +47,7 @@ static inline void reorder_scatter_pairs(const double complex *src,
                                          const double scale, const bool conj,
                                          void *fft_stream) {
   (void)fft_stream;
-  fft_gpu_ensure_map_size(2 * n);
-  int *map = fft_gpu_get_map_buffer();
-  offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int), FFT_STREAM);
+  int *map = fft_gpu_get_device_map((const int *)idx, 2 * n, FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)src, (double *)dst, map, n,
                                scale, conj, false, FFT_STREAM);
 }
@@ -61,9 +57,7 @@ static inline void reorder_scatter_index(const double complex *src,
                                          const int n, const double scale,
                                          const bool conj, void *fft_stream) {
   (void)fft_stream;
-  fft_gpu_ensure_map_size(n);
-  int *map = fft_gpu_get_map_buffer();
-  offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
+  int *map = fft_gpu_get_device_map(idx, n, FFT_STREAM);
   fft_gpu_launch_scatter_index((const double *)src, (double *)dst, map, n,
                                scale, conj, FFT_STREAM);
 }
@@ -72,9 +66,7 @@ static inline void reorder_scatter_pairs_reverse(
     const double complex *src, double complex *dst, const int (*idx)[2],
     const int n, const double scale, const bool conj, void *fft_stream) {
   (void)fft_stream;
-  fft_gpu_ensure_map_size(2 * n);
-  int *map = fft_gpu_get_map_buffer();
-  offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int), FFT_STREAM);
+  int *map = fft_gpu_get_device_map((const int *)idx, 2 * n, FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)src, (double *)dst, map, n,
                                scale, conj, true, FFT_STREAM);
 }
@@ -252,11 +244,9 @@ static inline void gpu_reorder_gather_host(const double complex *src,
   void *fft_stream = fft_gpu_get_stream();
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  fft_gpu_ensure_map_size(n);
-  int *map = fft_gpu_get_map_buffer();
+  int *map = fft_gpu_get_device_map(idx, n, FFT_STREAM);
   offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
-  offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
   fft_gpu_launch_gather_index((const double *)d1, (double *)d2, map, n, scale,
                               false, FFT_STREAM);
   offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double complex),
@@ -288,16 +278,14 @@ static inline void gpu_scatter_index_host(const double complex *src,
       dst_extent = (long long)idx[i] + 1;
   }
   fft_gpu_ensure_buffer_size((int)dst_extent);
-  fft_gpu_ensure_map_size(n);
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  int *map = fft_gpu_get_map_buffer();
+  int *map = fft_gpu_get_device_map(idx, n, FFT_STREAM);
   offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(d2, dst,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
-  offloadMemcpyAsyncHtoD(map, idx, (size_t)n * sizeof(int), FFT_STREAM);
   fft_gpu_launch_scatter_index((const double *)d1, (double *)d2, map, n, 1.0,
                                false, FFT_STREAM);
   offloadMemcpyAsyncDtoH(dst, d2,
@@ -322,17 +310,14 @@ static inline void gpu_scatter_index_pairs_input_host(
   const long long extent = src_extent > dst_extent ? src_extent : dst_extent;
   void *fft_stream = fft_gpu_get_stream();
   fft_gpu_ensure_buffer_size((int)extent);
-  fft_gpu_ensure_map_size(2 * n);
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  int *map = fft_gpu_get_map_buffer();
+  int *map = fft_gpu_get_device_map((const int *)idx, 2 * n, FFT_STREAM);
   offloadMemcpyAsyncHtoD(d1, src,
                          (size_t)src_extent * sizeof(double complex),
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(d2, dst,
                          (size_t)dst_extent * sizeof(double complex),
-                         FFT_STREAM);
-  offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int),
                          FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, 1.0,
                                false, true, FFT_STREAM);
@@ -360,17 +345,14 @@ static inline void gpu_scatter_index_pairs_host(const double complex *src,
   const long long extent = src_extent > dst_extent ? src_extent : dst_extent;
   void *fft_stream = fft_gpu_get_stream();
   fft_gpu_ensure_buffer_size((int)extent);
-  fft_gpu_ensure_map_size(2 * n);
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  int *map = fft_gpu_get_map_buffer();
+  int *map = fft_gpu_get_device_map((const int *)idx, 2 * n, FFT_STREAM);
   offloadMemcpyAsyncHtoD(d1, src,
                          (size_t)src_extent * sizeof(double complex),
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(d2, dst,
                          (size_t)dst_extent * sizeof(double complex),
-                         FFT_STREAM);
-  offloadMemcpyAsyncHtoD(map, idx, (size_t)(2 * n) * sizeof(int),
                          FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, scale,
                                conj, false, FFT_STREAM);

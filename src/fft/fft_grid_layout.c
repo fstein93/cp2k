@@ -11,6 +11,7 @@
 #include "fft_lib.h"
 #include "fft_lib_fftw.h"
 #include "fft_utils.h"
+#include "gpu/fft_gpu.h"
 
 
 #include "../base/cp_assert.h"
@@ -185,6 +186,9 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
     cp_assert((fft_grid->ref_counter) > 0);
     fft_grid->ref_counter--;
     if (fft_grid->ref_counter == 0) {
+      /* The host-side index maps referenced by the device cache are about to be
+       * freed, so drop any cached device copies to avoid stale hits. */
+      fft_gpu_map_cache_flush();
       fft_fftw_free_distributed_plans(fft_grid->comm);
       fft_fftw_free_distributed_plans(fft_grid->sub_comm[0]);
       fft_fftw_free_distributed_plans(fft_grid->sub_comm[1]);

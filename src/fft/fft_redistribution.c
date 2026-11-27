@@ -979,10 +979,8 @@ void collect_z_and_distribute_xy_ray_pack_device(
   const int number_of_xy =
       redistribution->my_size_x_gs * redistribution->npts_global_gspace[1];
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-  fft_gpu_ensure_map_size(number_of_xy);
-  int *map_dev = fft_gpu_get_map_buffer();
-  offloadMemcpyAsyncHtoD(map_dev, redistribution->xy_to_proc_ray_y,
-                         (size_t)number_of_xy * sizeof(int), FFT_STREAM);
+  int *map_dev = fft_gpu_get_device_map(redistribution->xy_to_proc_ray_y,
+                                        number_of_xy, FFT_STREAM);
   fft_gpu_launch_ray_pack_z_xy(
       (const double *)grid, (double *)send_buffer, map_dev, number_of_xy,
       redistribution->my_size_x_gs, redistribution->npts_global_gspace[1],
@@ -1007,10 +1005,9 @@ void collect_z_and_distribute_xy_ray_unpack_device(
   const int nsegments = redistribution->rays_z;
   if (nsegments <= 0)
     return;
-  fft_gpu_ensure_map_size(3 * nsegments);
-  int *map_dev = fft_gpu_get_map_buffer();
-  offloadMemcpyAsyncHtoD(map_dev, redistribution->xy_to_proc_ray_z,
-                         (size_t)3 * nsegments * sizeof(int), FFT_STREAM);
+  int *map_dev = fft_gpu_get_device_map(
+      (const int *)redistribution->xy_to_proc_ray_z, 3 * nsegments,
+      FFT_STREAM);
   fft_gpu_launch_ray_segment_copy((const double *)recv_buffer,
                                   (double *)transposed, map_dev, nsegments, 0,
                                   FFT_STREAM);
@@ -1022,10 +1019,9 @@ void collect_xy_and_distribute_z_ray_pack_device(
   const int nsegments = redistribution->rays_z;
   if (nsegments <= 0)
     return;
-  fft_gpu_ensure_map_size(3 * nsegments);
-  int *map_dev = fft_gpu_get_map_buffer();
-  offloadMemcpyAsyncHtoD(map_dev, redistribution->xy_to_proc_ray_z,
-                         (size_t)3 * nsegments * sizeof(int), FFT_STREAM);
+  int *map_dev = fft_gpu_get_device_map(
+      (const int *)redistribution->xy_to_proc_ray_z, 3 * nsegments,
+      FFT_STREAM);
   fft_gpu_launch_ray_segment_copy((const double *)grid, (double *)send_buffer,
                                   map_dev, nsegments, 1, FFT_STREAM);
 }
@@ -1037,10 +1033,8 @@ void collect_xy_and_distribute_z_ray_unpack_device(
   const int number_of_xy =
       redistribution->my_size_x_gs * redistribution->npts_global_gspace[1];
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-  fft_gpu_ensure_map_size(number_of_xy);
-  int *map_dev = fft_gpu_get_map_buffer();
-  offloadMemcpyAsyncHtoD(map_dev, redistribution->xy_to_proc_ray_y,
-                         (size_t)number_of_xy * sizeof(int), FFT_STREAM);
+  int *map_dev = fft_gpu_get_device_map(redistribution->xy_to_proc_ray_y,
+                                        number_of_xy, FFT_STREAM);
   fft_gpu_launch_ray_unpack_z_xy(
       (const double *)recv_buffer, (double *)transposed, map_dev, number_of_xy,
       redistribution->my_size_x_gs, redistribution->npts_global_gspace[1],
