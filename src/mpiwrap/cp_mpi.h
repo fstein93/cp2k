@@ -24,9 +24,28 @@ typedef int cp_mpi_comm_t;
  *
  * Must be called outside OpenMP parallel regions and paired with
  * cp_mpi_finalize.
+ * \param argc Argument count (may be NULL).
+ * \param argv Argument vector (may be NULL).
+ * \param use_g2g Whether GPU-to-GPU (GPU-aware) MPI may be used for device
+ *        buffers. When false, callers must fall back to staging through host
+ *        memory.
  * \author Ole Schuett
  ******************************************************************************/
-void cp_mpi_init(int *argc, char ***argv);
+void cp_mpi_init(int *argc, char ***argv, bool use_g2g);
+
+/*******************************************************************************
+ * \brief Whether GPU-to-GPU (GPU-aware) MPI has been requested via cp_mpi_init.
+ * \author Frederick Stein
+ ******************************************************************************/
+bool cp_mpi_use_g2g(void);
+
+/*******************************************************************************
+ * \brief Set whether GPU-to-GPU (GPU-aware) MPI may be used for device buffers.
+ *        Needed when MPI is initialized outside cp_mpi_init (e.g. CP2K's
+ *        Fortran entry point).
+ * \author Frederick Stein
+ ******************************************************************************/
+void cp_mpi_set_use_g2g(bool use_g2g);
 
 /*******************************************************************************
  * \brief Detach from MPI and finalize it only if cp_mpi_init initialized it.

@@ -342,7 +342,9 @@ void run_perftests(const int backend, const int planning_mode,
 }
 
 int main(int argc, char *argv[]) {
-  cp_mpi_init(&argc, &argv);
+  const char *g2g_env = getenv("CP2K_FFT_DEVICE_MPI");
+  const bool use_g2g = (g2g_env != NULL && g2g_env[0] == '1');
+  cp_mpi_init(&argc, &argv, use_g2g);
 
   if (cp_mpi_comm_rank(cp_mpi_get_comm_world()) == 0) {
     printf("Number of processes: %i\n",

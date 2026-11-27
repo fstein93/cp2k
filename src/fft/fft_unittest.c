@@ -58,7 +58,9 @@ int run_unittests(const int backend, const int planning_mode,
  * \return Exit status (0 on success).
  ******************************************************************************/
 int main(int argc, char *argv[]) {
-  cp_mpi_init(&argc, &argv);
+  const char *g2g_env = getenv("CP2K_FFT_DEVICE_MPI");
+  const bool use_g2g = (g2g_env != NULL && g2g_env[0] == '1');
+  cp_mpi_init(&argc, &argv, use_g2g);
 
   const int my_rank = cp_mpi_comm_rank(cp_mpi_get_comm_world());
   const int device_count = offload_get_device_count();
