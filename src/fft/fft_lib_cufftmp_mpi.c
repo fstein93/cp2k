@@ -748,17 +748,25 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
   cp_assert(cudaMemcpy(dev_map_out, map, out_elems * sizeof(int),
                        cudaMemcpyHostToDevice) == cudaSuccess);
 
+  if (e->desc == NULL || e->desc_format != consumed_format) {
+    if (e->desc != NULL)
+      cufftmp_check(cufftXtFree(e->desc), "cufftXtFree");
+    e->desc = NULL;
+    cufftmp_check(cufftXtMalloc(e->plan, &e->desc, consumed_format),
+                  "cufftXtMalloc");
+    e->desc_format = consumed_format;
+  }
+  cudaLibXtDesc *desc = e->desc;
+  cp_assert(desc->descriptor->size[0] >= in_bytes);
+  cp_assert(desc->descriptor->size[0] >= out_bytes);
+
   for (int b = 0; b < number_of_ffts; b++) {
     fft_gpu_launch_gather_index_ed(
         (const double *)dev_in, (double *)e->dev_ro, dev_map_in,
         (int)in_elems, 1.0, false, consumed_ed, b, 0);
     cp_assert(cudaDeviceSynchronize() == cudaSuccess);
 
-    cudaLibXtDesc *desc = NULL;
-    cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
-                  "cufftXtMalloc");
-    cp_assert(desc->descriptor->size[0] >= in_bytes);
-    cp_assert(desc->descriptor->size[0] >= out_bytes);
+    desc->subFormat = (int)consumed_format;
     cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro, in_bytes,
                          cudaMemcpyDeviceToDevice) == cudaSuccess);
     cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
@@ -766,7 +774,6 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
     cp_assert(cudaDeviceSynchronize() == cudaSuccess);
     cp_assert(cudaMemcpy(e->dev_ro, desc->descriptor->data[0], out_bytes,
                          cudaMemcpyDeviceToDevice) == cudaSuccess);
-    cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 
     fft_gpu_launch_scatter_index_ed((const double *)e->dev_ro,
                                     (double *)dev_out, dev_map_out,
