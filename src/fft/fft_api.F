@@ -60,6 +60,9 @@ MODULE fft_api
    PUBLIC :: fft_grid_get_index_to_g
    PUBLIC :: fft_grid_get_index_to_fft
    PUBLIC :: fft_grid_get_gsquared
+   PUBLIC :: fft_grid_get_g_hat
+   PUBLIC :: fft_grid_compute_g_vectors
+   PUBLIC :: fft_grid_get_local_ghatmap
    PUBLIC :: fft_plan_type, fft_create_plan_1d, fft_1d, fft_destroy_plan
    PUBLIC :: fft_3d_fw_with_layout, fft_3d_fw_r2c_with_layout
    PUBLIC :: fft_3d_bw_with_layout, fft_3d_bw_c2r_with_layout
@@ -2110,6 +2113,86 @@ CONTAINS
       END DO
       DEALLOCATE (gsq_c)
    END SUBROUTINE fft_grid_get_gsquared
+
+! **************************************************************************************************
+!> \brief Fill the shifted integer g-vector indices (3, n) from the C layout.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_get_g_hat(fft_grid, g_hat)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      INTEGER, DIMENSION(:, :), INTENT(INOUT), TARGET    :: g_hat
+
+      INTEGER                                            :: nlocal
+      INTERFACE
+         SUBROUTINE fft_grid_get_g_hat_c(layout, gh) BIND(C, name="fft_grid_get_g_hat_F")
+            IMPORT :: C_PTR
+            TYPE(C_PTR), VALUE :: layout, gh
+         END SUBROUTINE fft_grid_get_g_hat_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+      nlocal = fft_grid_get_npts_gs_local(fft_grid)
+      CPASSERT(SIZE(g_hat, 1) == 3)
+      CPASSERT(SIZE(g_hat, 2) == nlocal)
+      CALL fft_grid_get_g_hat_c(fft_grid%fft_grid, C_LOC(g_hat))
+   END SUBROUTINE fft_grid_get_g_hat
+
+! **************************************************************************************************
+!> \brief Compute Cartesian g-vectors (and optionally |g|^2) from shifted indices.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_compute_g_vectors(g_hat, h_inv, g, gsquared)
+      INTEGER, DIMENSION(:, :), INTENT(IN), TARGET       :: g_hat
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN), TARGET :: h_inv
+      REAL(KIND=dp), DIMENSION(:, :), INTENT(OUT), TARGET :: g
+      REAL(KIND=dp), DIMENSION(:), INTENT(OUT), OPTIONAL, TARGET :: gsquared
+
+      INTEGER                                            :: ng
+      TYPE(C_PTR)                                        :: gsq_ptr
+      INTERFACE
+         SUBROUTINE fft_grid_compute_g_vectors_c(gh, ng, hinv, gout, gsqout) &
+            BIND(C, name="fft_grid_compute_g_vectors_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), VALUE :: gh, hinv, gout, gsqout
+            INTEGER(C_INT), VALUE :: ng
+         END SUBROUTINE fft_grid_compute_g_vectors_c
+      END INTERFACE
+
+      ng = SIZE(g_hat, 2)
+      CPASSERT(SIZE(g_hat, 1) == 3)
+      CPASSERT(SIZE(g, 1) == 3)
+      CPASSERT(SIZE(g, 2) == ng)
+      gsq_ptr = C_NULL_PTR
+      IF (PRESENT(gsquared)) THEN
+         CPASSERT(SIZE(gsquared) == ng)
+         gsq_ptr = C_LOC(gsquared)
+      END IF
+      CALL fft_grid_compute_g_vectors_c(C_LOC(g_hat), INT(ng, C_INT), C_LOC(h_inv), &
+                                        C_LOC(g), gsq_ptr)
+   END SUBROUTINE fft_grid_compute_g_vectors
+
+! **************************************************************************************************
+!> \brief Compute the local g_hatmap (non-distributed) from shifted indices.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_get_local_ghatmap(npts, g_hat, nmaps, ghatmap)
+      INTEGER, DIMENSION(3), INTENT(IN), TARGET          :: npts
+      INTEGER, DIMENSION(:, :), INTENT(IN), TARGET       :: g_hat
+      INTEGER, INTENT(IN)                                :: nmaps
+      INTEGER, DIMENSION(:, :), INTENT(INOUT), TARGET    :: ghatmap
+
+      INTERFACE
+         SUBROUTINE fft_grid_get_local_ghatmap_c(gh, ng, nmaps, npts, ghm) &
+            BIND(C, name="fft_grid_get_local_ghatmap_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), VALUE :: gh, npts, ghm
+            INTEGER(C_INT), VALUE :: ng, nmaps
+         END SUBROUTINE fft_grid_get_local_ghatmap_c
+      END INTERFACE
+
+      CPASSERT(SIZE(g_hat, 1) == 3)
+      CPASSERT(SIZE(ghatmap, 1) == SIZE(g_hat, 2))
+      CPASSERT(SIZE(ghatmap, 2) == nmaps)
+      CALL fft_grid_get_local_ghatmap_c(C_LOC(g_hat), INT(SIZE(g_hat, 2), C_INT), &
+                                        INT(nmaps, C_INT), C_LOC(npts), C_LOC(ghatmap))
+   END SUBROUTINE fft_grid_get_local_ghatmap
 
 ! **************************************************************************************************
 !> \brief Performs a complex-to-complex 3D FFT using a prepared grid layout.

@@ -1061,6 +1061,22 @@ void fft_grid_get_gsquared_F(const fft_grid_layout *fft_grid,
   grid_get_gsquared(fft_grid, gsquared);
 }
 
+void fft_grid_get_g_hat_F(const fft_grid_layout *fft_grid, int *g_hat) {
+  grid_get_g_hat(fft_grid, g_hat);
+}
+
+void fft_grid_compute_g_vectors_F(const int *g_hat, const int ng,
+                                  const double *h_inv, double *g_out,
+                                  double *gsquared_out) {
+  grid_compute_g_vectors(g_hat, ng, h_inv, g_out, gsquared_out);
+}
+
+void fft_grid_get_local_ghatmap_F(const int *g_hat, const int ng,
+                                  const int nmaps, const int *npts,
+                                  int *ghatmap) {
+  grid_get_local_ghatmap(g_hat, ng, nmaps, npts, ghatmap);
+}
+
 int fft_grid_generate_g_space_F(fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return grid_generate_g_space(fft_grid);

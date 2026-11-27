@@ -129,6 +129,12 @@ void grid_get_index_to_g(const fft_grid_layout *g, int *index_to_g);
 void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
                            int *index_to_fft);
 void grid_get_gsquared(const fft_grid_layout *g, double *gsquared);
+void grid_get_g_hat(const fft_grid_layout *g, int *g_hat);
+void grid_compute_g_vectors(const int *g_hat, const int ng,
+                            const double *h_inv, double *g_out,
+                            double *gsquared_out);
+void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
+                            const int npts[3], int *ghatmap);
 void grid_get_local_index_to_ref_grid(fft_grid_layout *g,
                                       const fft_grid_layout *ref,
                                       const int *g_hat, const int *ref_g_hat,
