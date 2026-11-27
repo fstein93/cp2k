@@ -29,8 +29,22 @@
 static double complex *driver_buffer_1 = NULL;
 static double complex *driver_buffer_2 = NULL;
 static int driver_buffer_size = 0;
-static int *map_buffer = NULL;
-static int map_buffer_size = 0;
+
+/* Cache of index/ray maps that have been uploaded to the device. The driver
+ * reuses the same host-side index arrays for every transform, so uploading them
+ * once per (host pointer, length) avoids repeatedly shipping hundreds of
+ * megabytes of index data over PCIe. */
+#define FFT_GPU_MAP_CACHE_SIZE 32
+typedef struct {
+  const int *host_ptr; // NULL while the slot is unused
+  int n;               // number of int elements
+  int *dev_ptr;
+  size_t capacity; // allocated capacity in elements
+} map_cache_entry;
+static map_cache_entry map_cache[FFT_GPU_MAP_CACHE_SIZE];
+static int map_cache_count = 0;
+static int map_cache_next = 0;
+static omp_lock_t map_lock;
 
 /*******************************************************************************
  * \brief Static variables for retaining objects that are expensive to create.
@@ -109,6 +123,10 @@ void fft_gpu_init(void) {
   plan_count = 0;
   plan_oldest = 0;
   omp_init_lock(&plan_lock);
+  memset(map_cache, 0, sizeof(map_cache));
+  map_cache_count = 0;
+  map_cache_next = 0;
+  omp_init_lock(&map_lock);
   offload_activate_chosen_device();
   offloadStreamCreate(&gpu_stream);
   gpu_data = calloc(number_of_gpu_threads, sizeof(gpu_thread_data));
@@ -139,6 +157,16 @@ void fft_gpu_finalize(void) {
     }
   }
   plan_count = 0;
+  offloadStreamSynchronize(gpu_stream);
+  for (int i = 0; i < map_cache_count; i++) {
+    if (map_cache[i].dev_ptr != NULL) {
+      offloadFree(map_cache[i].dev_ptr);
+      map_cache[i].dev_ptr = NULL;
+    }
+  }
+  map_cache_count = 0;
+  map_cache_next = 0;
+  omp_destroy_lock(&map_lock);
   offloadStreamDestroy(gpu_stream);
   omp_destroy_lock(&plan_lock);
   for (int thread_id = 0; thread_id < number_of_gpu_threads; thread_id++) {
@@ -161,11 +189,6 @@ void fft_gpu_finalize(void) {
     driver_buffer_2 = NULL;
   }
   driver_buffer_size = 0;
-  if (map_buffer != NULL) {
-    offloadFree(map_buffer);
-    map_buffer = NULL;
-  }
-  map_buffer_size = 0;
   is_initialized = false;
 #else
 // Nothing to finalize
@@ -261,28 +284,97 @@ void *fft_gpu_get_stream(void) { return NULL; }
 #endif
 
 /*******************************************************************************
- * \brief Ensures the central index-map buffer is large enough.
- * \param size Requested number of integer elements.
+ * \brief Returns a device buffer holding a copy of the given host-side index
+ *        map, uploading it only if it is not already cached.
+ * \param host_idx Host-side index map.
+ * \param n Number of integer elements.
+ * \param stream Stream used for the (asynchronous) upload.
  * \author Frederick Stein
  ******************************************************************************/
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-void fft_gpu_ensure_map_size(const int size) {
+int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream) {
   cp_assert(is_initialized);
-  if (size > map_buffer_size) {
-    offload_activate_chosen_device();
-    if (map_buffer != NULL) {
-      offloadFree(map_buffer);
-    }
-    offloadMalloc((void **)&map_buffer, (size_t)size * sizeof(int));
-    map_buffer_size = size;
+  if (n <= 0) {
+    return NULL; // Nothing to upload; matching kernels are no-ops.
   }
+  cp_assert(host_idx != NULL);
+  offload_activate_chosen_device();
+  const offloadStream_t s = (offloadStream_t)stream;
+  omp_set_lock(&map_lock);
+  int slot = -1;
+  for (int i = 0; i < map_cache_count; i++) {
+    if (map_cache[i].host_ptr == host_idx && map_cache[i].n == n) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot >= 0) {
+    int *dev_ptr = map_cache[slot].dev_ptr;
+    omp_unset_lock(&map_lock);
+    return dev_ptr;
+  }
+
+  if (map_cache_count < FFT_GPU_MAP_CACHE_SIZE) {
+    slot = map_cache_count++;
+  } else {
+    slot = map_cache_next;
+    map_cache_next = (map_cache_next + 1) % FFT_GPU_MAP_CACHE_SIZE;
+    /* The slot may still be referenced by previously enqueued work. Wait for
+     * the stream to drain before recycling its device buffer. */
+    offloadStreamSynchronize(s);
+  }
+  map_cache_entry *entry = &map_cache[slot];
+  if ((size_t)n > entry->capacity) {
+    if (entry->dev_ptr != NULL) {
+      offloadStreamSynchronize(s);
+      offloadFree(entry->dev_ptr);
+    }
+    offloadMalloc((void **)&entry->dev_ptr, (size_t)n * sizeof(int));
+    entry->capacity = n;
+  }
+  offloadMemcpyAsyncHtoD(entry->dev_ptr, host_idx, (size_t)n * sizeof(int), s);
+  entry->host_ptr = host_idx;
+  entry->n = n;
+  int *dev_ptr = entry->dev_ptr;
+  omp_unset_lock(&map_lock);
+  return dev_ptr;
 }
 
-int *fft_gpu_get_map_buffer(void) { return map_buffer; }
+/*******************************************************************************
+ * \brief Drops all cached device index maps. Must be called whenever the
+ *        host-side index arrays may be freed or reused (e.g. when a grid layout
+ *        is destroyed).
+ * \author Frederick Stein
+ ******************************************************************************/
+void fft_gpu_map_cache_flush(void) {
+  if (!is_initialized) {
+    return;
+  }
+  offload_activate_chosen_device();
+  omp_set_lock(&map_lock);
+  offloadStreamSynchronize(gpu_stream);
+  for (int i = 0; i < map_cache_count; i++) {
+    if (map_cache[i].dev_ptr != NULL) {
+      offloadFree(map_cache[i].dev_ptr);
+      map_cache[i].dev_ptr = NULL;
+    }
+    map_cache[i].host_ptr = NULL;
+    map_cache[i].n = 0;
+    map_cache[i].capacity = 0;
+  }
+  map_cache_count = 0;
+  map_cache_next = 0;
+  omp_unset_lock(&map_lock);
+}
 #else
-void fft_gpu_ensure_map_size(const int size) { (void)size; }
+int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream) {
+  (void)host_idx;
+  (void)n;
+  (void)stream;
+  return NULL;
+}
 
-int *fft_gpu_get_map_buffer(void) { return NULL; }
+void fft_gpu_map_cache_flush(void) {}
 #endif
 
 /*******************************************************************************

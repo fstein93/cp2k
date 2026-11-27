@@ -53,16 +53,17 @@ double complex *fft_gpu_get_buffer_2(void);
 int fft_gpu_get_buffer_size(void);
 
 /*******************************************************************************
- * \brief Ensure the central index-map buffer is large enough.
+ * \brief Returns a device buffer holding a copy of the given host-side index
+ *        map, uploading it only if it is not already cached.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_gpu_ensure_map_size(const int size);
+int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream);
 
 /*******************************************************************************
- * \brief Get the central index-map device buffer.
+ * \brief Drops all cached device index maps.
  * \author Frederick Stein
  ******************************************************************************/
-int *fft_gpu_get_map_buffer(void);
+void fft_gpu_map_cache_flush(void);
 
 /*******************************************************************************
  * \brief Get the GPU stream used by the FFT backend on the current thread.
