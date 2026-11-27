@@ -1004,29 +1004,30 @@ void collect_z_and_distribute_xy_ray_unpack_device(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
     const fft_redistribution_t *redistribution, void *stream_in) {
-  const size_t element_size = sizeof(double complex);
-  for (int ray_position = 0; ray_position < redistribution->rays_z;
-       ray_position++) {
-    FFT_D2D_MEMCPY(
-        transposed + redistribution->xy_to_proc_ray_z[ray_position][0],
-        recv_buffer + redistribution->xy_to_proc_ray_z[ray_position][1],
-        (size_t)redistribution->xy_to_proc_ray_z[ray_position][2] *
-            element_size);
-  }
+  const int nsegments = redistribution->rays_z;
+  if (nsegments <= 0)
+    return;
+  fft_gpu_ensure_map_size(3 * nsegments);
+  int *map_dev = fft_gpu_get_map_buffer();
+  offloadMemcpyAsyncHtoD(map_dev, redistribution->xy_to_proc_ray_z,
+                         (size_t)3 * nsegments * sizeof(int), FFT_STREAM);
+  fft_gpu_launch_ray_segment_copy((const double *)recv_buffer,
+                                  (double *)transposed, map_dev, nsegments, 0,
+                                  FFT_STREAM);
 }
 
 void collect_xy_and_distribute_z_ray_pack_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream_in) {
-  const size_t element_size = sizeof(double complex);
-  for (int ray_position = 0; ray_position < redistribution->rays_z;
-       ray_position++) {
-    FFT_D2D_MEMCPY(send_buffer +
-                       redistribution->xy_to_proc_ray_z[ray_position][1],
-                   grid + redistribution->xy_to_proc_ray_z[ray_position][0],
-                   (size_t)redistribution->xy_to_proc_ray_z[ray_position][2] *
-                       element_size);
-  }
+  const int nsegments = redistribution->rays_z;
+  if (nsegments <= 0)
+    return;
+  fft_gpu_ensure_map_size(3 * nsegments);
+  int *map_dev = fft_gpu_get_map_buffer();
+  offloadMemcpyAsyncHtoD(map_dev, redistribution->xy_to_proc_ray_z,
+                         (size_t)3 * nsegments * sizeof(int), FFT_STREAM);
+  fft_gpu_launch_ray_segment_copy((const double *)grid, (double *)send_buffer,
+                                  map_dev, nsegments, 1, FFT_STREAM);
 }
 
 void collect_xy_and_distribute_z_ray_unpack_device(
