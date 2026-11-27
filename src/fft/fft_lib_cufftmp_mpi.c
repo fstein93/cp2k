@@ -726,47 +726,58 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
   int *map = (int *)malloc(max_elems * sizeof(int));
   cp_assert(map != NULL);
 
-  /* The per-batch maps only differ by a constant offset, so build them once
-   * (batch 0) and add the batch index inside the gather/scatter kernels. */
-  if (consumed_dim1) {
-    build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
-                   number_of_ffts, dim3);
-  } else {
-    build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
-                   number_of_ffts, dim3);
-  }
-  cp_assert(cudaMemcpy(dev_map_in, map, in_elems * sizeof(int),
-                       cudaMemcpyHostToDevice) == cudaSuccess);
+  if (!dim3) {
+    /* The per-batch maps only differ by a constant offset, so build them once
+     * (batch 0) and add the batch index inside the gather/scatter kernels. */
+    if (consumed_dim1) {
+      build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
+                     number_of_ffts, dim3);
+    } else {
+      build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
+                     number_of_ffts, dim3);
+    }
+    cp_assert(cudaMemcpy(dev_map_in, map, in_elems * sizeof(int),
+                         cudaMemcpyHostToDevice) == cudaSuccess);
 
-  if (produced_dim1) {
-    build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
-                   number_of_ffts, dim3);
-  } else {
-    build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
-                   number_of_ffts, dim3);
+    if (produced_dim1) {
+      build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
+                     number_of_ffts, dim3);
+    } else {
+      build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
+                     number_of_ffts, dim3);
+    }
+    cp_assert(cudaMemcpy(dev_map_out, map, out_elems * sizeof(int),
+                         cudaMemcpyHostToDevice) == cudaSuccess);
   }
-  cp_assert(cudaMemcpy(dev_map_out, map, out_elems * sizeof(int),
-                       cudaMemcpyHostToDevice) == cudaSuccess);
-
-  if (e->desc == NULL || e->desc_format != consumed_format) {
-    if (e->desc != NULL)
-      cufftmp_check(cufftXtFree(e->desc), "cufftXtFree");
-    e->desc = NULL;
-    cufftmp_check(cufftXtMalloc(e->plan, &e->desc, consumed_format),
-                  "cufftXtMalloc");
-    e->desc_format = consumed_format;
-  }
-  cudaLibXtDesc *desc = e->desc;
-  cp_assert(desc->descriptor->size[0] >= in_bytes);
-  cp_assert(desc->descriptor->size[0] >= out_bytes);
 
   for (int b = 0; b < number_of_ffts; b++) {
-    fft_gpu_launch_gather_index_ed(
-        (const double *)dev_in, (double *)e->dev_ro, dev_map_in,
-        (int)in_elems, 1.0, false, consumed_ed, b, 0);
+    if (dim3) {
+      if (consumed_dim1) {
+        cp_assert(consumed_ed == 2);
+        fft_gpu_launch_packed_block_transpose(
+            (const double *)dev_in, (double *)e->dev_ro, e->n0, e->l1,
+            e->seg_out, e->host_last_out, e->seg_out, 0, 0);
+      } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
+        const size_t esize = (size_t)consumed_ed * sizeof(double);
+        cp_assert(cudaMemcpy2DAsync(
+                      e->dev_ro, (size_t)e->seg_in * esize, dev_in,
+                      (size_t)e->host_last_in * esize,
+                      (size_t)e->seg_in * esize,
+                      (size_t)e->l0 * (size_t)e->n1,
+                      cudaMemcpyDeviceToDevice, 0) == cudaSuccess);
+      }
+    } else {
+      fft_gpu_launch_gather_index_ed(
+          (const double *)dev_in, (double *)e->dev_ro, dev_map_in,
+          (int)in_elems, 1.0, false, consumed_ed, b, 0);
+    }
     cp_assert(cudaDeviceSynchronize() == cudaSuccess);
 
-    desc->subFormat = (int)consumed_format;
+    cudaLibXtDesc *desc = NULL;
+    cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
+                  "cufftXtMalloc");
+    cp_assert(desc->descriptor->size[0] >= in_bytes);
+    cp_assert(desc->descriptor->size[0] >= out_bytes);
     cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro, in_bytes,
                          cudaMemcpyDeviceToDevice) == cudaSuccess);
     cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
@@ -774,11 +785,29 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
     cp_assert(cudaDeviceSynchronize() == cudaSuccess);
     cp_assert(cudaMemcpy(e->dev_ro, desc->descriptor->data[0], out_bytes,
                          cudaMemcpyDeviceToDevice) == cudaSuccess);
+    cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 
-    fft_gpu_launch_scatter_index_ed((const double *)e->dev_ro,
-                                    (double *)dev_out, dev_map_out,
-                                    (int)out_elems, 1.0, false, produced_ed, b,
-                                    0);
+    if (dim3) {
+      if (produced_dim1) {
+        cp_assert(produced_ed == 2);
+        fft_gpu_launch_packed_block_transpose(
+            (const double *)e->dev_ro, (double *)dev_out, e->n0, e->l1,
+            e->seg_out, e->seg_out, e->host_last_out, 1, 0);
+      } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
+        const size_t esize = (size_t)produced_ed * sizeof(double);
+        cp_assert(cudaMemcpy2DAsync(
+                      dev_out, (size_t)e->host_last_in * esize, e->dev_ro,
+                      (size_t)e->seg_in * esize,
+                      (size_t)e->seg_in * esize,
+                      (size_t)e->l0 * (size_t)e->n1,
+                      cudaMemcpyDeviceToDevice, 0) == cudaSuccess);
+      }
+    } else {
+      fft_gpu_launch_scatter_index_ed((const double *)e->dev_ro,
+                                      (double *)dev_out, dev_map_out,
+                                      (int)out_elems, 1.0, false, produced_ed,
+                                      b, 0);
+    }
   }
   cp_assert(cudaDeviceSynchronize() == cudaSuccess);
   free(map);
