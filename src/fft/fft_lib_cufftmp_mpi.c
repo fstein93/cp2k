@@ -477,7 +477,6 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
                 false);
     }
   }
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
 }
 
 /*******************************************************************************
@@ -771,7 +770,6 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
           (const double *)dev_in, (double *)e->dev_ro, dev_map_in,
           (int)in_elems, 1.0, false, consumed_ed, b, 0);
     }
-    cp_assert(cudaDeviceSynchronize() == cudaSuccess);
 
     cudaLibXtDesc *desc = NULL;
     cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
