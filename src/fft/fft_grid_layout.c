@@ -1177,6 +1177,101 @@ void grid_get_gsquared(const fft_grid_layout *g, double *gsquared) {
          (size_t)g->npts_gs_local * sizeof(double));
 }
 
+/*******************************************************************************
+ * \brief Computes the shifted integer frequency indices (l, m, n) of all local
+ *        g-vectors from the stored C-indices. Result is in Fortran (3, n) order
+ *        with l at row 1, m at row 2, n at row 3 (matching the PW convention).
+ * \author Frederick Stein
+ ******************************************************************************/
+void grid_get_g_hat(const fft_grid_layout *g, int *g_hat) {
+  cp_assert(g != NULL && g_hat != NULL);
+  // In the C layout npts_global and index_to_g are stored in (z, y, x) order.
+  const int nz = g->npts_global[0];
+  const int ny = g->npts_global[1];
+  const int nx = g->npts_global[2];
+  for (int i = 0; i < g->npts_gs_local; i++) {
+    const int c0 = g->index_to_g[i][0]; // z (C convention)
+    const int c1 = g->index_to_g[i][1]; // y
+    const int c2 = g->index_to_g[i][2]; // x
+    const int l = convert_c_index_to_shifted_index(c2, nx);
+    const int m = convert_c_index_to_shifted_index(c1, ny);
+    int n;
+    if (g->use_halfspace)
+      n = (c0 == 0) ? 0 : -c0;
+    else
+      n = convert_c_index_to_shifted_index(c0, nz);
+    g_hat[3 * i + 0] = l;
+    g_hat[3 * i + 1] = m;
+    g_hat[3 * i + 2] = n;
+  }
+}
+
+/*******************************************************************************
+ * \brief Computes Cartesian g-vectors and their squared lengths from the
+ *        shifted indices. Replicates the PW `pw_vec_length` arithmetic exactly.
+ *        h_inv is the Fortran array cell_h_inv(3,3) in column-major order.
+ * \author Frederick Stein
+ ******************************************************************************/
+void grid_compute_g_vectors(const int *g_hat, const int ng,
+                            const double *h_inv, double *g_out,
+                            double *gsquared_out) {
+  cp_assert(g_hat != NULL && h_inv != NULL && g_out != NULL);
+  const double twopi = 2.0 * acos(-1.0);
+  for (int p = 0; p < ng; p++) {
+    const double l = (double)g_hat[3 * p + 0];
+    const double m = (double)g_hat[3 * p + 1];
+    const double n = (double)g_hat[3 * p + 2];
+    // length_x = l*h_inv(1,1) + m*h_inv(2,1) + n*h_inv(3,1), etc.
+    double lx = l * h_inv[0 + 0 * 3] + m * h_inv[1 + 0 * 3] +
+                n * h_inv[2 + 0 * 3];
+    double ly = l * h_inv[0 + 1 * 3] + m * h_inv[1 + 1 * 3] +
+                n * h_inv[2 + 1 * 3];
+    double lz = l * h_inv[0 + 2 * 3] + m * h_inv[1 + 2 * 3] +
+                n * h_inv[2 + 2 * 3];
+    if (l == 0.0 && m == 0.0 && n == 0.0) {
+      lx = 0.0;
+      ly = 0.0;
+      lz = 0.0;
+    }
+    lx *= twopi;
+    ly *= twopi;
+    lz *= twopi;
+    g_out[3 * p + 0] = lx;
+    g_out[3 * p + 1] = ly;
+    g_out[3 * p + 2] = lz;
+    if (gsquared_out != NULL)
+      gsquared_out[p] = lx * lx + ly * ly + lz * lz;
+  }
+}
+
+/*******************************************************************************
+ * \brief Local (non-distributed) g_hatmap, replicating pw_grid_create_ghatmap's
+ *        local branch. g_hat is Fortran (3, ng); ghatmap is Fortran (ng, nmaps).
+ * \author Frederick Stein
+ ******************************************************************************/
+void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
+                            const int npts[3], int *ghatmap) {
+  cp_assert(g_hat != NULL && ghatmap != NULL);
+  const int nx = npts[0];
+  const int ny = npts[1];
+  const int nz = npts[2];
+  for (int p = 0; p < ng; p++) {
+    int l = g_hat[3 * p + 0];
+    int m = g_hat[3 * p + 1];
+    int n = g_hat[3 * p + 2];
+    int lp = l < 0 ? l + nx : l;
+    int mp = m < 0 ? m + ny : m;
+    int np = n < 0 ? n + nz : n;
+    ghatmap[p] = lp + nx * (mp + ny * np);
+    if (nmaps > 1) {
+      lp = (l <= 0) ? -l : nx - l;
+      mp = (m <= 0) ? -m : ny - m;
+      np = (n <= 0) ? -n : nz - n;
+      ghatmap[ng + p] = lp + nx * (mp + ny * np);
+    }
+  }
+}
+
 int grid_generate_local_g_space(fft_grid_layout *g) {
   cp_assert(g != NULL);
   cp_assert(!g->ray_distribution);
