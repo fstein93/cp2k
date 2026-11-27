@@ -1578,21 +1578,40 @@ fft_done:
           grid_buffer_dev_1, grid_buffer_dev_2, redistribution, sub_comm[1]);
 
       // Perform the second FFT
-      fft_gpu_2d_local_device(
-          true, (const int[2]){npts_global[1], npts_global[2]}, fft_sizes_ms[0],
-          true, false, grid_buffer_dev_2, grid_buffer_dev_1);
+      fft_gpu_1d_local_device(true, npts_global[1],
+                              fft_sizes_ms[0] * fft_sizes_ms[2], true, false,
+                              fft_sizes_ms[0] * fft_sizes_ms[2], npts_global[1],
+                              grid_buffer_dev_2, grid_buffer_dev_1);
+
+      // Pack buffers
+      collect_z_and_distribute_y_blocked_pack_device(
+          grid_buffer_dev_1, grid_buffer_dev_2, redistribution, proc2local_y_gs,
+          fft_stream);
+      offloadStreamSynchronize((offloadStream_t)fft_stream);
     }
+
+    // Communicate buffers
+    collect_z_and_distribute_y_blocked_comm_device(
+        grid_buffer_dev_2, grid_buffer_dev_1, redistribution, sub_comm[0]);
 
     // Perform the third FFT
     if (index_to_cart != NULL) {
-      reorder_gather_index(grid_buffer_dev_1, grid_buffer_dev_2, index_to_cart,
+      fft_gpu_1d_local_device(true, npts_global[2],
+                              fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
+                              fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
+                              grid_buffer_dev_1, grid_buffer_dev_2);
+      reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                            npts_gs_local, scaling_factor, false, fft_stream);
-      FFT_D2H(grid_gs, grid_buffer_dev_2,
+      FFT_D2H(grid_gs, grid_buffer_dev_1,
               npts_gs_local * sizeof(double complex));
     } else {
-      fft_gpu_launch_scale((double *)grid_buffer_dev_1, scaling_factor,
+      fft_gpu_1d_local_device(true, npts_global[2],
+                              fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
+                              fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
+                              grid_buffer_dev_1, grid_buffer_dev_2);
+      fft_gpu_launch_scale((double *)grid_buffer_dev_2, scaling_factor,
                            number_of_points_to_scale, FFT_STREAM);
-      FFT_D2H(grid_gs, grid_buffer_dev_1,
+      FFT_D2H(grid_gs, grid_buffer_dev_2,
               number_of_points_to_scale * sizeof(double complex));
     }
   } else if (proc_grid[0] > 1) {
