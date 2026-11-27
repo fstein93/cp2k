@@ -1661,7 +1661,7 @@ fft_done:
       fft_gpu_1d_local_device(true, npts_global[0],
                               fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
                               fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0],
-                              grid_buffer_1, grid_buffer_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2);
 
       // Pack buffers
       collect_y_and_distribute_x_blocked_pack_device(
@@ -1676,7 +1676,7 @@ fft_done:
       // Perform the second FFT
       fft_gpu_2d_local_device(
           true, (const int[2]){npts_global[1], npts_global[2]}, fft_sizes_ms[0],
-          true, false, grid_buffer_2, grid_buffer_1);
+          true, false, grid_buffer_dev_2, grid_buffer_dev_1);
     }
 
     // Perform the third FFT
@@ -4048,7 +4048,8 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                             grid_buffer_dev_1, grid_buffer_dev_2);
 
     // Perform second redistribution (z_d,x_d,y) -> (z,xy_d)
-    collect_z_and_distribute_xy_ray_pack_device(grid_buffer_2, grid_buffer_1,
+    collect_z_and_distribute_xy_ray_pack_device(grid_buffer_dev_2,
+                                                grid_buffer_dev_1,
                                                 redistribution, fft_stream);
     offloadStreamSynchronize((offloadStream_t)fft_stream);
     collect_z_and_distribute_xy_ray_comm_device(
