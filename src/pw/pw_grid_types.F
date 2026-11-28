@@ -83,7 +83,6 @@ MODULE pw_grid_types
       INTEGER, DIMENSION(:), POINTER :: gidx => NULL() ! ref grid index
       INTEGER :: ref_count = 0 ! reference count
       LOGICAL :: spherical = .FALSE. ! spherical cutoff?
-      COMPLEX(KIND=dp), DIMENSION(:, :), CONTIGUOUS, POINTER :: grays => NULL() ! used by parallel 3D FFT routine
    END TYPE pw_grid_type
 
 CONTAINS

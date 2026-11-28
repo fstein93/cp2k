@@ -3320,4 +3320,27 @@ void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode,
   }
 }
 
+/*******************************************************************************
+ * \brief Fill the real-space x-plane ownership map (port of the pos_of_x
+ *        bookkeeping formerly done in pw_grid_distribute).
+ * \author Frederick Stein
+ ******************************************************************************/
+void grid_get_pos_of_x(const fft_grid_layout *g, const int num_x,
+                       int *pos_of_x) {
+  cp_assert(g != NULL && pos_of_x != NULL && num_x >= 0);
+  const int np = cp_mpi_comm_size(g->comm);
+  for (int i = 0; i < num_x; i++)
+    pos_of_x[i] = 0;
+  // proc2local_rs is stored in (z, y, x) order, so the x component is index 2.
+  for (int p = 0; p < np; p++) {
+    const int start = g->proc2local_rs[p][2][0];
+    const int len = g->proc2local_rs[p][2][1];
+    for (int i = 0; i < len; i++) {
+      const int idx = start + i;
+      if (idx >= 0 && idx < num_x)
+        pos_of_x[idx] = p;
+    }
+  }
+}
+
 // EOF
