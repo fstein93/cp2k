@@ -1165,4 +1165,10 @@ bool fft_grid_is_blocked_F(const int blocked_policy, const int cart0,
   return grid_is_blocked(blocked_policy, cart0, cart1, num_pe);
 }
 
+void fft_grid_distribute_g_space_F(fft_grid_layout *g, const bool is_local_mode,
+                                   int *n_gs_local, int64_t *n_gs_global,
+                                   int64_t *n_local) {
+  grid_distribute_g_space(g, is_local_mode, n_gs_local, n_gs_global, n_local);
+}
+
 // EOF
