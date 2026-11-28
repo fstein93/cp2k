@@ -17,6 +17,7 @@
 #include "../base/cp_assert.h"
 #include <math.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -3281,6 +3282,42 @@ bool grid_is_blocked(const int blocked_policy, const int cart0,
   if (blocked_policy == 1)
     return true;
   return !((cart0 == num_pe) && (cart1 == 1));
+}
+
+/*******************************************************************************
+ * \brief Generate the g-space distribution and the associated bookkeeping
+ *        (port of the orchestration in pw_grid_distribute).
+ *
+ * Chooses the local or distributed g-space generation, then reports the local
+ * and global number of g-vectors and the "ngpts_local" count.
+ * \author Frederick Stein
+ ******************************************************************************/
+void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode,
+                             int *n_gs_local, int64_t *n_gs_global,
+                             int64_t *n_local) {
+  cp_assert(g != NULL && n_gs_local != NULL && n_gs_global != NULL &&
+            n_local != NULL);
+  if (is_local_mode) {
+    grid_generate_local_g_space(g);
+    *n_gs_local = g->npts_gs_local;
+    *n_gs_global = (int64_t)g->npts_gs_local;
+    *n_local = (int64_t)g->npts_global[0] * (int64_t)g->npts_global[1] *
+               (int64_t)g->npts_global[2];
+  } else {
+    grid_generate_g_space(g);
+    *n_gs_local = g->npts_gs_local;
+    int64_t global = (int64_t)g->npts_gs_local;
+    cp_mpi_sum_int64(&global, 1, g->comm);
+    *n_gs_global = global;
+    if (g->ray_distribution) {
+      const int me = cp_mpi_comm_rank(g->comm);
+      *n_local = (int64_t)g->proc2local_rs[me][0][1] *
+                 (int64_t)g->proc2local_rs[me][1][1] *
+                 (int64_t)g->proc2local_rs[me][2][1];
+    } else {
+      *n_local = (int64_t)g->npts_gs_local;
+    }
+  }
 }
 
 // EOF

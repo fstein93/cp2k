@@ -13,7 +13,7 @@ MODULE fft_api
    USE ISO_C_BINDING, ONLY: &
       C_ASSOCIATED, C_BOOL, C_CHAR, C_DOUBLE, C_DOUBLE_COMPLEX, C_F_POINTER, C_FUNLOC, C_FUNPTR, C_INT, C_LOC, C_NULL_CHAR, &
       C_NULL_PTR, C_PTR
-   USE kinds, ONLY: dp
+   USE kinds, ONLY: dp, int_8
    USE message_passing, ONLY: mp_comm_type
 #include "../base/base_uses.f90"
 
@@ -72,6 +72,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_dim_init_setup, fft_grid_dim_n_for_fft
    PUBLIC :: fft_grid_dim_n_from_cutoff, fft_grid_dim_bounds_from_n, fft_grid_dim_find_cutoff
    PUBLIC :: fft_grid_use_ray_distribution, fft_grid_is_blocked
+   PUBLIC :: fft_grid_distribute_g_space
 
    ! Keep it synchronized with fft_api_F.c
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_BACKEND_DEFAULT = 1
@@ -2699,5 +2700,28 @@ CONTAINS
          blocked = .FALSE.
       END IF
    END FUNCTION fft_grid_is_blocked
+
+! **************************************************************************************************
+!> \brief Generate the g-space distribution and its bookkeeping counts.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_distribute_g_space(fft_grid, is_local_mode, n_gs_local, &
+                                          n_gs_global, n_local)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      LOGICAL, INTENT(IN)                                :: is_local_mode
+      INTEGER, INTENT(OUT), TARGET                       :: n_gs_local
+      INTEGER(KIND=int_8), INTENT(OUT), TARGET           :: n_gs_global, n_local
+
+      INTERFACE
+         SUBROUTINE fft_grid_distribute_g_space_c(layout, is_local_mode, n1, n2, n3) &
+            BIND(C, name="fft_grid_distribute_g_space_F")
+            IMPORT :: C_PTR, C_BOOL
+            TYPE(C_PTR), VALUE :: layout, n1, n2, n3
+            LOGICAL(C_BOOL), VALUE :: is_local_mode
+         END SUBROUTINE fft_grid_distribute_g_space_c
+      END INTERFACE
+
+      CALL fft_grid_distribute_g_space_c(fft_grid%fft_grid, LOGICAL(is_local_mode, C_BOOL), &
+                                         C_LOC(n_gs_local), C_LOC(n_gs_global), C_LOC(n_local))
+   END SUBROUTINE fft_grid_distribute_g_space
 
 END MODULE fft_api
