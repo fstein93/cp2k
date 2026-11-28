@@ -293,6 +293,11 @@ void grid_dim_init_setup(const double *hmat, const double cutoff,
                          const bool fft_usage, const int ncommensurate,
                          const int icommensurate, const int *ref_npts,
                          const int *n_orig, int n[3]);
+bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
+                               const int pgrid1, const bool spherical,
+                               const bool halfspace, const int blocked_policy);
+bool grid_is_blocked(const int blocked_policy, const int cart0,
+                     const int cart1, const int num_pe);
 
 #endif
 

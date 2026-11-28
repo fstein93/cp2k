@@ -3244,4 +3244,43 @@ void grid_dim_init_setup(const double *hmat, const double cutoff,
   }
 }
 
+/*******************************************************************************
+ * \brief Decide the distributed g-space layout policy (port of the former
+ *        Fortran logic in pw_grids.F: blocked_local_for_ray / use_ray).
+ *
+ * blocked_policy: 0 = do_pw_grid_blocked_false, 1 = ..._true, 2 = ..._free.
+ * \author Frederick Stein
+ ******************************************************************************/
+bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
+                               const int pgrid1, const bool spherical,
+                               const bool halfspace, const int blocked_policy) {
+  bool blocked;
+  if (blocked_policy == 0) { // do_pw_grid_blocked_false
+    blocked = false;
+  } else if (blocked_policy == 1) { // do_pw_grid_blocked_true
+    blocked = true;
+  } else { // do_pw_grid_blocked_free
+    // blocked_local_for_ray: .NOT.(pgrid(1)==pgrid(1)*pgrid(2) .AND. pgrid(2)==1)
+    blocked = !((pgrid0 == pgrid0 * pgrid1) && (pgrid1 == 1));
+  }
+  bool use_ray = spherical || halfspace || !blocked;
+  if (num_pe <= 1) // pw_grid%para%mode /= PW_MODE_DISTRIBUTED
+    use_ray = false;
+  return use_ray;
+}
+
+/*******************************************************************************
+ * \brief Whether the distributed layout is blocked (port of the SELECT CASE
+ *        in pw_grid_distribute using the cartesian process grid).
+ * \author Frederick Stein
+ ******************************************************************************/
+bool grid_is_blocked(const int blocked_policy, const int cart0,
+                     const int cart1, const int num_pe) {
+  if (blocked_policy == 0)
+    return false;
+  if (blocked_policy == 1)
+    return true;
+  return !((cart0 == num_pe) && (cart1 == 1));
+}
+
 // EOF
