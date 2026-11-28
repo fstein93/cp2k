@@ -3041,4 +3041,207 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
   }
 }
 
+/*******************************************************************************
+ * \brief FFT-friendly grid dimension selection.
+ *
+ * Faithful port of the former Fortran implementation in pw_grid_info.F and the
+ * radix selection in fft_tools.F (fft_radix_operations / fft_get_lengths).
+ * All "hmat"/"h_inv" pointers are Fortran (3,3) arrays in column-major order,
+ * i.e. element (i,j) is accessed as p[i + 3*j] with 0-based i,j.
+ * \author Frederick Stein
+ ******************************************************************************/
+
+static const int fft_small_radices[81] = {
+    2,    4,    6,    8,    9,    12,   15,   16,   18,   20,   24,   25,
+    27,   30,   32,   36,   40,   45,   48,   54,   60,   64,   72,   75,
+    80,   81,   90,   96,   100,  108,  120,  125,  128,  135,  144,  150,
+    160,  162,  180,  192,  200,  216,  225,  240,  243,  256,  270,  288,
+    300,  320,  324,  360,  375,  384,  400,  405,  432,  450,  480,  486,
+    500,  512,  540,  576,  600,  625,  640,  648,  675,  720,  729,  750,
+    768,  800,  810,  864,  900,  960,  972,  1000, 1024};
+
+static int fft_computed_lengths[1024];
+static int fft_computed_nlengths = -1;
+
+static int compare_int_asc(const void *a, const void *b) {
+  const int x = *(const int *)a;
+  const int y = *(const int *)b;
+  return (x > y) - (x < y);
+}
+
+static int fft_int_pow(int base, int exp) {
+  int result = 1;
+  for (int i = 0; i < exp; i++)
+    result *= base;
+  return result;
+}
+
+static void fft_build_computed_lengths(void) {
+  if (fft_computed_nlengths >= 0)
+    return;
+  const int maxn_twos = 15, maxn_threes = 3, maxn_fives = 2, maxn_sevens = 1,
+                maxn_elevens = 1, maxn = 37748736;
+  int tmp[2048];
+  int count = 0;
+  for (int h = 0; h <= maxn_twos; h++) {
+    const int nmax = 2147483647 / (1 << h); // HUGE(0) / 2**h
+    for (int i = 0; i <= maxn_threes; i++) {
+      for (int j = 0; j <= maxn_fives; j++) {
+        for (int k = 0; k <= maxn_sevens; k++) {
+          for (int m = 0; m <= maxn_elevens; m++) {
+            long number =
+                (long)fft_int_pow(3, i) * fft_int_pow(5, j) *
+                fft_int_pow(7, k) * fft_int_pow(11, m);
+            if (number > nmax)
+              continue;
+            number = number * (1 << h);
+            if (number >= maxn)
+              continue;
+            if (count < (int)(sizeof(tmp) / sizeof(tmp[0])))
+              tmp[count++] = (int)number;
+          }
+        }
+      }
+    }
+  }
+  qsort(tmp, (size_t)count, sizeof(int), compare_int_asc);
+  const int take = count < 1024 ? count : 1024;
+  for (int i = 0; i < take; i++)
+    fft_computed_lengths[i] = tmp[i];
+  fft_computed_nlengths = take;
+}
+
+static int fft_radix_next(const int in) {
+  for (int i = 0; i < 81; i++)
+    if (fft_small_radices[i] >= in)
+      return fft_small_radices[i];
+  fft_build_computed_lengths();
+  for (int i = 0; i < fft_computed_nlengths; i++)
+    if (fft_computed_lengths[i] >= in)
+      return fft_computed_lengths[i];
+  cp_assert(0 && "No suitable FFT length found");
+  return in;
+}
+
+static int fft_radix_next_odd(const int in) {
+  for (int i = 0; i < 81; i++) {
+    const int v = fft_small_radices[i];
+    if (v >= in && (v % 2 == 1))
+      return v;
+  }
+  fft_build_computed_lengths();
+  for (int i = 0; i < fft_computed_nlengths; i++) {
+    const int v = fft_computed_lengths[i];
+    if (v >= in && (v % 2 == 1))
+      return v;
+  }
+  return in + 1 - (in % 2);
+}
+
+void grid_dim_n_for_fft(const int n[3], const bool odd, int out[3]) {
+  for (int i = 0; i < 3; i++)
+    out[i] = odd ? fft_radix_next_odd(n[i]) : fft_radix_next(n[i]);
+}
+
+void grid_dim_n_from_cutoff(const double *hmat, const double cutoff,
+                            int n[3]) {
+  const double twopi = 2.0 * acos(-1.0);
+  for (int i = 0; i < 3; i++) {
+    double alat = 0.0;
+    for (int j = 0; j < 3; j++) {
+      const double v = hmat[j + 3 * i];
+      alat += v * v;
+    }
+    cp_assert(alat != 0.0);
+    n[i] = 2 * (int)floor(sqrt(2.0 * cutoff * alat) / twopi) + 1;
+  }
+}
+
+void grid_dim_bounds_from_n(const int npts[3], int *bounds) {
+  // "bounds" is a Fortran INTEGER(2,3) array in column-major order:
+  // element (row,col) -> bounds[row + 2*col].
+  for (int i = 0; i < 3; i++) {
+    const int lo = -(npts[i] / 2);
+    bounds[0 + 2 * i] = lo;
+    bounds[1 + 2 * i] = lo + npts[i] - 1;
+  }
+}
+
+double grid_dim_find_cutoff(const int npts[3], const double *h_inv) {
+  const double twopi = 2.0 * acos(-1.0);
+  double gcut = 1.0e300;
+  for (int row = 0; row < 3; row++) {
+    // (npts-1)/2 is an integer division in the Fortran original.
+    const double half = (double)((npts[row] - 1) / 2);
+    double length2 = 0.0;
+    for (int j = 0; j < 3; j++) {
+      const double g = twopi * h_inv[row + 3 * j] * half;
+      length2 += g * g;
+    }
+    const double length = sqrt(length2);
+    if (length < gcut)
+      gcut = length;
+  }
+  return gcut - 1.0e-8;
+}
+
+void grid_dim_init_setup(const double *hmat, const double cutoff,
+                         const bool spherical, const bool odd,
+                         const bool fft_usage, const int ncommensurate,
+                         const int icommensurate, const int *ref_npts,
+                         const int *n_orig, int n[3]) {
+  const int my_icommensurate = (ncommensurate > 0) ? icommensurate : 0;
+
+  if (my_icommensurate > 1) {
+    cp_assert(ref_npts != NULL);
+    const int factor = 1 << (my_icommensurate - 1);
+    for (int i = 0; i < 3; i++) {
+      cp_assert(ref_npts[i] % factor == 0);
+      n[i] = ref_npts[i] / factor;
+    }
+    return;
+  }
+
+  // --- pw_grid_find_n ---
+  if (n_orig != NULL) {
+    for (int i = 0; i < 3; i++)
+      n[i] = n_orig[i];
+  } else {
+    cp_assert(cutoff > 0.0);
+    grid_dim_n_from_cutoff(hmat, cutoff, n);
+  }
+
+  if (fft_usage) {
+    grid_dim_n_for_fft(n, odd, n);
+
+    if (!spherical) {
+      int ntest[3] = {n[0], n[1], n[2]};
+      if (ncommensurate > 0) {
+        for (int idir = 0; idir < 3; idir++) {
+          for (;;) {
+            n[idir] = fft_radix_next(ntest[idir]);
+            bool subgrid_is_ok = true;
+            for (int t = 1; t <= ncommensurate - 1; t++) {
+              const int factor = 1 << (ncommensurate - t);
+              const int nsubgrid = n[idir] / factor;
+              const int nsubgrid_new = fft_radix_next(nsubgrid);
+              subgrid_is_ok = (nsubgrid == nsubgrid_new) &&
+                              (n[idir] % factor == 0);
+              if (!subgrid_is_ok)
+                break;
+            }
+            if (subgrid_is_ok)
+              break;
+            ntest[idir] = n[idir] + 1;
+          }
+        }
+      }
+    }
+  } else {
+    if (odd)
+      for (int i = 0; i < 3; i++)
+        n[i] = n[i] + ((n[i] + 1) % 2);
+  }
+}
+
 // EOF

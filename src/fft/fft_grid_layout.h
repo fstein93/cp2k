@@ -278,6 +278,22 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
  ******************************************************************************/
 void fft_grid_set_hmat(fft_grid_layout *fft_grid, const double hmat[3][3]);
 
+/*******************************************************************************
+ * \brief FFT-friendly grid dimension selection (see pw_grid_info.F history).
+ *        hmat/h_inv are Fortran (3,3) arrays in column-major order.
+ * \author Frederick Stein
+ ******************************************************************************/
+void grid_dim_n_for_fft(const int n[3], const bool odd, int out[3]);
+void grid_dim_n_from_cutoff(const double *hmat, const double cutoff,
+                            int n[3]);
+void grid_dim_bounds_from_n(const int npts[3], int *bounds);
+double grid_dim_find_cutoff(const int npts[3], const double *h_inv);
+void grid_dim_init_setup(const double *hmat, const double cutoff,
+                         const bool spherical, const bool odd,
+                         const bool fft_usage, const int ncommensurate,
+                         const int icommensurate, const int *ref_npts,
+                         const int *n_orig, int n[3]);
+
 #endif
 
 // EOF
