@@ -73,6 +73,7 @@ MODULE mixed_cdft_utils
                                               section_vals_release,&
                                               section_vals_type,&
                                               section_vals_val_get
+   USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
    USE kinds,                           ONLY: default_path_length,&
                                               default_string_length,&
                                               dp
@@ -654,6 +655,7 @@ CONTAINS
 !>       01.2017 created [Nico Holmberg]
 ! **************************************************************************************************
    SUBROUTINE mixed_cdft_init_structures(force_env, force_env_qs, mixed_env, mixed_cdft, settings)
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs, bo_rs2
       TYPE(force_env_type), POINTER                      :: force_env, force_env_qs
       TYPE(mixed_environment_type), POINTER              :: mixed_env
       TYPE(mixed_cdft_type), POINTER                     :: mixed_cdft
@@ -885,8 +887,10 @@ CONTAINS
             ! work out the pw grid points each proc holds in the two (identical) parallel proc groups
             ! note we only care about the x dir since we assume the y dir is not subdivided
             ALLOCATE (bounds(0:auxbas_pw_pool%pw_grid%para%group%num_pe - 1, 1:2))
+            ALLOCATE (bo_rs(2, 3, 0:auxbas_pw_pool%pw_grid%para%group%num_pe - 1))
+            CALL fft_grid_get_proc2local_rs(auxbas_pw_pool%pw_grid%fft_grid, bo_rs)
             DO i = 0, auxbas_pw_pool%pw_grid%para%group%num_pe - 1
-               bounds(i, 1:2) = auxbas_pw_pool%pw_grid%para%bo(1:2, 1, i, 1)
+               bounds(i, 1:2) = bo_rs(1:2, 1, i)
                bounds(i, 1:2) = bounds(i, 1:2) - auxbas_pw_pool%pw_grid%npts(1)/2 - 1
             END DO
             ! work out which procs to send my grid points
@@ -922,9 +926,11 @@ CONTAINS
             ! now we need info about y dir also
             DEALLOCATE (bounds)
             ALLOCATE (bounds(0:pw_pools(1)%pool%pw_grid%para%group%num_pe - 1, 1:4))
+            ALLOCATE (bo_rs2(2, 3, 0:pw_pools(1)%pool%pw_grid%para%group%num_pe - 1))
+            CALL fft_grid_get_proc2local_rs(pw_pools(1)%pool%pw_grid%fft_grid, bo_rs2)
             DO i = 0, pw_pools(1)%pool%pw_grid%para%group%num_pe - 1
-               bounds(i, 1:2) = pw_pools(1)%pool%pw_grid%para%bo(1:2, 1, i, 1)
-               bounds(i, 3:4) = pw_pools(1)%pool%pw_grid%para%bo(1:2, 2, i, 1)
+               bounds(i, 1:2) = bo_rs2(1:2, 1, i)
+               bounds(i, 3:4) = bo_rs2(1:2, 2, i)
                bounds(i, 1:2) = bounds(i, 1:2) - pw_pools(1)%pool%pw_grid%npts(1)/2 - 1
                bounds(i, 3:4) = bounds(i, 3:4) - pw_pools(1)%pool%pw_grid%npts(2)/2 - 1
             END DO

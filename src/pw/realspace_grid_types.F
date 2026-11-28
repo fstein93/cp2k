@@ -19,6 +19,7 @@ MODULE realspace_grid_types
    USE cp_array_utils,                  ONLY: cp_1d_r_p_type
    USE cp_log_handling,                 ONLY: cp_to_string
    USE kahan_sum,                       ONLY: accurate_sum
+   USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE machine,                         ONLY: m_memory
@@ -768,12 +769,13 @@ CONTAINS
                                                             source
       INTEGER, ALLOCATABLE, DIMENSION(:)                 :: rcount
       INTEGER, DIMENSION(3)                              :: lb, ub
-      INTEGER, DIMENSION(:, :, :, :), POINTER            :: bounds_by_rank
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)            :: bo_rs
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: recvbuf, sendbuf, swaparray
 
       ! Avoid nested component array sections: GCC 16 can generate invalid bounds checks.
-      bounds_by_rank => pw%pw_grid%para%bo
-      ASSOCIATE (np => pw%pw_grid%para%group%num_pe, bo => bounds_by_rank(:, :, :, 1), &
+      ALLOCATE (bo_rs(2, 3, 1:pw%pw_grid%para%group%num_pe))
+      CALL fft_grid_get_proc2local_rs(pw%pw_grid%fft_grid, bo_rs)
+      ASSOCIATE (np => pw%pw_grid%para%group%num_pe, bo => bo_rs, &
                  pbo => pw%pw_grid%bounds, group => pw%pw_grid%para%group, mepos => pw%pw_grid%para%group%mepos, &
                  grid => rs%r)
          ALLOCATE (rcount(0:np - 1))
@@ -840,13 +842,14 @@ CONTAINS
                                                             k, km, nma, nn, source
       INTEGER, ALLOCATABLE, DIMENSION(:)                 :: rcount
       INTEGER, DIMENSION(3)                              :: lb, ub
-      INTEGER, DIMENSION(:, :, :, :), POINTER            :: bounds_by_rank
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)            :: bo_rs
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: recvbuf, sendbuf, swaparray
       TYPE(mp_request_type), DIMENSION(2)                :: req
 
       ! Keep the reverse transfer on the same compiler-safe array-section path.
-      bounds_by_rank => pw%pw_grid%para%bo
-      ASSOCIATE (np => pw%pw_grid%para%group%num_pe, bo => bounds_by_rank(:, :, :, 1), &
+      ALLOCATE (bo_rs(2, 3, 1:pw%pw_grid%para%group%num_pe))
+      CALL fft_grid_get_proc2local_rs(pw%pw_grid%fft_grid, bo_rs)
+      ASSOCIATE (np => pw%pw_grid%para%group%num_pe, bo => bo_rs, &
                  pbo => pw%pw_grid%bounds, group => pw%pw_grid%para%group, mepos => pw%pw_grid%para%group%mepos, &
                  grid => rs%r)
          ALLOCATE (rcount(0:np - 1))
@@ -957,6 +960,7 @@ CONTAINS
 !>       with the central domain of several CPUs (i.e. next nearest neighbors)
 ! **************************************************************************************************
    SUBROUTINE transfer_rs2pw_distributed(rs, pw)
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
       TYPE(realspace_grid_type), INTENT(IN)              :: rs
       TYPE(pw_r3d_rs_type), INTENT(IN)                   :: pw
 
@@ -1211,11 +1215,13 @@ CONTAINS
 
       ! This is the real redistribution
       ALLOCATE (bounds(0:pw%pw_grid%para%group%num_pe - 1, 1:4))
+      ALLOCATE (bo_rs(2, 3, 0:pw%pw_grid%para%group%num_pe - 1))
+      CALL fft_grid_get_proc2local_rs(pw%pw_grid%fft_grid, bo_rs)
 
       ! work out the pw grid points each proc holds
       DO i = 0, pw%pw_grid%para%group%num_pe - 1
-         bounds(i, 1:2) = pw%pw_grid%para%bo(1:2, 1, i, 1)
-         bounds(i, 3:4) = pw%pw_grid%para%bo(1:2, 2, i, 1)
+         bounds(i, 1:2) = bo_rs(1:2, 1, i)
+         bounds(i, 3:4) = bo_rs(1:2, 2, i)
          bounds(i, 1:2) = bounds(i, 1:2) - pw%pw_grid%npts(1)/2 - 1
          bounds(i, 3:4) = bounds(i, 3:4) - pw%pw_grid%npts(2)/2 - 1
       END DO
@@ -1444,6 +1450,7 @@ CONTAINS
 !>       with the central domain of several CPUs (i.e. next nearest neighbors)
 ! **************************************************************************************************
    SUBROUTINE transfer_pw2rs_distributed(rs, pw)
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
       TYPE(realspace_grid_type), INTENT(IN)              :: rs
       TYPE(pw_r3d_rs_type), INTENT(IN)                   :: pw
 
@@ -1470,10 +1477,12 @@ CONTAINS
       ! This is the real redistribution
 
       ALLOCATE (bounds(0:pw%pw_grid%para%group%num_pe - 1, 1:4))
+      ALLOCATE (bo_rs(2, 3, 0:pw%pw_grid%para%group%num_pe - 1))
+      CALL fft_grid_get_proc2local_rs(pw%pw_grid%fft_grid, bo_rs)
 
       DO i = 0, pw%pw_grid%para%group%num_pe - 1
-         bounds(i, 1:2) = pw%pw_grid%para%bo(1:2, 1, i, 1)
-         bounds(i, 3:4) = pw%pw_grid%para%bo(1:2, 2, i, 1)
+         bounds(i, 1:2) = bo_rs(1:2, 1, i)
+         bounds(i, 3:4) = bo_rs(1:2, 2, i)
          bounds(i, 1:2) = bounds(i, 1:2) - pw%pw_grid%npts(1)/2 - 1
          bounds(i, 3:4) = bounds(i, 3:4) - pw%pw_grid%npts(2)/2 - 1
       END DO
