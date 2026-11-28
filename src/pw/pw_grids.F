@@ -798,16 +798,12 @@ CONTAINS
 
       INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: rs_bounds
 
-      IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
-         pw_grid%bounds_local = pw_grid%bounds
-      ELSE
-         ALLOCATE (rs_bounds(2, 3, 0:pw_grid%para%group%num_pe - 1))
-         CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, rs_bounds)
-         pw_grid%bounds_local(:, :) = rs_bounds(:, :, pw_grid%para%group%mepos)
-         pw_grid%bounds_local(1, :) = pw_grid%bounds_local(1, :) + pw_grid%bounds(1, :) - 1
-         pw_grid%bounds_local(2, :) = pw_grid%bounds_local(2, :) + pw_grid%bounds(1, :) - 1
-         DEALLOCATE (rs_bounds)
-      END IF
+      ALLOCATE (rs_bounds(2, 3, 0:pw_grid%para%group%num_pe - 1))
+      CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, rs_bounds)
+      pw_grid%bounds_local(:, :) = rs_bounds(:, :, pw_grid%para%group%mepos)
+      pw_grid%bounds_local(1, :) = pw_grid%bounds_local(1, :) + pw_grid%bounds(1, :) - 1
+      pw_grid%bounds_local(2, :) = pw_grid%bounds_local(2, :) + pw_grid%bounds(1, :) - 1
+      DEALLOCATE (rs_bounds)
       pw_grid%npts_local(:) = pw_grid%bounds_local(2, :) - pw_grid%bounds_local(1, :) + 1
    END SUBROUTINE pw_grid_update_distribution
 
@@ -821,16 +817,12 @@ CONTAINS
       INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: rs_bounds
       INTEGER, DIMENSION(2, 3)                           :: expected_bounds
 
-      IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
-         expected_bounds = pw_grid%bounds
-      ELSE
-         ALLOCATE (rs_bounds(2, 3, 0:pw_grid%para%group%num_pe - 1))
-         CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, rs_bounds)
-         expected_bounds = rs_bounds(:, :, pw_grid%para%group%mepos)
-         expected_bounds(1, :) = expected_bounds(1, :) + pw_grid%bounds(1, :) - 1
-         expected_bounds(2, :) = expected_bounds(2, :) + pw_grid%bounds(1, :) - 1
-         DEALLOCATE (rs_bounds)
-      END IF
+      ALLOCATE (rs_bounds(2, 3, 0:pw_grid%para%group%num_pe - 1))
+      CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, rs_bounds)
+      expected_bounds = rs_bounds(:, :, pw_grid%para%group%mepos)
+      expected_bounds(1, :) = expected_bounds(1, :) + pw_grid%bounds(1, :) - 1
+      expected_bounds(2, :) = expected_bounds(2, :) + pw_grid%bounds(1, :) - 1
+      DEALLOCATE (rs_bounds)
       CPASSERT(ALL(pw_grid%bounds_local == expected_bounds))
       CPASSERT(ALL(pw_grid%npts_local == expected_bounds(2, :) - expected_bounds(1, :) + 1))
    END SUBROUTINE pw_grid_check_distribution
@@ -894,12 +886,8 @@ CONTAINS
 
       ! pos_of_x(i) tells on which cpu pw%array(i,:,:) is located
       ALLOCATE (pw_grid%para%pos_of_x(pw_grid%bounds(1, 1):pw_grid%bounds(2, 1)))
-      IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
-         CALL fft_grid_get_pos_of_x(pw_grid%fft_grid, SIZE(pw_grid%para%pos_of_x), &
-                                    pw_grid%para%pos_of_x)
-      ELSE
-         pw_grid%para%pos_of_x = 0
-      END IF
+      CALL fft_grid_get_pos_of_x(pw_grid%fft_grid, SIZE(pw_grid%para%pos_of_x), &
+                                 pw_grid%para%pos_of_x)
 
       ! Compact real-space axis -> cartesian-part lookups (layout 1 = xyZ).
       ! pw_grid_map_global_point uses these to locate a point's owner in O(1).
