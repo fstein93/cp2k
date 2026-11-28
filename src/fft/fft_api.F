@@ -74,6 +74,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_use_ray_distribution, fft_grid_is_blocked
    PUBLIC :: fft_grid_distribute_g_space
    PUBLIC :: fft_grid_get_pos_of_x
+   PUBLIC :: fft_grid_get_g0_info, fft_grid_get_ghatmap
 
    ! Keep it synchronized with fft_api_F.c
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_BACKEND_DEFAULT = 1
@@ -2744,5 +2745,54 @@ CONTAINS
 
       CALL fft_grid_get_pos_of_x_c(fft_grid%fft_grid, INT(num_x, C_INT), C_LOC(pos_of_x))
    END SUBROUTINE fft_grid_get_pos_of_x
+
+! **************************************************************************************************
+!> \brief Report whether G=0 is present and the first non-zero g-vector index.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_get_g0_info(fft_grid, have_g0, first_gne0)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      LOGICAL, INTENT(OUT)                               :: have_g0
+      INTEGER, INTENT(OUT)                               :: first_gne0
+
+      INTEGER(C_INT), TARGET                             :: hg, fg
+
+      INTERFACE
+         SUBROUTINE fft_grid_get_g0_info_c(layout, hg, fg) &
+            BIND(C, name="fft_grid_get_g0_info_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), VALUE :: layout, hg, fg
+         END SUBROUTINE fft_grid_get_g0_info_c
+      END INTERFACE
+
+      CALL fft_grid_get_g0_info_c(fft_grid%fft_grid, C_LOC(hg), C_LOC(fg))
+      have_g0 = (hg /= 0)
+      first_gne0 = INT(fg)
+   END SUBROUTINE fft_grid_get_g0_info
+
+! **************************************************************************************************
+!> \brief Fill the PW grid-map (g_hatmap) from the shifted indices.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_get_ghatmap(fft_grid, g_hat, npts, nmaps, ghatmap)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      INTEGER, DIMENSION(:, :), INTENT(IN), TARGET       :: g_hat
+      INTEGER, DIMENSION(3), INTENT(IN), TARGET          :: npts
+      INTEGER, INTENT(IN)                                :: nmaps
+      INTEGER, DIMENSION(:, :), INTENT(INOUT), TARGET    :: ghatmap
+
+      INTERFACE
+         SUBROUTINE fft_grid_get_ghatmap_c(layout, g_hat, npts, nmaps, ghatmap) &
+            BIND(C, name="fft_grid_get_ghatmap_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), VALUE :: layout, g_hat, npts, ghatmap
+            INTEGER(C_INT), VALUE :: nmaps
+         END SUBROUTINE fft_grid_get_ghatmap_c
+      END INTERFACE
+
+      CPASSERT(SIZE(g_hat, 1) == 3)
+      CPASSERT(SIZE(ghatmap, 1) == SIZE(g_hat, 2))
+      CPASSERT(SIZE(ghatmap, 2) == nmaps)
+      CALL fft_grid_get_ghatmap_c(fft_grid%fft_grid, C_LOC(g_hat), C_LOC(npts), &
+                                  INT(nmaps, C_INT), C_LOC(ghatmap))
+   END SUBROUTINE fft_grid_get_ghatmap
 
 END MODULE fft_api
