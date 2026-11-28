@@ -952,8 +952,6 @@ void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
       const int s1 = convert_c_index_to_shifted_index(c1, g->npts_global[1]);
       for (int c2 = 0; c2 < g->npts_global[2]; c2++) {
         const int s2 = convert_c_index_to_shifted_index(c2, g->npts_global[2]);
-        if (g->use_halfspace && s0 == 0 && ((s1 == 0 && s2 > 0) || s1 > 0))
-          continue;
         if (g->spherical && g->cutoff > 0.0) {
           const double gsq = squared_length_of_g_vector(
               (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
@@ -1306,8 +1304,6 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
         continue;
       for (int c2 = 0; c2 < nx; c2++) {
         const int s2 = convert_c_index_to_shifted_index(c2, nx);
-        if (g->use_halfspace && s0 == 0 && ((s1 == 0 && s2 > 0) || s1 > 0))
-          continue;
         const double gsq = squared_length_of_g_vector(
             (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
         if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
@@ -1439,16 +1435,12 @@ int grid_generate_g_space(fft_grid_layout *g) {
               ? (c0 == 0 ? 0 : -c0)
               : convert_c_index_to_shifted_index(c0, g->npts_global[0]);
       const int s1 = convert_c_index_to_shifted_index(c1, n1);
-      const bool mirror_outside =
-          g->use_halfspace &&
+      if (g->use_halfspace &&
           ((g->npts_global[0] % 2 == 0 && s0 == -(g->npts_global[0] / 2)) ||
-           (n1 % 2 == 0 && s1 == -(n1 / 2)));
-      if (mirror_outside)
+           (n1 % 2 == 0 && s1 == -(n1 / 2))))
         continue;
       for (int c2 = 0; c2 < n2; c2++) {
         const int s2 = convert_c_index_to_shifted_index(c2, n2);
-        if (g->use_halfspace && s0 == 0 && ((s1 == 0 && s2 > 0) || s1 > 0))
-          continue;
         double gsq = 0.0;
         if (g->spherical && g->cutoff > 0.0) {
           gsq = squared_length_of_g_vector((const int[3]){s0, s1, s2},
@@ -2040,9 +2032,6 @@ void grid_create_fft_grid_layout(
               convert_c_index_to_shifted_index(c1, my_fft_grid->npts_global[1]),
               convert_c_index_to_shifted_index(c2,
                                                my_fft_grid->npts_global[2])};
-          if (my_fft_grid->use_halfspace && shifted[0] == 0 &&
-              ((shifted[1] == 0 && shifted[2] > 0) || shifted[1] > 0))
-            continue;
           if (cutoff > 0.0) {
             const double gsq = squared_length_of_g_vector(
                 (const int[3]){shifted[0], shifted[1], shifted[2]},
@@ -2067,9 +2056,6 @@ void grid_create_fft_grid_layout(
               convert_c_index_to_shifted_index(c1, my_fft_grid->npts_global[1]),
               convert_c_index_to_shifted_index(c2,
                                                my_fft_grid->npts_global[2])};
-          if (my_fft_grid->use_halfspace && shifted[0] == 0 &&
-              ((shifted[1] == 0 && shifted[2] > 0) || shifted[1] > 0))
-            continue;
           double gsq = 0.0;
           if (cutoff > 0.0) {
             gsq = squared_length_of_g_vector(
