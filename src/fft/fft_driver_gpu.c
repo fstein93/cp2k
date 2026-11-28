@@ -23,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 #define FFT_STREAM ((offloadStream_t)fft_stream)
 #define FFT_H2D(dst, src, size)                                                \
   offloadMemcpyAsyncHtoD((dst), (src), (size), FFT_STREAM)
@@ -5527,5 +5528,257 @@ void fft_3d_gpu_bw_c2r_ray(
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
 }
+
+#else // !(__OFFLOAD && !__NO_OFFLOAD_FFT)
+
+/* The distributed GPU FFT driver is not available without offload support.
+ * These stubs keep fft_grid_layout.c linkable; they are never called because
+ * fft_lib_use_gpu_driver() is false in such builds. Parameters are explicitly
+ * marked unused to stay warning-free without compiler-specific pragmas. */
+void fft_register_3d_gpu_blocked(const int npts_global[3],
+                                 int (*proc2local_rs)[3][2],
+                                 int (*proc2local_ms)[3][2],
+                                 int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
+                                 const cp_mpi_comm_t sub_comm[2]) {
+  (void)npts_global;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_gs;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
+                                     const int npts_global_gspace[3],
+                                     int (*proc2local_rs)[3][2],
+                                     int (*proc2local_ms)[3][2],
+                                     int (*proc2local_gs)[3][2],
+                                     cp_mpi_comm_t comm,
+                                     const cp_mpi_comm_t sub_comm[2]) {
+  (void)npts_global;
+  (void)npts_global_gspace;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_gs;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_register_3d_gpu_ray(const int npts_global[3],
+                             int (*proc2local_rs)[3][2],
+                             int (*proc2local_ms)[3][2], int *rays_per_process,
+                             cp_mpi_comm_t comm,
+                             const cp_mpi_comm_t sub_comm[2]) {
+  (void)npts_global;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)rays_per_process;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
+                                 const int npts_global_gspace[3],
+                                 int (*proc2local_rs)[3][2],
+                                 int (*proc2local_ms)[3][2],
+                                 int *rays_per_process, cp_mpi_comm_t comm,
+                                 const cp_mpi_comm_t sub_comm[2]) {
+  (void)npts_global;
+  (void)npts_global_gspace;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)rays_per_process;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
+                           bool is_complex, double complex *restrict grid_gs,
+                           int *index_to_cart, const int npts_gs_local,
+                           const int npts_global[3], int (*proc2local_rs)[3][2],
+                           int (*proc2local_ms)[3][2],
+                           int (*proc2local_gs)[3][2],
+                           int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
+                           fft_redistribution_t *redistribution,
+                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  (void)grid_rs;
+  (void)is_complex;
+  (void)grid_gs;
+  (void)index_to_cart;
+  (void)npts_gs_local;
+  (void)npts_global;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_gs;
+  (void)proc2local_x_gs;
+  (void)proc2local_y_gs;
+  (void)redistribution;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_3d_gpu_fw_r2c_blocked(
+    const double *restrict grid_rs, double complex *restrict grid_gs,
+    int (*index_to_cart_pos)[2], int (*index_to_cart_neg)[2],
+    int number_of_positive_points, int number_of_negative_points,
+    const int npts_global[3], const int npts_global_gspace[3],
+    int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
+    int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
+    int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
+    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  (void)grid_rs;
+  (void)grid_gs;
+  (void)index_to_cart_pos;
+  (void)index_to_cart_neg;
+  (void)number_of_positive_points;
+  (void)number_of_negative_points;
+  (void)npts_global;
+  (void)npts_global_gspace;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_gs;
+  (void)proc2local_x_gs;
+  (void)proc2local_y_gs;
+  (void)redistribution;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
+                           int *index_to_cart, int number_of_local_gpts,
+                           double complex *restrict grid_rs, bool is_complex,
+                           const int npts_global[3], int (*proc2local_rs)[3][2],
+                           int (*proc2local_ms)[3][2],
+                           int (*proc2local_gs)[3][2],
+                           int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
+                           fft_redistribution_t *redistribution,
+                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  (void)grid_gs;
+  (void)index_to_cart;
+  (void)number_of_local_gpts;
+  (void)grid_rs;
+  (void)is_complex;
+  (void)npts_global;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_gs;
+  (void)proc2local_x_gs;
+  (void)proc2local_y_gs;
+  (void)redistribution;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_3d_gpu_bw_c2r_blocked(
+    const double complex *restrict grid_gs, int (*index_to_cart_pos)[2],
+    int number_of_local_gpts, double *restrict grid_rs,
+    const int npts_global[3], const int npts_global_gspace[3],
+    int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
+    int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
+    int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
+    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  (void)grid_gs;
+  (void)index_to_cart_pos;
+  (void)number_of_local_gpts;
+  (void)grid_rs;
+  (void)npts_global;
+  (void)npts_global_gspace;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_gs;
+  (void)proc2local_x_gs;
+  (void)proc2local_y_gs;
+  (void)redistribution;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
+                       double complex *restrict grid_gs,
+                       const int npts_gs_local, const int npts_global[3],
+                       int *index_to_cart, int (*proc2local_rs)[3][2],
+                       int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
+                       int *rays_per_process,
+                       fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
+                       const cp_mpi_comm_t sub_comm[2]) {
+  (void)grid_rs;
+  (void)is_complex;
+  (void)grid_gs;
+  (void)npts_gs_local;
+  (void)npts_global;
+  (void)index_to_cart;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_x_gs;
+  (void)rays_per_process;
+  (void)redistribution;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_3d_gpu_fw_r2c_ray(
+    const double *restrict grid_rs, double complex *restrict grid_gs,
+    int (*index_to_ray_pos)[2], int (*index_to_ray_neg)[2],
+    int number_of_positive_points, int number_of_negative_points,
+    const int npts_global[3], const int npts_global_gspace[3],
+    int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
+    int (*proc2local_x_gs)[2], int *rays_per_process,
+    fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
+    const cp_mpi_comm_t sub_comm[2]) {
+  (void)grid_rs;
+  (void)grid_gs;
+  (void)index_to_ray_pos;
+  (void)index_to_ray_neg;
+  (void)number_of_positive_points;
+  (void)number_of_negative_points;
+  (void)npts_global;
+  (void)npts_global_gspace;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_x_gs;
+  (void)rays_per_process;
+  (void)redistribution;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs, int *index_to_g,
+                       int number_of_local_gpts,
+                       double complex *restrict grid_rs, bool is_complex,
+                       const int npts_global[3], int (*proc2local_rs)[3][2],
+                       int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
+                       int *rays_per_process,
+                       fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
+                       const cp_mpi_comm_t sub_comm[2]) {
+  (void)grid_gs;
+  (void)index_to_g;
+  (void)number_of_local_gpts;
+  (void)grid_rs;
+  (void)is_complex;
+  (void)npts_global;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_x_gs;
+  (void)rays_per_process;
+  (void)redistribution;
+  (void)comm;
+  (void)sub_comm;
+}
+void fft_3d_gpu_bw_c2r_ray(const double complex *restrict grid_gs,
+                           int (*index_to_ray_pos)[2],
+                           int number_of_positive_points,
+                           double *restrict grid_rs, const int npts_global[3],
+                           const int npts_global_gspace[3],
+                           int (*proc2local_rs)[3][2],
+                           int (*proc2local_ms)[3][2],
+                           int (*proc2local_x_gs)[2], int *rays_per_process,
+                           fft_redistribution_t *redistribution,
+                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  (void)grid_gs;
+  (void)index_to_ray_pos;
+  (void)number_of_positive_points;
+  (void)grid_rs;
+  (void)npts_global;
+  (void)npts_global_gspace;
+  (void)proc2local_rs;
+  (void)proc2local_ms;
+  (void)proc2local_x_gs;
+  (void)rays_per_process;
+  (void)redistribution;
+  (void)comm;
+  (void)sub_comm;
+}
+
+#endif
 
 // EOF

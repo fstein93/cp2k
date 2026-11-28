@@ -741,6 +741,7 @@ void collect_xy_and_distribute_z_ray_unpack_transposed(
   fft_stop_timer(handle);
 }
 
+#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 static void
 staged_alltoallv(const double complex *send_buffer, const int *send_counts,
                  const int *send_displacements, double complex *recv_buffer,
@@ -1092,5 +1093,7 @@ void collect_xy_and_distribute_z_ray_unpack_device(
   }
 #endif
 }
+
+#endif
 
 // EOF
