@@ -13,6 +13,7 @@
 
 #include <complex.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 /*******************************************************************************
  * \brief Container to store infos on the cell.
@@ -298,6 +299,9 @@ bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
                                const bool halfspace, const int blocked_policy);
 bool grid_is_blocked(const int blocked_policy, const int cart0,
                      const int cart1, const int num_pe);
+void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode,
+                             int *n_gs_local, int64_t *n_gs_global,
+                             int64_t *n_local);
 
 #endif
 

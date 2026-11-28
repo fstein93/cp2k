@@ -40,14 +40,15 @@ MODULE pw_grids
                                               C_SIZE_T
    USE fft_api,                         ONLY: &
         fft_choose_proc_grid, fft_create_grid, fft_free_grid, fft_grid_compute_g_vectors, &
-        fft_grid_generate_g_space, fft_grid_generate_local_g_space, fft_grid_get_comm, &
+        fft_grid_get_comm, &
         fft_grid_get_g_hat, fft_grid_get_gsquared, fft_grid_get_index_to_fft, &
         fft_grid_get_index_to_g, fft_grid_get_local_ghatmap, &
         fft_grid_get_local_index_to_ref_grid, fft_grid_get_npts_gs_local, &
         fft_grid_get_proc2local_gs, fft_grid_get_proc2local_ms, &
         fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
-        fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked
+        fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked, &
+        fft_grid_distribute_g_space
    USE kinds,                           ONLY: dp,&
                                               int_8,&
                                               int_size
@@ -875,8 +876,8 @@ CONTAINS
 
       CHARACTER(LEN=*), PARAMETER :: routineN = 'pw_grid_distribute'
 
-      INTEGER                                            :: blocked_local, handle, np
-      INTEGER(KIND=int_8)                                :: gpt_global
+      INTEGER                                            :: blocked_local, handle, np, n_gs_local
+      INTEGER(KIND=int_8)                                :: n_gs_global, n_local
       LOGICAL                                            :: blocking, ray_distribution_now
 
 !------------------------------------------------------------------------------
@@ -894,53 +895,29 @@ CONTAINS
       pw_grid%para%blocked = .FALSE.
 
       IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
-
          pw_grid%para%ray_distribution = .FALSE.
-         CALL fft_grid_generate_local_g_space(pw_grid%fft_grid)
-         pw_grid%ngpts_cut_local = fft_grid_get_npts_gs_local(pw_grid%fft_grid)
-         pw_grid%ngpts_cut = INT(pw_grid%ngpts_cut_local, KIND=int_8)
-         CPASSERT(pw_grid%ngpts < HUGE(pw_grid%ngpts_local))
-         pw_grid%ngpts_local = INT(pw_grid%ngpts)
-
+         CALL fft_grid_distribute_g_space(pw_grid%fft_grid, .TRUE., &
+                                          n_gs_local, n_gs_global, n_local)
       ELSE
-
          np = pw_grid%para%group%num_pe
-
          blocking = fft_grid_is_blocked(blocked_local, pw_grid%para%group%num_pe_cart(1), &
                                         pw_grid%para%group%num_pe_cart(2), np)
-
          ray_distribution_now = pw_grid%spherical .OR. pw_grid%grid_span == HALFSPACE &
                                 .OR. .NOT. blocking
          IF (PRESENT(use_ray_distribution)) ray_distribution_now = use_ray_distribution
-         IF (ray_distribution_now) THEN
-
-            pw_grid%para%ray_distribution = .TRUE.
-
-            IF (pw_grid%grid_span == HALFSPACE) THEN
-               CPASSERT(pw_grid%bounds(2, 2) <= -pw_grid%bounds(1, 2))
-               CPASSERT(pw_grid%bounds(2, 3) <= -pw_grid%bounds(1, 3))
-            END IF
-
-            CALL fft_grid_generate_g_space(pw_grid%fft_grid)
-            pw_grid%ngpts_cut_local = fft_grid_get_npts_gs_local(pw_grid%fft_grid)
-            pw_grid%ngpts_local = PRODUCT(pw_grid%npts_local)
-
-         ELSE
-
-            pw_grid%para%blocked = .TRUE.
-            pw_grid%para%ray_distribution = .FALSE.
-
-            CALL fft_grid_generate_g_space(pw_grid%fft_grid)
-            pw_grid%ngpts_cut_local = fft_grid_get_npts_gs_local(pw_grid%fft_grid)
-            pw_grid%ngpts_local = pw_grid%ngpts_cut_local
-
+         pw_grid%para%ray_distribution = ray_distribution_now
+         IF (.NOT. ray_distribution_now) pw_grid%para%blocked = .TRUE.
+         IF (ray_distribution_now .AND. pw_grid%grid_span == HALFSPACE) THEN
+            CPASSERT(pw_grid%bounds(2, 2) <= -pw_grid%bounds(1, 2))
+            CPASSERT(pw_grid%bounds(2, 3) <= -pw_grid%bounds(1, 3))
          END IF
-
-         gpt_global = INT(pw_grid%ngpts_cut_local, KIND=int_8)
-         CALL pw_grid%para%group%sum(gpt_global)
-         pw_grid%ngpts_cut = gpt_global
-
+         CALL fft_grid_distribute_g_space(pw_grid%fft_grid, .FALSE., &
+                                          n_gs_local, n_gs_global, n_local)
       END IF
+      pw_grid%ngpts_cut_local = n_gs_local
+      pw_grid%ngpts_cut = n_gs_global
+      pw_grid%ngpts_local = INT(n_local)
+      CPASSERT(pw_grid%ngpts < HUGE(pw_grid%ngpts_local))
 
       ! pos_of_x(i) tells on which cpu pw%array(i,:,:) is located
       IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
