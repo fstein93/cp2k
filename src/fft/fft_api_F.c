@@ -1122,4 +1122,34 @@ void fft_free_grid_F(fft_grid_layout *fft_grid) {
   grid_free_fft_grid_layout(fft_grid);
 }
 
+/*******************************************************************************
+ * \brief FFT-friendly grid dimension selection wrappers.
+ * \author Frederick Stein
+ ******************************************************************************/
+void fft_grid_dim_n_for_fft_F(const int n[3], const bool odd, int out[3]) {
+  grid_dim_n_for_fft(n, odd, out);
+}
+
+void fft_grid_dim_n_from_cutoff_F(const double *hmat, const double cutoff,
+                                  int n[3]) {
+  grid_dim_n_from_cutoff(hmat, cutoff, n);
+}
+
+void fft_grid_dim_bounds_from_n_F(const int npts[3], int *bounds) {
+  grid_dim_bounds_from_n(npts, bounds);
+}
+
+double fft_grid_dim_find_cutoff_F(const int npts[3], const double *h_inv) {
+  return grid_dim_find_cutoff(npts, h_inv);
+}
+
+void fft_grid_dim_init_setup_F(const double *hmat, const double cutoff,
+                               const bool spherical, const bool odd,
+                               const bool fft_usage, const int ncommensurate,
+                               const int icommensurate, const int *ref_npts,
+                               const int *n_orig, int n[3]) {
+  grid_dim_init_setup(hmat, cutoff, spherical, odd, fft_usage, ncommensurate,
+                      icommensurate, ref_npts, n_orig, n);
+}
+
 // EOF
