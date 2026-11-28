@@ -143,6 +143,11 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
     if (status == 0) {
       status = fft_init_acc_lib();
     }
+#else
+    // The GPU backend was requested but this build has no offload support.
+    // Fail gracefully so callers (e.g. library tests) can skip it.
+    (void)status;
+    status = 1;
 #endif
     break;
   default:
