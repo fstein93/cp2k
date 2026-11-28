@@ -44,7 +44,6 @@ MODULE pw_grids
         fft_grid_get_g_hat, fft_grid_get_gsquared, fft_grid_get_index_to_fft, &
         fft_grid_get_index_to_g, fft_grid_get_local_ghatmap, &
         fft_grid_get_local_index_to_ref_grid, fft_grid_get_npts_gs_local, &
-        fft_grid_get_proc2local_gs, fft_grid_get_proc2local_ms, &
         fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
         fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked, &
@@ -797,19 +796,17 @@ CONTAINS
    SUBROUTINE pw_grid_update_distribution(pw_grid)
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
 
-      IF (.NOT. ALLOCATED(pw_grid%para%bo)) THEN
-         ALLOCATE (pw_grid%para%bo(2, 3, 0:pw_grid%para%group%num_pe - 1, 3))
-      END IF
-      CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, pw_grid%para%bo(:, :, :, 1))
-      CALL fft_grid_get_proc2local_ms(pw_grid%fft_grid, pw_grid%para%bo(:, :, :, 2))
-      CALL fft_grid_get_proc2local_gs(pw_grid%fft_grid, pw_grid%para%bo(:, :, :, 3))
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: rs_bounds
 
       IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
          pw_grid%bounds_local = pw_grid%bounds
       ELSE
-         pw_grid%bounds_local(:, :) = pw_grid%para%bo(:, :, pw_grid%para%group%mepos, 1)
+         ALLOCATE (rs_bounds(2, 3, 0:pw_grid%para%group%num_pe - 1))
+         CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, rs_bounds)
+         pw_grid%bounds_local(:, :) = rs_bounds(:, :, pw_grid%para%group%mepos)
          pw_grid%bounds_local(1, :) = pw_grid%bounds_local(1, :) + pw_grid%bounds(1, :) - 1
          pw_grid%bounds_local(2, :) = pw_grid%bounds_local(2, :) + pw_grid%bounds(1, :) - 1
+         DEALLOCATE (rs_bounds)
       END IF
       pw_grid%npts_local(:) = pw_grid%bounds_local(2, :) - pw_grid%bounds_local(1, :) + 1
    END SUBROUTINE pw_grid_update_distribution
@@ -821,31 +818,18 @@ CONTAINS
    SUBROUTINE pw_grid_check_distribution(pw_grid)
       TYPE(pw_grid_type), INTENT(IN)                     :: pw_grid
 
-      INTEGER                                            :: i
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: reference
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: rs_bounds
       INTEGER, DIMENSION(2, 3)                           :: expected_bounds
-
-      CPASSERT(ALLOCATED(pw_grid%para%bo))
-      ALLOCATE (reference(2, 3, 0:pw_grid%para%group%num_pe - 1))
-      DO i = 1, 3
-         SELECT CASE (i)
-         CASE (1)
-            CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, reference)
-         CASE (2)
-            CALL fft_grid_get_proc2local_ms(pw_grid%fft_grid, reference)
-         CASE (3)
-            CALL fft_grid_get_proc2local_gs(pw_grid%fft_grid, reference)
-         END SELECT
-         CPASSERT(ALL(pw_grid%para%bo(:, :, :, i) == reference))
-      END DO
-      DEALLOCATE (reference)
 
       IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
          expected_bounds = pw_grid%bounds
       ELSE
-         expected_bounds = pw_grid%para%bo(:, :, pw_grid%para%group%mepos, 1)
+         ALLOCATE (rs_bounds(2, 3, 0:pw_grid%para%group%num_pe - 1))
+         CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, rs_bounds)
+         expected_bounds = rs_bounds(:, :, pw_grid%para%group%mepos)
          expected_bounds(1, :) = expected_bounds(1, :) + pw_grid%bounds(1, :) - 1
          expected_bounds(2, :) = expected_bounds(2, :) + pw_grid%bounds(1, :) - 1
+         DEALLOCATE (rs_bounds)
       END IF
       CPASSERT(ALL(pw_grid%bounds_local == expected_bounds))
       CPASSERT(ALL(pw_grid%npts_local == expected_bounds(2, :) - expected_bounds(1, :) + 1))
@@ -1179,9 +1163,6 @@ CONTAINS
 #else
                DEALLOCATE (pw_grid%g_hatmap)
 #endif
-            END IF
-            IF (ALLOCATED(pw_grid%para%bo)) THEN
-               DEALLOCATE (pw_grid%para%bo)
             END IF
             IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
             END IF

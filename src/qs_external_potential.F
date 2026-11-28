@@ -32,6 +32,7 @@ MODULE qs_external_potential
    USE maxwell_solver_interface,        ONLY: maxwell_solver
    USE message_passing,                 ONLY: mp_comm_type
    USE particle_types,                  ONLY: particle_type
+   USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
    USE pw_grid_types,                   ONLY: PW_MODE_LOCAL
    USE pw_methods,                      ONLY: pw_zero
    USE pw_types,                        ONLY: pw_r3d_rs_type
@@ -383,6 +384,7 @@ CONTAINS
                                                             my_rank, num_pe, tag
       INTEGER, DIMENSION(3)                              :: lbounds, lbounds_local, lower_inds, &
                                                             ubounds, ubounds_local, upper_inds
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       LOGICAL                                            :: check, my_force
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: bcast_buffer
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:, :, :)     :: grid_buffer
@@ -424,6 +426,11 @@ CONTAINS
       lower_inds = lbounds + FLOOR(r/dr) - fd_extra_point
       upper_inds = lower_inds + 1 + 2*fd_extra_point
 
+      IF (grid%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
+         ALLOCATE (bo_rs(2, 3, 0:num_pe - 1))
+         CALL fft_grid_get_proc2local_rs(grid%pw_grid%fft_grid, bo_rs)
+      END IF
+
       DO i = lower_inds(1), upper_inds(1)
          ! If index is out of global bounds, assume periodic boundary conditions
          i_pbc = pbc_index(i, lbounds(1), ubounds(1))
@@ -436,10 +443,10 @@ CONTAINS
             ! and store the data to bcast_buffer. Assuming that each process has full z data
             IF (grid%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
                DO ip = 0, num_pe - 1
-                  IF (grid%pw_grid%para%bo(1, 1, ip, 1) <= i_pbc - lbounds(1) + 1 .AND. &
-                      grid%pw_grid%para%bo(2, 1, ip, 1) >= i_pbc - lbounds(1) + 1 .AND. &
-                      grid%pw_grid%para%bo(1, 2, ip, 1) <= j_pbc - lbounds(2) + 1 .AND. &
-                      grid%pw_grid%para%bo(2, 2, ip, 1) >= j_pbc - lbounds(2) + 1) THEN
+                  IF (bo_rs(1, 1, ip) <= i_pbc - lbounds(1) + 1 .AND. &
+                      bo_rs(2, 1, ip) >= i_pbc - lbounds(1) + 1 .AND. &
+                      bo_rs(1, 2, ip) <= j_pbc - lbounds(2) + 1 .AND. &
+                      bo_rs(2, 2, ip) >= j_pbc - lbounds(2) + 1) THEN
                      data_source = ip
                      EXIT
                   END IF
@@ -482,6 +489,7 @@ CONTAINS
       END IF
 
       DEALLOCATE (grid_buffer)
+      IF (ALLOCATED(bo_rs)) DEALLOCATE (bo_rs)
       CALL timestop(handle)
    END SUBROUTINE interpolate_external_potential
 
