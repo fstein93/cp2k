@@ -73,6 +73,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_dim_n_from_cutoff, fft_grid_dim_bounds_from_n, fft_grid_dim_find_cutoff
    PUBLIC :: fft_grid_use_ray_distribution, fft_grid_is_blocked
    PUBLIC :: fft_grid_distribute_g_space
+   PUBLIC :: fft_grid_get_pos_of_x
 
    ! Keep it synchronized with fft_api_F.c
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_BACKEND_DEFAULT = 1
@@ -2723,5 +2724,25 @@ CONTAINS
       CALL fft_grid_distribute_g_space_c(fft_grid%fft_grid, LOGICAL(is_local_mode, C_BOOL), &
                                          C_LOC(n_gs_local), C_LOC(n_gs_global), C_LOC(n_local))
    END SUBROUTINE fft_grid_distribute_g_space
+
+! **************************************************************************************************
+!> \brief Fill the real-space x-plane ownership map (pos_of_x).
+! **************************************************************************************************
+   SUBROUTINE fft_grid_get_pos_of_x(fft_grid, num_x, pos_of_x)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      INTEGER, INTENT(IN)                                :: num_x
+      INTEGER, DIMENSION(*), INTENT(OUT), TARGET         :: pos_of_x
+
+      INTERFACE
+         SUBROUTINE fft_grid_get_pos_of_x_c(layout, num_x, pos_of_x) &
+            BIND(C, name="fft_grid_get_pos_of_x_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), VALUE :: layout, pos_of_x
+            INTEGER(C_INT), VALUE :: num_x
+         END SUBROUTINE fft_grid_get_pos_of_x_c
+      END INTERFACE
+
+      CALL fft_grid_get_pos_of_x_c(fft_grid%fft_grid, INT(num_x, C_INT), C_LOC(pos_of_x))
+   END SUBROUTINE fft_grid_get_pos_of_x
 
 END MODULE fft_api

@@ -48,7 +48,7 @@ MODULE pw_grids
         fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
         fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked, &
-        fft_grid_distribute_g_space
+        fft_grid_distribute_g_space, fft_grid_get_pos_of_x
    USE kinds,                           ONLY: dp,&
                                               int_8,&
                                               int_size
@@ -125,7 +125,6 @@ CONTAINS
       NULLIFY (pw_grid%gsq)
       NULLIFY (pw_grid%g_hatmap)
       NULLIFY (pw_grid%gidx)
-      NULLIFY (pw_grid%grays)
 
       ! assign a unique tag to this grid
       grid_tag = grid_tag + 1
@@ -334,7 +333,6 @@ CONTAINS
       NULLIFY (pw_grid%gsq)
       NULLIFY (pw_grid%g_hatmap)
       NULLIFY (pw_grid%gidx)
-      NULLIFY (pw_grid%grays)
 
       ! assign a unique tag to this grid
       grid_tag = grid_tag + 1
@@ -668,16 +666,7 @@ CONTAINS
 !> \param pw_grid ...
 !> \return ...
 ! **************************************************************************************************
-   INTEGER FUNCTION pw_grid_my_nyzray(pw_grid) RESULT(nyzray)
 
-      TYPE(pw_grid_type), INTENT(IN)                     :: pw_grid
-
-      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: nyzray_all
-
-      CALL pw_grid_get_nyzray(pw_grid, nyzray_all)
-      nyzray = nyzray_all(pw_grid%para%group%mepos)
-
-   END FUNCTION pw_grid_my_nyzray
 
 ! **************************************************************************************************
 !> \brief Output of information on pw_grid
@@ -921,13 +910,11 @@ CONTAINS
       CPASSERT(pw_grid%ngpts < HUGE(pw_grid%ngpts_local))
 
       ! pos_of_x(i) tells on which cpu pw%array(i,:,:) is located
+      ALLOCATE (pw_grid%para%pos_of_x(pw_grid%bounds(1, 1):pw_grid%bounds(2, 1)))
       IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
-         ALLOCATE (pw_grid%para%pos_of_x(pw_grid%bounds(1, 1):pw_grid%bounds(2, 1)))
-         pw_grid%para%pos_of_x = 0
-         pw_grid%para%pos_of_x(pw_grid%bounds_local(1, 1):pw_grid%bounds_local(2, 1)) = pw_grid%para%group%mepos
-         CALL pw_grid%para%group%sum(pw_grid%para%pos_of_x)
+         CALL fft_grid_get_pos_of_x(pw_grid%fft_grid, SIZE(pw_grid%para%pos_of_x), &
+                                    pw_grid%para%pos_of_x)
       ELSE
-         ALLOCATE (pw_grid%para%pos_of_x(pw_grid%bounds(1, 1):pw_grid%bounds(2, 1)))
          pw_grid%para%pos_of_x = 0
       END IF
 
@@ -982,9 +969,6 @@ CONTAINS
       ALLOCATE (pw_grid%g_hatmap(MAX(ng, 1), MAX(nmaps, 1)))
 #endif
 
-      IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
-         ALLOCATE (pw_grid%grays(pw_grid%npts(1), pw_grid_my_nyzray(pw_grid)))
-      END IF
 
       CALL timestop(handle)
 
@@ -1183,9 +1167,6 @@ CONTAINS
 #else
                DEALLOCATE (pw_grid%g_hatmap)
 #endif
-            END IF
-            IF (ASSOCIATED(pw_grid%grays)) THEN
-               DEALLOCATE (pw_grid%grays)
             END IF
             IF (ALLOCATED(pw_grid%para%bo)) THEN
                DEALLOCATE (pw_grid%para%bo)

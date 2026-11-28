@@ -1171,4 +1171,9 @@ void fft_grid_distribute_g_space_F(fft_grid_layout *g, const bool is_local_mode,
   grid_distribute_g_space(g, is_local_mode, n_gs_local, n_gs_global, n_local);
 }
 
+void fft_grid_get_pos_of_x_F(const fft_grid_layout *g, const int num_x,
+                             int *pos_of_x) {
+  grid_get_pos_of_x(g, num_x, pos_of_x);
+}
+
 // EOF
