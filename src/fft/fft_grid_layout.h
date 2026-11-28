@@ -302,6 +302,8 @@ bool grid_is_blocked(const int blocked_policy, const int cart0,
 void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode,
                              int *n_gs_local, int64_t *n_gs_global,
                              int64_t *n_local);
+void grid_get_pos_of_x(const fft_grid_layout *g, const int num_x,
+                       int *pos_of_x);
 
 #endif
 
