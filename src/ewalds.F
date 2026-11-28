@@ -32,8 +32,8 @@ MODULE ewalds
                                               z_zero
    USE message_passing,                 ONLY: mp_comm_type
    USE particle_types,                  ONLY: particle_type
-   USE pw_grid_types,                   ONLY: pw_grid_map_pos,&
-                                              pw_grid_type
+   USE pw_grid_types,                   ONLY: HALFSPACE,&
+                                              pw_grid_map_pos, pw_grid_type
    USE pw_poisson_types,                ONLY: do_ewald_none
    USE pw_pool_types,                   ONLY: pw_pool_type
    USE shell_potential_types,           ONLY: get_shell,&
@@ -209,6 +209,12 @@ CONTAINS
          IF (pw_grid%gsq(gpt) <= 1.0E-10_dp) CYCLE
 
          gauss = (rho0(lp, mp, np)*pw_grid%vol)**2/pw_grid%gsq(gpt)
+         ! The FFT backend stores the complete z=0 plane; reproduce the legacy
+         ! half-space convention (half of the z=0 plane) used by this direct
+         ! g-space sum so that results are unchanged.
+         IF (pw_grid%grid_span == HALFSPACE) THEN
+            IF (pw_grid%g_hat(3, gpt) == 0) gauss = 0.5_dp*gauss
+         END IF
          factor = gauss*REAL(summe(gpt)*CONJG(summe(gpt)), KIND=dp)
          vg_coulomb = vg_coulomb + factor
 

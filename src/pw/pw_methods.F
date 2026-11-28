@@ -998,6 +998,10 @@ CONTAINS
                      CHARACTER(len=*), PARAMETER                        :: routineN = 'pw_integral_ab_${kind}$_${kind2}$_${space}$'
 
                      INTEGER                                            :: handle, loc_sumtype
+                     #:if kind[1]=="1" and space=="gs"
+                        INTEGER                                         :: gpt, c0abs, nz3
+                        REAL(KIND=dp)                                   :: boundary_sum
+                     #:endif
                      LOGICAL                                            :: my_just_sum, my_local_only
 
                      CALL timeset(routineN, handle)
@@ -1048,9 +1052,35 @@ CONTAINS
 
                      END IF
 
-                     #:if kind[1]=="1"
-                        ! Apply reciprocal multiplicity before scaling the integral;
-                        ! the unpaired G=0 term must receive the same volume factor.
+                     #:if kind[1]=="1" and space=="gs"
+                        IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
+                           ! Reciprocal multiplicity for the natural half-space
+                           ! layout of the FFT backend: the stored set is the z>=0
+                           ! half (c0=0 plane complete, c0=nz/2 plane complete for
+                           ! even nz).  The 0<c0<nz/2 planes are mirrored by the
+                           ! z<0 half; the boundary planes are self-contained.
+                           !   total = 2*sum(stored) - sum(boundary planes)
+                           boundary_sum = 0.0_dp
+                           nz3 = pw1%pw_grid%npts(3)
+                           DO gpt = 1, SIZE(pw1%array)
+                              c0abs = ABS(pw1%pw_grid%g_hat(3, gpt))
+                              IF (c0abs == 0 .OR. &
+                                  (MOD(nz3, 2) == 0 .AND. c0abs == nz3/2)) THEN
+                                 #:if kind[0]=="r" and kind2[0]=="r"
+                                    boundary_sum = boundary_sum + pw1%array(gpt)*pw2%array(gpt)
+                                 #:elif kind[0]=="r"
+                                    boundary_sum = boundary_sum + pw1%array(gpt)*REAL(pw2%array(gpt), KIND=dp)
+                                 #:elif kind2[0]=="r"
+                                    boundary_sum = boundary_sum + REAL(pw1%array(gpt), KIND=dp)*pw2%array(gpt)
+                                 #:else
+                                    boundary_sum = boundary_sum + REAL(CONJG(pw1%array(gpt))*pw2%array(gpt), KIND=dp)
+                                 #:endif
+                              END IF
+                           END DO
+                           integral_value = 2.0_dp*integral_value - boundary_sum
+                        END IF
+                     #:endif
+                     #:if kind[1]=="1" and space=="rs"
                         IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
                            integral_value = 2.0_dp*integral_value
                            IF (pw1%pw_grid%have_g0) integral_value = integral_value - &
@@ -1061,8 +1091,8 @@ CONTAINS
                               #:else
                               pw1%array(1)*REAL(pw2%array(1), KIND=dp)
                               #:endif
-                           END IF
-                        #:endif
+                        END IF
+                     #:endif
 
                         IF (.NOT. my_just_sum) THEN
                            #:if space == "rs"
@@ -1097,7 +1127,8 @@ CONTAINS
 
                            CHARACTER(len=*), PARAMETER                        :: routineN = 'pw_integral_a2b'
 
-                           INTEGER                                            :: handle
+                           INTEGER                                            :: handle, gpt, c0abs, nz3
+                           REAL(KIND=dp)                                      :: boundary_sum
 
                            CALL timeset(routineN, handle)
 
@@ -1117,7 +1148,31 @@ CONTAINS
                               integral_value = accurate_sum(pw1%array*pw2%array*pw1%pw_grid%gsq)
                            #:endif
                            IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
-                              integral_value = 2.0_dp*integral_value
+                              ! Natural half-space layout: see pw_integral_ab.
+                              boundary_sum = 0.0_dp
+                              nz3 = pw1%pw_grid%npts(3)
+                              DO gpt = 1, SIZE(pw1%array)
+                                 c0abs = ABS(pw1%pw_grid%g_hat(3, gpt))
+                                 IF (c0abs == 0 .OR. &
+                                     (MOD(nz3, 2) == 0 .AND. c0abs == nz3/2)) THEN
+                                    #:if kind[0]=="c"
+                                       #:if kind2[0]=="c"
+                                          boundary_sum = boundary_sum + &
+                                             REAL(CONJG(pw1%array(gpt))*pw2%array(gpt), KIND=dp)*pw1%pw_grid%gsq(gpt)
+                                       #:else
+                                          boundary_sum = boundary_sum + &
+                                             REAL(CONJG(pw1%array(gpt)), KIND=dp)*pw2%array(gpt)*pw1%pw_grid%gsq(gpt)
+                                       #:endif
+                                    #:elif kind2[0]=="c"
+                                       boundary_sum = boundary_sum + &
+                                          pw1%array(gpt)*REAL(pw2%array(gpt), KIND=dp)*pw1%pw_grid%gsq(gpt)
+                                    #:else
+                                       boundary_sum = boundary_sum + &
+                                          pw1%array(gpt)*pw2%array(gpt)*pw1%pw_grid%gsq(gpt)
+                                    #:endif
+                                 END IF
+                              END DO
+                              integral_value = 2.0_dp*integral_value - boundary_sum
                            END IF
 
                            integral_value = integral_value*pw1%pw_grid%vol
