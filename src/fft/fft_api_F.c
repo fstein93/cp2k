@@ -1152,4 +1152,17 @@ void fft_grid_dim_init_setup_F(const double *hmat, const double cutoff,
                       icommensurate, ref_npts, n_orig, n);
 }
 
+bool fft_grid_use_ray_distribution_F(const int num_pe, const int pgrid0,
+                                     const int pgrid1, const bool spherical,
+                                     const bool halfspace,
+                                     const int blocked_policy) {
+  return grid_use_ray_distribution(num_pe, pgrid0, pgrid1, spherical, halfspace,
+                                   blocked_policy);
+}
+
+bool fft_grid_is_blocked_F(const int blocked_policy, const int cart0,
+                           const int cart1, const int num_pe) {
+  return grid_is_blocked(blocked_policy, cart0, cart1, num_pe);
+}
+
 // EOF
