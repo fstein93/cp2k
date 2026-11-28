@@ -69,6 +69,8 @@ MODULE fft_api
    PUBLIC :: fft_grid_get_local_index_to_ref_grid
    PUBLIC :: fft_grid_set_yz_mapping
    PUBLIC :: fft_grid_set_spherical
+   PUBLIC :: fft_grid_dim_init_setup, fft_grid_dim_n_for_fft
+   PUBLIC :: fft_grid_dim_n_from_cutoff, fft_grid_dim_bounds_from_n, fft_grid_dim_find_cutoff
 
    ! Keep it synchronized with fft_api_F.c
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_BACKEND_DEFAULT = 1
@@ -2531,5 +2533,119 @@ CONTAINS
 
       plan%valid = .FALSE.
    END SUBROUTINE fft_destroy_plan
+
+! **************************************************************************************************
+!> \brief FFT-friendly number of grid points in each direction.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_dim_n_for_fft(n, odd, out)
+      INTEGER, DIMENSION(3), INTENT(IN), TARGET          :: n
+      LOGICAL, INTENT(IN)                                :: odd
+      INTEGER, DIMENSION(3), INTENT(OUT), TARGET         :: out
+
+      INTERFACE
+         SUBROUTINE fft_grid_dim_n_for_fft_c(n, odd, out) &
+            BIND(C, name="fft_grid_dim_n_for_fft_F")
+            IMPORT :: C_PTR, C_BOOL
+            TYPE(C_PTR), VALUE :: n, out
+            LOGICAL(C_BOOL), VALUE :: odd
+         END SUBROUTINE fft_grid_dim_n_for_fft_c
+      END INTERFACE
+
+      CALL fft_grid_dim_n_for_fft_c(C_LOC(n), LOGICAL(odd, C_BOOL), C_LOC(out))
+   END SUBROUTINE fft_grid_dim_n_for_fft
+
+! **************************************************************************************************
+!> \brief Grid points needed to accommodate a cutoff.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_dim_n_from_cutoff(hmat, cutoff, n)
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN), TARGET :: hmat
+      REAL(KIND=dp), INTENT(IN)                          :: cutoff
+      INTEGER, DIMENSION(3), INTENT(OUT), TARGET         :: n
+
+      INTERFACE
+         SUBROUTINE fft_grid_dim_n_from_cutoff_c(hmat, cutoff, n) &
+            BIND(C, name="fft_grid_dim_n_from_cutoff_F")
+            IMPORT :: C_PTR, C_DOUBLE
+            TYPE(C_PTR), VALUE :: hmat, n
+            REAL(C_DOUBLE), VALUE :: cutoff
+         END SUBROUTINE fft_grid_dim_n_from_cutoff_c
+      END INTERFACE
+
+      CALL fft_grid_dim_n_from_cutoff_c(C_LOC(hmat), REAL(cutoff, C_DOUBLE), C_LOC(n))
+   END SUBROUTINE fft_grid_dim_n_from_cutoff
+
+! **************************************************************************************************
+!> \brief Bounds that distribute n points evenly around zero.
+! **************************************************************************************************
+   SUBROUTINE fft_grid_dim_bounds_from_n(npts, bounds)
+      INTEGER, DIMENSION(3), INTENT(IN), TARGET          :: npts
+      INTEGER, DIMENSION(2, 3), INTENT(OUT), TARGET      :: bounds
+
+      INTERFACE
+         SUBROUTINE fft_grid_dim_bounds_from_n_c(npts, bounds) &
+            BIND(C, name="fft_grid_dim_bounds_from_n_F")
+            IMPORT :: C_PTR
+            TYPE(C_PTR), VALUE :: npts, bounds
+         END SUBROUTINE fft_grid_dim_bounds_from_n_c
+      END INTERFACE
+
+      CALL fft_grid_dim_bounds_from_n_c(C_LOC(npts), C_LOC(bounds))
+   END SUBROUTINE fft_grid_dim_bounds_from_n
+
+! **************************************************************************************************
+!> \brief Cutoff corresponding to a given grid size.
+! **************************************************************************************************
+   FUNCTION fft_grid_dim_find_cutoff(npts, h_inv) RESULT(cutoff)
+      INTEGER, DIMENSION(3), INTENT(IN), TARGET          :: npts
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN), TARGET :: h_inv
+      REAL(KIND=dp)                                      :: cutoff
+
+      INTERFACE
+         REAL(C_DOUBLE) FUNCTION fft_grid_dim_find_cutoff_c(npts, h_inv) &
+            BIND(C, name="fft_grid_dim_find_cutoff_F")
+            IMPORT :: C_PTR, C_DOUBLE
+            TYPE(C_PTR), VALUE :: npts, h_inv
+         END FUNCTION fft_grid_dim_find_cutoff_c
+      END INTERFACE
+
+      cutoff = REAL(fft_grid_dim_find_cutoff_c(C_LOC(npts), C_LOC(h_inv)), KIND=dp)
+   END FUNCTION fft_grid_dim_find_cutoff
+
+! **************************************************************************************************
+!> \brief Full FFT-friendly grid-size selection (see pw_grid_info.F history).
+! **************************************************************************************************
+   SUBROUTINE fft_grid_dim_init_setup(hmat, cutoff, spherical, odd, fft_usage, &
+                                      ncommensurate, icommensurate, ref_npts, n_orig, n)
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN), TARGET :: hmat
+      REAL(KIND=dp), INTENT(IN)                          :: cutoff
+      LOGICAL, INTENT(IN)                                :: spherical, odd, fft_usage
+      INTEGER, INTENT(IN)                                :: ncommensurate, icommensurate
+      INTEGER, DIMENSION(3), INTENT(IN), OPTIONAL, TARGET :: ref_npts, n_orig
+      INTEGER, DIMENSION(3), INTENT(OUT), TARGET         :: n
+
+      TYPE(C_PTR)                                        :: ref_ptr, orig_ptr
+
+      INTERFACE
+         SUBROUTINE fft_grid_dim_init_setup_c(hmat, cutoff, spherical, odd, fft_usage, &
+                                              ncomm, icomm, ref_npts, n_orig, n) &
+            BIND(C, name="fft_grid_dim_init_setup_F")
+            IMPORT :: C_PTR, C_DOUBLE, C_BOOL, C_INT
+            TYPE(C_PTR), VALUE :: hmat, ref_npts, n_orig, n
+            REAL(C_DOUBLE), VALUE :: cutoff
+            LOGICAL(C_BOOL), VALUE :: spherical, odd, fft_usage
+            INTEGER(C_INT), VALUE :: ncomm, icomm
+         END SUBROUTINE fft_grid_dim_init_setup_c
+      END INTERFACE
+
+      ref_ptr = C_NULL_PTR
+      IF (PRESENT(ref_npts)) ref_ptr = C_LOC(ref_npts)
+      orig_ptr = C_NULL_PTR
+      IF (PRESENT(n_orig)) orig_ptr = C_LOC(n_orig)
+
+      CALL fft_grid_dim_init_setup_c(C_LOC(hmat), REAL(cutoff, C_DOUBLE), &
+                                     LOGICAL(spherical, C_BOOL), LOGICAL(odd, C_BOOL), &
+                                     LOGICAL(fft_usage, C_BOOL), INT(ncommensurate, C_INT), &
+                                     INT(icommensurate, C_INT), ref_ptr, orig_ptr, C_LOC(n))
+   END SUBROUTINE fft_grid_dim_init_setup
 
 END MODULE fft_api
