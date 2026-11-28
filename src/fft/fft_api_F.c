@@ -1176,4 +1176,14 @@ void fft_grid_get_pos_of_x_F(const fft_grid_layout *g, const int num_x,
   grid_get_pos_of_x(g, num_x, pos_of_x);
 }
 
+void fft_grid_get_g0_info_F(const fft_grid_layout *g, int *have_g0,
+                            int *first_gne0) {
+  grid_get_g0_info(g, have_g0, first_gne0);
+}
+
+void fft_grid_get_ghatmap_F(const fft_grid_layout *g, const int *g_hat,
+                            const int npts[3], const int nmaps, int *ghatmap) {
+  grid_get_ghatmap(g, g_hat, npts, nmaps, ghatmap);
+}
+
 // EOF

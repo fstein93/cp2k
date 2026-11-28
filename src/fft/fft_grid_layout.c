@@ -3343,4 +3343,48 @@ void grid_get_pos_of_x(const fft_grid_layout *g, const int num_x,
   }
 }
 
+/*******************************************************************************
+ * \brief Report whether the local g-space contains G=0 and the index of the
+ *        first non-zero g-vector (port of the scan in pw_grid_assign).
+ * \author Frederick Stein
+ ******************************************************************************/
+void grid_get_g0_info(const fft_grid_layout *g, int *have_g0,
+                      int *first_gne0) {
+  cp_assert(g != NULL && have_g0 != NULL && first_gne0 != NULL);
+  *have_g0 = 0;
+  *first_gne0 = 1;
+  for (int i = 0; i < g->npts_gs_local; i++) {
+    if (g->index_to_g[i][0] == 0 && g->index_to_g[i][1] == 0 &&
+        g->index_to_g[i][2] == 0) {
+      *have_g0 = 1;
+      *first_gne0 = 2;
+      break;
+    }
+  }
+}
+
+/*******************************************************************************
+ * \brief Fill the PW grid-map (g_hatmap) from the shifted indices, choosing
+ *        the local or the distributed mapping (port of pw_grid_create_ghatmap).
+ * \author Frederick Stein
+ ******************************************************************************/
+void grid_get_ghatmap(const fft_grid_layout *g, const int *g_hat,
+                      const int npts[3], const int nmaps, int *ghatmap) {
+  cp_assert(g != NULL && g_hat != NULL && ghatmap != NULL);
+  const int ng = g->npts_gs_local;
+  if (cp_mpi_comm_size(g->comm) == 1) {
+    grid_get_local_ghatmap(g_hat, ng, nmaps, npts, ghatmap);
+  } else {
+    int *tmp = malloc((size_t)2 * (size_t)imax(ng, 1) * sizeof(int));
+    cp_assert(tmp != NULL);
+    grid_get_index_to_fft(g, g_hat, tmp);
+    for (int i = 0; i < ng; i++) {
+      ghatmap[i] = tmp[2 * i];
+      if (nmaps > 1)
+        ghatmap[ng + i] = tmp[2 * i + 1];
+    }
+    free(tmp);
+  }
+}
+
 // EOF

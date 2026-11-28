@@ -136,6 +136,10 @@ void grid_compute_g_vectors(const int *g_hat, const int ng,
                             double *gsquared_out);
 void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
                             const int npts[3], int *ghatmap);
+void grid_get_g0_info(const fft_grid_layout *g, int *have_g0,
+                      int *first_gne0);
+void grid_get_ghatmap(const fft_grid_layout *g, const int *g_hat,
+                      const int npts[3], const int nmaps, int *ghatmap);
 void grid_get_local_index_to_ref_grid(fft_grid_layout *g,
                                       const fft_grid_layout *ref,
                                       const int *g_hat, const int *ref_g_hat,
