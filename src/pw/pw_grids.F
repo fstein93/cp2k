@@ -41,8 +41,8 @@ MODULE pw_grids
    USE fft_api,                         ONLY: &
         fft_choose_proc_grid, fft_create_grid, fft_free_grid, fft_grid_compute_g_vectors, &
         fft_grid_get_comm, &
-        fft_grid_get_g_hat, fft_grid_get_gsquared, fft_grid_get_index_to_fft, &
-        fft_grid_get_index_to_g, fft_grid_get_local_ghatmap, &
+        fft_grid_get_g_hat, fft_grid_get_gsquared, fft_grid_get_index_to_g, &
+        fft_grid_get_g0_info, fft_grid_get_ghatmap, &
         fft_grid_get_local_index_to_ref_grid, fft_grid_get_npts_gs_local, &
         fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
@@ -482,29 +482,15 @@ CONTAINS
 
       CHARACTER(LEN=*), PARAMETER :: routineN = 'pw_grid_create_ghatmap'
 
-      INTEGER                                            :: gpt, handle, nmaps
-      INTEGER, ALLOCATABLE, DIMENSION(:, :)              :: index_to_fft
+      INTEGER                                            :: handle, nmaps
 
       CALL timeset(routineN, handle)
 
       CPASSERT(pw_grid%ref_count > 0)
       nmaps = SIZE(pw_grid%g_hatmap, 2)
 
-      IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
-         IF (SIZE(pw_grid%g_hat, 2) > 0) THEN
-            CALL fft_grid_get_local_ghatmap(pw_grid%npts, pw_grid%g_hat, nmaps, &
-                                            pw_grid%g_hatmap)
-         END IF
-      ELSE
-         CALL fft_grid_get_index_to_fft(pw_grid%fft_grid, pw_grid%g_hat, index_to_fft)
-         CPASSERT(SIZE(index_to_fft, 1) == 2)
-         CPASSERT(SIZE(index_to_fft, 2) == SIZE(pw_grid%g_hatmap, 1))
-         DO gpt = 1, SIZE(index_to_fft, 2)
-            pw_grid%g_hatmap(gpt, 1) = index_to_fft(1, gpt)
-            IF (nmaps > 1) pw_grid%g_hatmap(gpt, 2) = index_to_fft(2, gpt)
-         END DO
-         DEALLOCATE (index_to_fft)
-      END IF
+      CALL fft_grid_get_ghatmap(pw_grid%fft_grid, pw_grid%g_hat, pw_grid%npts, &
+                                nmaps, pw_grid%g_hatmap)
 
       CALL timestop(handle)
 
@@ -970,7 +956,7 @@ CONTAINS
 
       CHARACTER(LEN=*), PARAMETER                        :: routineN = 'pw_grid_assign'
 
-      INTEGER                                            :: gpt, handle, nc
+      INTEGER                                            :: handle, nc
       INTEGER(KIND=int_8)                                :: gpt_global
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: cgsq
 
@@ -993,15 +979,7 @@ CONTAINS
          CPASSERT(pw_grid%ngpts_cut == gpt_global)
       END IF
 
-      pw_grid%have_g0 = .FALSE.
-      pw_grid%first_gne0 = 1
-      DO gpt = 1, pw_grid%ngpts_cut_local
-         IF (ALL(pw_grid%g_hat(:, gpt) == 0)) THEN
-            pw_grid%have_g0 = .TRUE.
-            pw_grid%first_gne0 = 2
-            EXIT
-         END IF
-      END DO
+      CALL fft_grid_get_g0_info(pw_grid%fft_grid, pw_grid%have_g0, pw_grid%first_gne0)
 
       CALL timestop(handle)
 
