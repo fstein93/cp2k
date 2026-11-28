@@ -35,7 +35,6 @@ MODULE pw_grid_types
       LOGICAL :: ray_distribution = .FALSE. ! block or pencil distribution
       LOGICAL :: blocked = .FALSE. ! block or pencil distribution
       TYPE(mp_cart_type) :: group = mp_cart_type() ! real space group (2-dim cart)
-      INTEGER, DIMENSION(:, :, :, :), ALLOCATABLE :: bo ! list of axis distribution
       INTEGER, DIMENSION(:), ALLOCATABLE :: pos_of_x ! what my_pos holds a given x plane
       ! should go: hard-codes to plane distributed
    END TYPE pw_para_type

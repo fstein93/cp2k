@@ -12,6 +12,7 @@ MODULE realspace_grid_cube
    USE cp_files,                        ONLY: close_file,&
                                               open_file
    USE cp_log_handling,                 ONLY: cp_logger_get_default_io_unit
+   USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
    USE kinds,                           ONLY: dp
    USE message_passing,                 ONLY: &
         file_amode_rdonly, file_offset, mp_comm_type, mp_file_descriptor_type, mp_file_type, &
@@ -109,6 +110,8 @@ CONTAINS
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: buf
       TYPE(mp_comm_type)                                 :: gid
       TYPE(mp_file_type)                                 :: mp_unit
+
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
 
       CALL timeset(routineN, handle)
 
@@ -209,6 +212,10 @@ CONTAINS
          my_rank = pw%pw_grid%para%group%mepos
          gid = pw%pw_grid%para%group
          num_pe = pw%pw_grid%para%group%num_pe
+      IF (pw%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
+         ALLOCATE (bo_rs(2, 3, 0:num_pe - 1))
+         CALL fft_grid_get_proc2local_rs(pw%pw_grid%fft_grid, bo_rs)
+      END IF
          tag = 1
 
          rank (1) = unit_nr
@@ -229,8 +236,8 @@ CONTAINS
                ! cycling through the CPUs, check if the current ray (I1,I2) is local to that CPU
                IF (pw%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
                   DO ip = 0, num_pe - 1
-                     IF (pw%pw_grid%para%bo(1, 1, ip, 1) <= I1 - L1 + 1 .AND. pw%pw_grid%para%bo(2, 1, ip, 1) >= I1 - L1 + 1 .AND. &
-                         pw%pw_grid%para%bo(1, 2, ip, 1) <= I2 - L2 + 1 .AND. pw%pw_grid%para%bo(2, 2, ip, 1) >= I2 - L2 + 1) THEN
+                     IF (bo_rs(1, 1, ip) <= I1 - L1 + 1 .AND. bo_rs(2, 1, ip) >= I1 - L1 + 1 .AND. &
+                         bo_rs(1, 2, ip) <= I2 - L2 + 1 .AND. bo_rs(2, 2, ip) >= I2 - L2 + 1) THEN
                         source = ip
                      END IF
                   END DO
@@ -896,6 +903,8 @@ CONTAINS
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: buf, buf2
       TYPE(mp_comm_type)                                 :: gid
 
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
+
       CALL timeset(routineN, handle)
 
       ! Check if we write two grids
@@ -942,6 +951,10 @@ CONTAINS
       my_rank = pw%pw_grid%para%group%mepos
       gid = pw%pw_grid%para%group
       num_pe = pw%pw_grid%para%group%num_pe
+      IF (pw%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
+         ALLOCATE (bo_rs(2, 3, 0:num_pe - 1))
+         CALL fft_grid_get_proc2local_rs(pw%pw_grid%fft_grid, bo_rs)
+      END IF
       tag = 1
 
       rank (1) = unit_nr
@@ -962,8 +975,8 @@ CONTAINS
             ! cycling through the CPUs, check if the current ray (I1,I2) is local to that CPU
             IF (pw%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
                DO ip = 0, num_pe - 1
-                  IF (pw%pw_grid%para%bo(1, 1, ip, 1) <= I1 - L1 + 1 .AND. pw%pw_grid%para%bo(2, 1, ip, 1) >= I1 - L1 + 1 .AND. &
-                      pw%pw_grid%para%bo(1, 2, ip, 1) <= I2 - L2 + 1 .AND. pw%pw_grid%para%bo(2, 2, ip, 1) >= I2 - L2 + 1) THEN
+                  IF (bo_rs(1, 1, ip) <= I1 - L1 + 1 .AND. bo_rs(2, 1, ip) >= I1 - L1 + 1 .AND. &
+                      bo_rs(1, 2, ip) <= I2 - L2 + 1 .AND. bo_rs(2, 2, ip) >= I2 - L2 + 1) THEN
                      source = ip
                   END IF
                END DO

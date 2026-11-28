@@ -19,6 +19,7 @@ MODULE voronoi_interface
                               cp_logger_type
    USE bibliography, ONLY: Rycroft2009, Thomas2015, Brehm2018, Brehm2020, &
                            Brehm2021, cite_reference
+   USE fft_api, ONLY: fft_grid_get_proc2local_rs
    USE kinds, ONLY: dp, default_path_length
    USE cell_types, ONLY: cell_type, pbc
    USE pw_types, ONLY: pw_r3d_rs_type
@@ -364,6 +365,8 @@ CONTAINS
       LOGICAL, DIMENSION(5)                              :: halt
 #endif
 
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
+
       CALL timeset(routineN, handle)
       NULLIFY (logger)
       logger => cp_get_default_logger()
@@ -435,6 +438,10 @@ CONTAINS
                  L1 => rspace_pw%pw_grid%bounds(1, 1), L2 => rspace_pw%pw_grid%bounds(1, 2), &
                  L3 => rspace_pw%pw_grid%bounds(1, 3), U1 => rspace_pw%pw_grid%bounds(2, 1), &
                  U2 => rspace_pw%pw_grid%bounds(2, 2), U3 => rspace_pw%pw_grid%bounds(2, 3))
+      IF (rspace_pw%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
+         ALLOCATE (bo_rs(2, 3, 0:num_pe - 1))
+         CALL fft_grid_get_proc2local_rs(rspace_pw%pw_grid%fft_grid, bo_rs)
+      END IF
       IF (ionode) THEN
 
          IF (iounit > 0) THEN
@@ -550,10 +557,10 @@ CONTAINS
             ! cycling through the CPUs, check if the current ray (I1,I2) is local to that CPU
             IF (rspace_pw%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
                DO ip = 0, num_pe - 1
-                  IF (rspace_pw%pw_grid%para%bo(1, 1, ip, 1) <= I1 - L1 + 1 &
-                      .AND. rspace_pw%pw_grid%para%bo(2, 1, ip, 1) >= I1 - L1 + 1 .AND. &
-                      rspace_pw%pw_grid%para%bo(1, 2, ip, 1) <= I2 - L2 + 1 &
-                      .AND. rspace_pw%pw_grid%para%bo(2, 2, ip, 1) >= I2 - L2 + 1) THEN
+                  IF (bo_rs(1, 1, ip) <= I1 - L1 + 1 &
+                      .AND. bo_rs(2, 1, ip) >= I1 - L1 + 1 .AND. &
+                      bo_rs(1, 2, ip) <= I2 - L2 + 1 &
+                      .AND. bo_rs(2, 2, ip) >= I2 - L2 + 1) THEN
                      source = ip
                   END IF
                END DO
