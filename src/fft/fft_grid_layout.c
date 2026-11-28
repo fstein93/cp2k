@@ -1196,10 +1196,18 @@ void grid_get_g_hat(const fft_grid_layout *g, int *g_hat) {
     const int l = convert_c_index_to_shifted_index(c2, nx);
     const int m = convert_c_index_to_shifted_index(c1, ny);
     int n;
-    if (g->use_halfspace)
-      n = (c0 == 0) ? 0 : -c0;
-    else
+    if (g->use_halfspace) {
+      // The real-to-complex transform stores the non-negative z-frequencies
+      // (FFTW R2C convention), i.e. c0 = 0, 1, ..., nz/2.  The shifted index
+      // must therefore be +c0 so that the frequency used by the reciprocal
+      // space routines matches the data produced by the transform.  (The
+      // legacy full-complex path happened to store the -c0 half instead; using
+      // -c0 here makes g_z disagree with the stored coefficients and yields
+      // a purely z-directional error in the analytical forces.)
+      n = c0;
+    } else {
       n = convert_c_index_to_shifted_index(c0, nz);
+    }
     g_hat[3 * i + 0] = l;
     g_hat[3 * i + 1] = m;
     g_hat[3 * i + 2] = n;
