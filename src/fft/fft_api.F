@@ -71,6 +71,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_set_spherical
    PUBLIC :: fft_grid_dim_init_setup, fft_grid_dim_n_for_fft
    PUBLIC :: fft_grid_dim_n_from_cutoff, fft_grid_dim_bounds_from_n, fft_grid_dim_find_cutoff
+   PUBLIC :: fft_grid_use_ray_distribution, fft_grid_is_blocked
 
    ! Keep it synchronized with fft_api_F.c
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_BACKEND_DEFAULT = 1
@@ -2647,5 +2648,56 @@ CONTAINS
                                      LOGICAL(fft_usage, C_BOOL), INT(ncommensurate, C_INT), &
                                      INT(icommensurate, C_INT), ref_ptr, orig_ptr, C_LOC(n))
    END SUBROUTINE fft_grid_dim_init_setup
+
+! **************************************************************************************************
+!> \brief Decide whether the distributed g-space uses the ray layout.
+! **************************************************************************************************
+   FUNCTION fft_grid_use_ray_distribution(num_pe, pgrid0, pgrid1, spherical, halfspace, &
+                                          blocked_policy) RESULT(use_ray)
+      INTEGER, INTENT(IN)                                :: num_pe, pgrid0, pgrid1, blocked_policy
+      LOGICAL, INTENT(IN)                                :: spherical, halfspace
+      LOGICAL                                            :: use_ray
+
+      INTERFACE
+         LOGICAL(C_BOOL) FUNCTION fft_grid_use_ray_distribution_c(num_pe, pgrid0, pgrid1, &
+                                                                  spherical, halfspace, blocked_policy) &
+            BIND(C, name="fft_grid_use_ray_distribution_F")
+            IMPORT :: C_BOOL, C_INT
+            INTEGER(C_INT), VALUE :: num_pe, pgrid0, pgrid1, blocked_policy
+            LOGICAL(C_BOOL), VALUE :: spherical, halfspace
+         END FUNCTION fft_grid_use_ray_distribution_c
+      END INTERFACE
+
+      IF (fft_grid_use_ray_distribution_c(INT(num_pe, C_INT), INT(pgrid0, C_INT), &
+                                          INT(pgrid1, C_INT), LOGICAL(spherical, C_BOOL), &
+                                          LOGICAL(halfspace, C_BOOL), INT(blocked_policy, C_INT))) THEN
+         use_ray = .TRUE.
+      ELSE
+         use_ray = .FALSE.
+      END IF
+   END FUNCTION fft_grid_use_ray_distribution
+
+! **************************************************************************************************
+!> \brief Decide whether the distributed layout is blocked.
+! **************************************************************************************************
+   FUNCTION fft_grid_is_blocked(blocked_policy, cart0, cart1, num_pe) RESULT(blocked)
+      INTEGER, INTENT(IN)                                :: blocked_policy, cart0, cart1, num_pe
+      LOGICAL                                            :: blocked
+
+      INTERFACE
+         LOGICAL(C_BOOL) FUNCTION fft_grid_is_blocked_c(blocked_policy, cart0, cart1, num_pe) &
+            BIND(C, name="fft_grid_is_blocked_F")
+            IMPORT :: C_BOOL, C_INT
+            INTEGER(C_INT), VALUE :: blocked_policy, cart0, cart1, num_pe
+         END FUNCTION fft_grid_is_blocked_c
+      END INTERFACE
+
+      IF (fft_grid_is_blocked_c(INT(blocked_policy, C_INT), INT(cart0, C_INT), &
+                                INT(cart1, C_INT), INT(num_pe, C_INT))) THEN
+         blocked = .TRUE.
+      ELSE
+         blocked = .FALSE.
+      END IF
+   END FUNCTION fft_grid_is_blocked
 
 END MODULE fft_api

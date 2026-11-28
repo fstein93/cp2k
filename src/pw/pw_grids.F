@@ -47,7 +47,7 @@ MODULE pw_grids
         fft_grid_get_proc2local_gs, fft_grid_get_proc2local_ms, &
         fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
-        fft_grid_set_spherical
+        fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked
    USE kinds,                           ONLY: dp,&
                                               int_8,&
                                               int_size
@@ -313,8 +313,9 @@ CONTAINS
       INTEGER, DIMENSION(2)                              :: my_rs_dims
       INTEGER, DIMENSION(3)                              :: n
       INTEGER, DIMENSION(2)                              :: pgrid
-      LOGICAL                                            :: blocking_now, my_fft_usage, my_odd, &
+      LOGICAL                                            :: my_fft_usage, my_odd, &
                                                             my_spherical, use_ray
+      INTEGER                                            :: blocked_local
       REAL(KIND=dp)                                      :: cell_deth, my_cutoff
       REAL(KIND=dp), DIMENSION(3, 3)                     :: cell_h_inv
 
@@ -433,9 +434,13 @@ CONTAINS
       ELSE
          CALL fft_choose_proc_grid(pw_grid%npts, mp_comm%num_pe, pgrid, pgrid_guess=my_rs_dims)
       END IF
-      blocking_now = blocked_local_for_ray(blocked, pgrid)
-      use_ray = pw_grid%spherical .OR. pw_grid%grid_span == HALFSPACE .OR. .NOT. blocking_now
-      IF (pw_grid%para%mode /= PW_MODE_DISTRIBUTED) use_ray = .FALSE.
+      IF (PRESENT(blocked)) THEN
+         blocked_local = blocked
+      ELSE
+         blocked_local = do_pw_grid_blocked_free
+      END IF
+      use_ray = fft_grid_use_ray_distribution(mp_comm%num_pe, pgrid(1), pgrid(2), &
+                  pw_grid%spherical, pw_grid%grid_span == HALFSPACE, blocked_local)
 
       ! Create a provisional blocked layout. The ray distribution is finalized
       ! once after the PW grid has determined its own g-space partition.
@@ -796,38 +801,6 @@ CONTAINS
    END SUBROUTINE pw_grid_print
 
 ! **************************************************************************************************
-!> \brief Distribute grids in real and Fourier Space to the processors in group
-!> \brief Decide whether the PW grid uses a blocked distribution from the
-!>        process grid and the user's blocking policy.
-!> \param blocked ...
-!> \param pgrid ...
-!> \return ...
-!> \par History
-!>      JGH (01-Mar-2001) optional reference grid
-!>      JGH (09-Sep-2003) reduce scaling for distribution
-!> \author JGH (22-12-2000)
-! **************************************************************************************************
-   LOGICAL FUNCTION blocked_local_for_ray(blocked, pgrid)
-      INTEGER, INTENT(IN), OPTIONAL                      :: blocked
-      INTEGER, DIMENSION(2), INTENT(IN)                  :: pgrid
-
-      INTEGER                                            :: policy
-
-      policy = do_pw_grid_blocked_free
-      IF (PRESENT(blocked)) policy = blocked
-      SELECT CASE (policy)
-      CASE (do_pw_grid_blocked_false)
-         blocked_local_for_ray = .FALSE.
-      CASE (do_pw_grid_blocked_true)
-         blocked_local_for_ray = .TRUE.
-      CASE (do_pw_grid_blocked_free)
-         blocked_local_for_ray = .NOT. (pgrid(1) == pgrid(1)*pgrid(2) .AND. pgrid(2) == 1)
-      CASE DEFAULT
-         CPABORT("Unknown PW grid blocking")
-      END SELECT
-   END FUNCTION blocked_local_for_ray
-
-! **************************************************************************************************
 !> \brief Fill the PW-grid distribution caches from the FFT layout.
 !> The FFT layout is the owner; these PW-grid arrays are read-only mirrors.
 !> \param pw_grid ...
@@ -934,20 +907,8 @@ CONTAINS
 
          np = pw_grid%para%group%num_pe
 
-         SELECT CASE (blocked_local)
-         CASE (do_pw_grid_blocked_false)
-            blocking = .FALSE.
-         CASE (do_pw_grid_blocked_true)
-            blocking = .TRUE.
-         CASE (do_pw_grid_blocked_free)
-            IF (ALL(pw_grid%para%group%num_pe_cart == [np, 1])) THEN
-               blocking = .FALSE.
-            ELSE
-               blocking = .TRUE.
-            END IF
-         CASE DEFAULT
-            CPABORT("Unknown PW grid blocking")
-         END SELECT
+         blocking = fft_grid_is_blocked(blocked_local, pw_grid%para%group%num_pe_cart(1), &
+                                        pw_grid%para%group%num_pe_cart(2), np)
 
          ray_distribution_now = pw_grid%spherical .OR. pw_grid%grid_span == HALFSPACE &
                                 .OR. .NOT. blocking
