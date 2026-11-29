@@ -46,7 +46,7 @@ MODULE fft_api
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
    PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info
-   PUBLIC :: fft_grid_materialize_g_arrays
+   PUBLIC :: fft_grid_materialize_g_arrays, fft_grid_change_cell
    PUBLIC :: fft_grid_get_proc2local_rs, fft_grid_get_proc2local_ms, fft_grid_get_proc2local_gs
    PUBLIC :: fft_grid_get_rays_per_process
    PUBLIC :: fft_grid_get_xy_to_process
@@ -1812,6 +1812,42 @@ CONTAINS
       ng = INT(ng_c)
 
    END SUBROUTINE fft_grid_materialize_g_arrays
+
+! **************************************************************************************************
+!> \brief Update the cell and recompute the C-owned g-space arrays in place
+!> \param fft_grid ...
+!> \param cell_h_inv ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_change_cell(fft_grid, cell_h_inv, g, gsq, g_hat)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_h_inv
+      REAL(KIND=dp), DIMENSION(:, :), POINTER            :: g
+      REAL(KIND=dp), DIMENSION(:), POINTER               :: gsq
+      INTEGER, DIMENSION(:, :), POINTER                  :: g_hat
+
+      INTEGER(C_INT)                                     :: ng
+      TYPE(C_PTR)                                        :: g_ptr, gsq_ptr, g_hat_ptr
+
+      INTERFACE
+         SUBROUTINE fft_grid_change_cell_c(layout, dh_inv, g, gsq, ghat, ng) &
+            BIND(C, name="fft_grid_change_cell_F")
+            IMPORT :: C_PTR, C_DOUBLE, C_INT
+            TYPE(C_PTR), VALUE :: layout
+            REAL(C_DOUBLE), DIMENSION(*) :: dh_inv
+            TYPE(C_PTR) :: g, gsq, ghat
+            INTEGER(C_INT) :: ng
+         END SUBROUTINE fft_grid_change_cell_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+
+      CALL fft_grid_change_cell_c(fft_grid%fft_grid, cell_h_inv, g_ptr, gsq_ptr, g_hat_ptr, ng)
+
+      CALL c_f_pointer(g_ptr, g, [3, INT(ng)])
+      CALL c_f_pointer(gsq_ptr, gsq, [INT(ng)])
+      CALL c_f_pointer(g_hat_ptr, g_hat, [3, INT(ng)])
+
+   END SUBROUTINE fft_grid_change_cell
 
 ! **************************************************************************************************
 !> \brief Get the cartesian communicator of a grid layout
