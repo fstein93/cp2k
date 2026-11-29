@@ -71,7 +71,7 @@ MODULE pw_grid_types
       TYPE(pw_para_type) :: para = pw_para_type() ! information on parallelisation
       REAL(KIND=dp), DIMENSION(:, :), POINTER, CONTIGUOUS :: g => NULL() ! grid point vectors
       REAL(KIND=dp), DIMENSION(:), POINTER, CONTIGUOUS :: gsq => NULL() ! squared vector lengths
-      INTEGER, DIMENSION(:, :), ALLOCATABLE :: g_hat ! grid point indices (Miller)
+      INTEGER, DIMENSION(:, :), POINTER :: g_hat => NULL() ! grid point indices (Miller)
       INTEGER, DIMENSION(:, :), POINTER, CONTIGUOUS :: g_hatmap => NULL() ! mapped grid point indices (Miller)
       INTEGER :: grid_span = FULLSPACE ! type HALFSPACE/FULLSPACE
       LOGICAL :: have_g0 = .TRUE. ! whether I have G = [0,0,0]

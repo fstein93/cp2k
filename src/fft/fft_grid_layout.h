@@ -112,6 +112,13 @@ typedef struct {
   fft_redistribution_t *redistribution;
   // Buffers for FFTs
   int buffer_size;
+  // C-owned g-space arrays (flat, three contiguous entries per g vector)
+  double *g_flat;     // Cartesian g vectors (gx, gy, gz)
+  int *g_hat_flat;    // shifted Miller indices (l, m, n)
+  bool g_arrays_materialized;
+  // Raw Fortran inverse cell matrix (column-major bytes) used to derive g.
+  double h_inv_fortran[9];
+  bool h_inv_fortran_set;
 } fft_grid_layout;
 
 /*******************************************************************************
@@ -309,6 +316,18 @@ void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
                    int npts_gspace[3], bool *use_halfspace, bool *spherical,
                    double *cutoff, int proc_grid[2], bool *ray_distribution,
                    int *npts_gs_local, bool *have_g0, int *first_gne0);
+
+/*******************************************************************************
+ * \brief Allocate and fill the C-owned g-space arrays (g, g_hat).  The |g|^2
+ *        array is the already C-owned index_to_gsquared.
+ ******************************************************************************/
+void grid_materialize_g_arrays(fft_grid_layout *fft_grid);
+
+/*******************************************************************************
+ * \brief Return pointers to the C-owned g-space arrays.
+ ******************************************************************************/
+void grid_get_g_arrays(fft_grid_layout *fft_grid, double **g, double **gsq,
+                       int **g_hat, int *ng);
 
 
 /*******************************************************************************
