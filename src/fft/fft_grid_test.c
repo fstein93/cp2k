@@ -22,6 +22,109 @@
 #include <time.h>
 
 /*******************************************************************************
+ * \brief Invert a 3x3 matrix (row-major), inv = inverse(a).
+ ******************************************************************************/
+static void invert3x3(const double a[3][3], double inv[3][3]) {
+  const double d = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
+                   a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+                   a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+  inv[0][0] = (a[1][1] * a[2][2] - a[1][2] * a[2][1]) / d;
+  inv[0][1] = (a[0][2] * a[2][1] - a[0][1] * a[2][2]) / d;
+  inv[0][2] = (a[0][1] * a[1][2] - a[0][2] * a[1][1]) / d;
+  inv[1][0] = (a[1][2] * a[2][0] - a[1][0] * a[2][2]) / d;
+  inv[1][1] = (a[0][0] * a[2][2] - a[0][2] * a[2][0]) / d;
+  inv[1][2] = (a[0][2] * a[1][0] - a[0][0] * a[1][2]) / d;
+  inv[2][0] = (a[1][0] * a[2][1] - a[1][1] * a[2][0]) / d;
+  inv[2][1] = (a[0][1] * a[2][0] - a[0][0] * a[2][1]) / d;
+  inv[2][2] = (a[0][0] * a[1][1] - a[0][1] * a[1][0]) / d;
+}
+
+/*******************************************************************************
+ * \brief Legacy reciprocal-space |g|^2 (pw_vec_length) for a Fortran
+ *        cell_h_inv `ch` and shifted indices (l,m,n).  Returns sum of the
+ *        squared Cartesian components (without the 2*pi factor).
+ ******************************************************************************/
+static double legacy_gsq(const double ch[3][3], const int l, const int m,
+                         const int n) {
+  const double lx = l * ch[0][0] + m * ch[1][0] + n * ch[2][0];
+  const double ly = l * ch[0][1] + m * ch[1][1] + n * ch[2][1];
+  const double lz = l * ch[0][2] + m * ch[1][2] + n * ch[2][2];
+  return lx * lx + ly * ly + lz * lz;
+}
+
+/*******************************************************************************
+ * \brief Diagnostic test: on a strongly non-orthorhombic cell, compare the
+ *        backend's stored |g|^2 (index_to_gsquared) against the legacy
+ *        pw_vec_length formula evaluated from the g_hat the backend reports.
+ *        Also reports the match if the half-space z-sign is negated.
+ ******************************************************************************/
+int fft_test_gspace_consistency(void) {
+  const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
+  if (cp_mpi_comm_size(comm) != 1)
+    return 0; // local generation only
+  int errors = 0;
+  const int npts_global[3] = {24, 24, 24};
+  // lattice vectors as columns: a=(20,0,0), b=(20,15,0), c=(20,15,10)
+  const double hmat[3][3] = {
+      {20.0, 20.0, 20.0}, {0.0, 15.0, 15.0}, {0.0, 0.0, 10.0}};
+  double ch[3][3];
+  invert3x3(hmat, ch);
+  // dhmat as constructed by fft_api_F from the Fortran cell_h_inv.
+  const double dhmat[3][3] = {{ch[2][2], ch[1][2], ch[0][2]},
+                              {ch[2][1], ch[1][1], ch[0][1]},
+                              {ch[2][0], ch[1][0], ch[0][0]}};
+  fft_grid_layout *g = NULL;
+  grid_create_fft_grid_layout(&g, comm, npts_global, dhmat, true, -1.0, NULL,
+                              NULL, false);
+  grid_set_spherical(g, false);
+  grid_generate_local_g_space(g);
+  const int ng = grid_get_npts_gs_local(g);
+  int *ghat = malloc((size_t)imax(ng, 1) * 3 * sizeof(int));
+  assert(ghat != NULL);
+  grid_get_g_hat(g, ghat);
+  const double twopi2 = 4.0 * acos(-1.0) * acos(-1.0);
+  double max_e1 = 0.0, max_e2 = 0.0;
+  int bad1 = 0, bad2 = 0, printed = 0;
+  for (int i = 0; i < ng; i++) {
+    const int l = ghat[3 * i + 0];
+    const int m = ghat[3 * i + 1];
+    const int n = ghat[3 * i + 2];
+    const double actual = g->index_to_gsquared[i];
+    const double e1 = legacy_gsq(ch, l, m, n) * twopi2;  // reported g_hat
+    const double e2 = legacy_gsq(ch, l, m, -n) * twopi2; // negated z
+    const double r1 = fabs(actual - e1) / fmax(fabs(e1), 1e-30);
+    const double r2 = fabs(actual - e2) / fmax(fabs(e2), 1e-30);
+    if (r1 > 1e-12) {
+      bad1++;
+      if (printed < 8) {
+        printf("GSPACE g_hat=(%4d,%4d,%4d) backend=%.12g legacy=%.12g rel=%.2e\n",
+               l, m, n, actual, e1, r1);
+        printed++;
+      }
+    }
+    if (r2 > 1e-12)
+      bad2++;
+    max_e1 = fmax(max_e1, r1);
+    max_e2 = fmax(max_e2, r2);
+  }
+  if (max_e1 > 1e-12 && max_e2 > 1e-12) {
+    printf("GSPACE INCONSISTENT: backend gsq matches NEITHER legacy(l,m,n) "
+           "(max rel %.2e, %d/%d) NOR legacy(l,m,-n) (max rel %.2e, %d)\n",
+           max_e1, bad1, ng, max_e2, bad2);
+    errors++;
+  } else {
+    const bool zn = max_e1 <= max_e2;
+    printf("GSPACE consistent with legacy(l,m,%s) (max rel %.2e)\n",
+           zn ? "n" : "-n", zn ? max_e1 : max_e2);
+    if ((zn ? max_e1 : max_e2) > 1e-12)
+      errors++;
+  }
+  free(ghat);
+  grid_free_fft_grid_layout(g);
+  return errors;
+}
+
+/*******************************************************************************
  * \brief Function to test the parallel FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
