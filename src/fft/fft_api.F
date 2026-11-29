@@ -11,8 +11,8 @@
 ! **************************************************************************************************
 MODULE fft_api
    USE ISO_C_BINDING, ONLY: &
-      C_ASSOCIATED, C_BOOL, C_CHAR, C_DOUBLE, C_DOUBLE_COMPLEX, C_F_POINTER, C_FUNLOC, C_FUNPTR, C_INT, C_LOC, C_NULL_CHAR, &
-      C_NULL_PTR, C_PTR
+      C_ASSOCIATED, C_BOOL, C_CHAR, C_DOUBLE, C_DOUBLE_COMPLEX, C_F_POINTER, C_FUNLOC, C_FUNPTR, C_INT, &
+      C_INT64_T, C_LOC, C_NULL_CHAR, C_NULL_PTR, C_PTR
    USE kinds, ONLY: dp, int_8
    USE message_passing, ONLY: mp_comm_type
 #include "../base/base_uses.f90"
@@ -44,6 +44,7 @@ MODULE fft_api
    PUBLIC :: fft_1d_r2c_local_inplace, fft_2d_r2c_local_inplace, fft_3d_r2c_local_inplace
    PUBLIC :: fft_1d_c2r_local_inplace, fft_2d_c2r_local_inplace, fft_3d_c2r_local_inplace
    PUBLIC :: fft_grid_type, fft_create_grid, fft_create_grid_from_reference
+   PUBLIC :: fft_grid_create_distributed
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
    PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info
@@ -1660,6 +1661,102 @@ CONTAINS
    END SUBROUTINE fft_create_grid
 
 ! **************************************************************************************************
+!> \brief Create and fully distribute a grid layout in one call
+!> \param fft_grid ...
+!> \param fft_size ...
+!> \param comm ...
+!> \param dh_inv ...
+!> \param use_halfspace ...
+!> \param spherical ...
+!> \param cutoff ...
+!> \param rs_dims ...
+!> \param blocked ...
+!> \param use_ray ...
+!> \param blocked_out ...
+!> \param proc_grid ...
+!> \param n_gs_local ...
+!> \param n_gs_global ...
+!> \param n_local ...
+!> \param external_local_bounds ...
+!> \param ref ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_create_distributed(fft_grid, fft_size, comm, dh_inv, use_halfspace, spherical, &
+                                          cutoff, rs_dims, blocked, use_ray, blocked_out, proc_grid, &
+                                          n_gs_local, n_gs_global, n_local, &
+                                          external_local_bounds, ref)
+      TYPE(fft_grid_type), INTENT(INOUT)                 :: fft_grid
+      INTEGER, DIMENSION(3), INTENT(IN)                  :: fft_size
+      CLASS(mp_comm_type), INTENT(IN)                    :: comm
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: dh_inv
+      LOGICAL, INTENT(IN)                                :: use_halfspace, spherical
+      REAL(KIND=dp), INTENT(IN)                          :: cutoff
+      INTEGER, DIMENSION(2), INTENT(IN)                  :: rs_dims
+      INTEGER, INTENT(IN)                                :: blocked
+      LOGICAL, INTENT(OUT)                               :: use_ray, blocked_out
+      INTEGER, DIMENSION(2), INTENT(OUT)                 :: proc_grid
+      INTEGER, INTENT(OUT)                               :: n_gs_local
+      INTEGER(KIND=int_8), INTENT(OUT)                   :: n_gs_global, n_local
+      INTEGER, DIMENSION(2, 3), INTENT(IN), OPTIONAL     :: external_local_bounds
+      TYPE(fft_grid_type), INTENT(IN), OPTIONAL          :: ref
+
+      INTEGER(C_INT), DIMENSION(2), TARGET               :: rs_dims_c, proc_grid_c
+      INTEGER(C_INT), DIMENSION(2, 3), TARGET            :: external_local_bounds_c
+      INTEGER(C_INT)                                     :: use_ray_c, blocked_c, n_gs_local_c
+      INTEGER(C_INT64_T)                                 :: n_gs_global_c, n_local_c
+      TYPE(C_PTR)                                        :: external_local_bounds_ptr, ref_ptr
+
+      INTERFACE
+         SUBROUTINE fft_grid_create_distributed_c(layout, comm, fft_size, dh_inv, use_halfspace, &
+               spherical, cutoff, rs_dims, external_local_bounds, blocked, ref, use_ray, &
+               blocked_out, proc_grid, n_gs_local, n_gs_global, n_local) &
+            BIND(C, name="fft_grid_create_distributed_F")
+            IMPORT :: C_INT, C_INT64_T, C_DOUBLE, C_PTR, C_BOOL
+            TYPE(C_PTR), INTENT(INOUT) :: layout
+            INTEGER(C_INT), VALUE :: comm, blocked
+            INTEGER(C_INT), DIMENSION(3), INTENT(IN) :: fft_size
+            REAL(C_DOUBLE), DIMENSION(3, 3), INTENT(IN) :: dh_inv
+            LOGICAL(C_BOOL), VALUE :: use_halfspace, spherical
+            REAL(C_DOUBLE), VALUE :: cutoff
+            INTEGER(C_INT), DIMENSION(2), INTENT(IN) :: rs_dims
+            TYPE(C_PTR), VALUE :: external_local_bounds, ref
+            INTEGER(C_INT), INTENT(OUT) :: use_ray, blocked_out, n_gs_local
+            INTEGER(C_INT), DIMENSION(2), INTENT(OUT) :: proc_grid
+            INTEGER(C_INT64_T), INTENT(OUT) :: n_gs_global, n_local
+         END SUBROUTINE fft_grid_create_distributed_c
+      END INTERFACE
+
+      IF (C_ASSOCIATED(fft_grid%fft_grid)) &
+         CPABORT("The grid layout must be unassociated before creation")
+
+      external_local_bounds_ptr = C_NULL_PTR
+      IF (PRESENT(external_local_bounds)) THEN
+         external_local_bounds_c = INT(external_local_bounds, C_INT)
+         external_local_bounds_ptr = C_LOC(external_local_bounds_c)
+      END IF
+      ref_ptr = C_NULL_PTR
+      IF (PRESENT(ref)) ref_ptr = ref%fft_grid
+
+      rs_dims_c = INT(rs_dims, C_INT)
+      CALL fft_grid_create_distributed_c(fft_grid%fft_grid, INT(comm%get_handle(), C_INT), &
+                                         INT(fft_size, C_INT), REAL(dh_inv, C_DOUBLE), &
+                                         LOGICAL(use_halfspace, C_BOOL), LOGICAL(spherical, C_BOOL), &
+                                         REAL(cutoff, C_DOUBLE), rs_dims_c, external_local_bounds_ptr, &
+                                         INT(blocked, C_INT), ref_ptr, use_ray_c, blocked_c, &
+                                         proc_grid_c, n_gs_local_c, n_gs_global_c, n_local_c)
+
+      IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) &
+         CPABORT("Grid creation failed")
+
+      use_ray = (use_ray_c /= 0)
+      blocked_out = (blocked_c /= 0)
+      proc_grid = INT(proc_grid_c)
+      n_gs_local = INT(n_gs_local_c)
+      n_gs_global = INT(n_gs_global_c, KIND=int_8)
+      n_local = INT(n_local_c, KIND=int_8)
+
+   END SUBROUTINE fft_grid_create_distributed
+
+! **************************************************************************************************
 !> \brief Create a FFT grid layout from a reference grid layout
 !> \param fft_grid ...
 !> \param fft_size ...
@@ -1868,12 +1965,14 @@ CONTAINS
 !> \param g_hat ...
 !> \param ng ...
 ! **************************************************************************************************
-   SUBROUTINE fft_grid_materialize_g_arrays(fft_grid, g, gsq, g_hat, ng)
+   SUBROUTINE fft_grid_materialize_g_arrays(fft_grid, g, gsq, g_hat)
       TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      TYPE(C_PTR), INTENT(OUT)                           :: g, gsq, g_hat
-      INTEGER, INTENT(OUT)                               :: ng
+      REAL(KIND=dp), DIMENSION(:, :), POINTER            :: g
+      REAL(KIND=dp), DIMENSION(:), POINTER               :: gsq
+      INTEGER, DIMENSION(:, :), POINTER                  :: g_hat
 
-      INTEGER(C_INT)                                     :: ng_c
+      INTEGER(C_INT)                                     :: ng
+      TYPE(C_PTR)                                        :: g_ptr, gsq_ptr, g_hat_ptr
 
       INTERFACE
          SUBROUTINE fft_grid_materialize_g_arrays_c(layout, g, gsq, ghat, ng) &
@@ -1887,9 +1986,11 @@ CONTAINS
 
       CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
 
-      CALL fft_grid_materialize_g_arrays_c(fft_grid%fft_grid, g, gsq, g_hat, ng_c)
+      CALL fft_grid_materialize_g_arrays_c(fft_grid%fft_grid, g_ptr, gsq_ptr, g_hat_ptr, ng)
 
-      ng = INT(ng_c)
+      CALL c_f_pointer(g_ptr, g, [3, INT(ng)])
+      CALL c_f_pointer(gsq_ptr, gsq, [INT(ng)])
+      CALL c_f_pointer(g_hat_ptr, g_hat, [3, INT(ng)])
 
    END SUBROUTINE fft_grid_materialize_g_arrays
 
