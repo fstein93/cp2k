@@ -883,6 +883,10 @@ void fft_create_grid_F(fft_grid_layout **fft_grid, const int comm_F,
                            {dh_inv[0][2], dh_inv[0][1], dh_inv[0][0]}},
       use_halfspace, cutoff, pgrid_guess, local_bounds_ptr,
       use_ray_distribution);
+  // Keep the raw Fortran inverse cell matrix so that the C side can derive the
+  // Cartesian g vectors with the exact same bytes as the legacy path.
+  memcpy((*fft_grid)->h_inv_fortran, dh_inv, 9 * sizeof(double));
+  (*fft_grid)->h_inv_fortran_set = true;
 }
 
 /*******************************************************************************
@@ -910,6 +914,9 @@ void fft_create_grid_from_reference_F(fft_grid_layout **fft_grid,
   grid_create_fft_grid_layout_from_reference(
       fft_grid, (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
       cutoff, local_bounds_ptr, fft_grid_ref, use_ray_distribution);
+  memcpy((*fft_grid)->h_inv_fortran, fft_grid_ref->h_inv_fortran,
+         9 * sizeof(double));
+  (*fft_grid)->h_inv_fortran_set = fft_grid_ref->h_inv_fortran_set;
 }
 
 /*******************************************************************************
@@ -955,6 +962,15 @@ void fft_grid_get_info_F(const fft_grid_layout *fft_grid, int *npts,
   *spherical = sph ? 1 : 0;
   *ray_distribution = ray ? 1 : 0;
   *have_g0 = hg ? 1 : 0;
+}
+
+/*******************************************************************************
+ * \brief Materialize and expose the C-owned g-space arrays.
+ ******************************************************************************/
+void fft_grid_materialize_g_arrays_F(fft_grid_layout *fft_grid, double **g,
+                                     double **gsq, int **g_hat, int *ng) {
+  grid_materialize_g_arrays(fft_grid);
+  grid_get_g_arrays(fft_grid, g, gsq, g_hat, ng);
 }
 
 /*******************************************************************************
