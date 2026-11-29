@@ -34,17 +34,12 @@
 !>      CJM
 ! **************************************************************************************************
 MODULE pw_grids
-   USE ISO_C_BINDING,                   ONLY: C_F_POINTER,&
-                                              C_PTR
    USE fft_api,                         ONLY: &
-        fft_choose_proc_grid, fft_create_grid, fft_free_grid, fft_grid_get_comm, &
+        fft_free_grid, fft_grid_get_comm, fft_grid_create_distributed, &
         fft_grid_get_ghatmap, fft_grid_get_local_index_to_ref_grid, &
-        fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
-        fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
-        fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked, &
-        fft_grid_distribute_g_space, fft_grid_get_pos_of_x, &
-        fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info, &
-        fft_grid_materialize_g_arrays, fft_grid_change_cell
+        fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
+        fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_get_cell_info, &
+        fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE mathconstants,                   ONLY: twopi
@@ -305,9 +300,14 @@ CONTAINS
       INTEGER, DIMENSION(3)                              :: n
       INTEGER, DIMENSION(2)                              :: pgrid
       LOGICAL                                            :: my_fft_usage, my_odd, &
-                                                            my_spherical, use_ray
+                                                            my_spherical, use_ray, blocked_used
       INTEGER                                            :: blocked_local
-      REAL(KIND=dp)                                      :: cell_deth, my_cutoff
+      INTEGER                                            :: n_gs_local, info_first_gne0, info_grid_span
+      INTEGER(KIND=int_8)                                :: n_gs_global, n_local
+      INTEGER, DIMENSION(3)                              :: info_npts, info_npts_gspace
+      INTEGER, DIMENSION(2)                              :: info_pgrid
+      LOGICAL                                            :: info_half, info_sph, info_ray, info_have_g0
+      REAL(KIND=dp)                                      :: cell_deth, my_cutoff, info_cutoff
       REAL(KIND=dp), DIMENSION(3, 3)                     :: cell_h_inv
 
       CALL timeset(routineN, handle)
@@ -418,46 +418,70 @@ CONTAINS
 
       my_rs_dims = 0
       IF (PRESENT(rs_dims)) my_rs_dims = rs_dims
-
-      IF (PRESENT(ref_grid)) THEN
-         CALL fft_grid_get_proc_grid(ref_grid%fft_grid, pgrid)
-      ELSE
-         CALL fft_choose_proc_grid(pw_grid%npts, mp_comm%num_pe, pgrid, pgrid_guess=my_rs_dims)
-      END IF
       IF (PRESENT(blocked)) THEN
          blocked_local = blocked
       ELSE
          blocked_local = do_pw_grid_blocked_free
       END IF
-      use_ray = fft_grid_use_ray_distribution(mp_comm%num_pe, pgrid(1), pgrid(2), &
-                  pw_grid%spherical, pw_grid%grid_span == HALFSPACE, blocked_local)
 
-      ! Create a provisional blocked layout. The ray distribution is finalized
-      ! once after the PW grid has determined its own g-space partition.
-      CALL fft_create_grid(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
-                           pw_grid%grid_span == HALFSPACE, pw_grid%cutoff, &
-                           pgrid_guess=pgrid, external_local_bounds=bounds_local, &
-                           use_ray_distribution=.FALSE.)
+      ! Create and fully distribute the grid in C (process-grid choice,
+      ! ray/blocked decision, creation, ray preparation, g-space distribution,
+      ! cell update and g-array materialization).
+      IF (PRESENT(ref_grid)) THEN
+         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
+              pw_grid%grid_span == HALFSPACE, pw_grid%spherical, pw_grid%cutoff, my_rs_dims, &
+              blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
+              external_local_bounds=bounds_local, ref=ref_grid%fft_grid)
+         pw_grid%reference = ref_grid%id_nr
+      ELSE IF (PRESENT(bounds_local)) THEN
+         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
+              pw_grid%grid_span == HALFSPACE, pw_grid%spherical, pw_grid%cutoff, my_rs_dims, &
+              blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
+              external_local_bounds=bounds_local)
+      ELSE
+         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
+              pw_grid%grid_span == HALFSPACE, pw_grid%spherical, pw_grid%cutoff, my_rs_dims, &
+              blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local)
+      END IF
 
       CALL fft_grid_get_comm(pw_grid%fft_grid, pw_grid%para%group)
-      CALL fft_grid_set_spherical(pw_grid%fft_grid, pw_grid%spherical)
-      IF (use_ray) THEN
-         IF (PRESENT(ref_grid)) THEN
-            CALL fft_grid_prepare_ray_mapping(pw_grid%fft_grid, ref_grid%fft_grid)
-         ELSE
-            CALL fft_grid_prepare_ray_mapping(pw_grid%fft_grid)
-         END IF
+      IF (pw_grid%para%group%num_pe > 1) THEN
+         pw_grid%para%mode = PW_MODE_DISTRIBUTED
+      ELSE
+         pw_grid%para%mode = PW_MODE_LOCAL
       END IF
+
+      pw_grid%ngpts = PRODUCT(INT(pw_grid%npts, KIND=int_8))
+      pw_grid%ngpts_cut_local = n_gs_local
+      pw_grid%ngpts_cut = n_gs_global
+      pw_grid%ngpts_local = INT(n_local)
+      pw_grid%para%ray_distribution = use_ray
+      pw_grid%para%blocked = blocked_used
+
+      CALL fft_grid_get_info(pw_grid%fft_grid, info_npts, info_npts_gspace, info_half, &
+                             info_sph, info_cutoff, info_pgrid, info_ray, n_gs_local, &
+                             info_have_g0, info_first_gne0)
+      CPASSERT(ALL(info_npts == pw_grid%npts))
+      info_grid_span = MERGE(HALFSPACE, FULLSPACE, info_half)
+      CPASSERT(info_grid_span == pw_grid%grid_span)
+      CPASSERT(info_sph .EQV. pw_grid%spherical)
+      CPASSERT(info_ray .EQV. use_ray)
+      CPASSERT(ABS(info_cutoff - pw_grid%cutoff) <= 1.0E-12_dp*MAX(1.0_dp, ABS(pw_grid%cutoff)))
+      pw_grid%have_g0 = info_have_g0
+      pw_grid%first_gne0 = info_first_gne0
+
       CALL pw_grid_update_distribution(pw_grid)
+      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
+                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
 
-      CALL pw_grid_setup_internal(cell_h_inv, pw_grid, &
-                                  blocked=blocked, ref_grid=ref_grid, iounit=iounit, &
-                                  use_ray_distribution=use_ray)
-
+      CALL pw_grid_allocate(pw_grid, pw_grid%ngpts_cut_local)
+      CALL fft_grid_materialize_g_arrays(pw_grid%fft_grid, pw_grid%g, pw_grid%gsq, pw_grid%g_hat)
+      CPASSERT(SIZE(pw_grid%gsq) == pw_grid%ngpts_cut_local)
+      CALL pw_grid_sort(pw_grid, ref_grid)
       CALL pw_grid_check_distribution(pw_grid)
       CPASSERT(use_ray .EQV. fft_grid_is_ray_distributed(pw_grid%fft_grid))
       CPASSERT(use_ray .EQV. pw_grid%para%ray_distribution)
-
+      IF (PRESENT(iounit)) CALL pw_grid_print(pw_grid, iounit)
       CALL pw_grid_create_ghatmap(pw_grid)
 
       CALL timestop(handle)
@@ -511,66 +535,6 @@ CONTAINS
 !> \author fawzi
 !> \note
 !>      this is the function that should be used in the future
-! **************************************************************************************************
-   SUBROUTINE pw_grid_setup_internal(cell_h_inv, pw_grid, &
-                                     blocked, ref_grid, iounit, use_ray_distribution)
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_h_inv
-      TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
-      INTEGER, INTENT(in), OPTIONAL                      :: blocked
-      TYPE(pw_grid_type), INTENT(in), OPTIONAL           :: ref_grid
-      INTEGER, INTENT(in), OPTIONAL                      :: iounit
-      LOGICAL, INTENT(IN), OPTIONAL                      :: use_ray_distribution
-
-      CHARACTER(LEN=*), PARAMETER :: routineN = 'pw_grid_setup_internal'
-
-      INTEGER                                            :: handle
-
-!------------------------------------------------------------------------------
-
-      CALL timeset(routineN, handle)
-
-      CPASSERT(pw_grid%ref_count > 0)
-
-      ! set pointer to possible reference grid
-      IF (PRESENT(ref_grid)) THEN
-         pw_grid%reference = ref_grid%id_nr
-      END IF
-
-      ! Check if reference grid is compatible
-      IF (PRESENT(ref_grid)) THEN
-         CPASSERT(pw_grid%para%mode == ref_grid%para%mode)
-         CPASSERT(pw_grid%grid_span == ref_grid%grid_span)
-         CPASSERT(pw_grid%spherical .EQV. ref_grid%spherical)
-      END IF
-
-      ! Distribute grid
-      CALL pw_grid_distribute(pw_grid, blocked=blocked, &
-                              use_ray_distribution=use_ray_distribution)
-
-      ! Allocate the grid fields
-      CALL pw_grid_allocate(pw_grid, pw_grid%ngpts_cut_local)
-
-      ! Fill in the grid structure
-      CALL pw_grid_assign(pw_grid)
-
-      ! Sort g vector wrt length (only local for each processor)
-      CALL pw_grid_sort(pw_grid, ref_grid)
-
-      ! Cell metrics are owned by the FFT grid layout; mirror them here.
-      CALL fft_grid_update_cell(pw_grid%fft_grid, cell_h_inv)
-      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
-                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
-      !
-      ! Output: All the information of this grid type
-      !
-
-      IF (PRESENT(iounit)) THEN
-         CALL pw_grid_print(pw_grid, iounit)
-      END IF
-
-      CALL timestop(handle)
-
-   END SUBROUTINE pw_grid_setup_internal
 
 
 ! **************************************************************************************************
@@ -739,14 +703,42 @@ CONTAINS
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
 
       INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: rs_bounds
+      INTEGER                                            :: d, ip
+      INTEGER, DIMENSION(2)                              :: coor
 
       ALLOCATE (rs_bounds(2, 3, 0:pw_grid%para%group%num_pe - 1))
       CALL fft_grid_get_proc2local_rs(pw_grid%fft_grid, rs_bounds)
       pw_grid%bounds_local(:, :) = rs_bounds(:, :, pw_grid%para%group%mepos)
       pw_grid%bounds_local(1, :) = pw_grid%bounds_local(1, :) + pw_grid%bounds(1, :) - 1
       pw_grid%bounds_local(2, :) = pw_grid%bounds_local(2, :) + pw_grid%bounds(1, :) - 1
-      DEALLOCATE (rs_bounds)
       pw_grid%npts_local(:) = pw_grid%bounds_local(2, :) - pw_grid%bounds_local(1, :) + 1
+      IF (ALLOCATED(pw_grid%para%pos_of_x)) DEALLOCATE (pw_grid%para%pos_of_x)
+      ALLOCATE (pw_grid%para%pos_of_x(pw_grid%bounds(1, 1):pw_grid%bounds(2, 1)))
+      CALL fft_grid_get_pos_of_x(pw_grid%fft_grid, SIZE(pw_grid%para%pos_of_x), &
+                                 pw_grid%para%pos_of_x)
+
+      ! Legacy real-space distribution cache used by pw_grid_map_global_point.
+      IF (ALLOCATED(pw_grid%para%bo)) DEALLOCATE (pw_grid%para%bo)
+      ALLOCATE (pw_grid%para%bo(2, 3, 0:pw_grid%para%group%num_pe - 1, 3))
+      DO ip = 0, pw_grid%para%group%num_pe - 1
+         DO d = 1, 3
+            pw_grid%para%bo(1, d, ip, 1) = rs_bounds(1, d, ip)
+            pw_grid%para%bo(2, d, ip, 1) = rs_bounds(2, d, ip)
+         END DO
+         pw_grid%para%bo(:, :, ip, 2) = pw_grid%para%bo(:, :, ip, 1)
+         pw_grid%para%bo(:, :, ip, 3) = pw_grid%para%bo(:, :, ip, 1)
+      END DO
+      IF (ALLOCATED(pw_grid%para%part_of_x)) DEALLOCATE (pw_grid%para%part_of_x)
+      IF (ALLOCATED(pw_grid%para%part_of_y)) DEALLOCATE (pw_grid%para%part_of_y)
+      ALLOCATE (pw_grid%para%part_of_x(pw_grid%npts(1)), pw_grid%para%part_of_y(pw_grid%npts(2)))
+      pw_grid%para%part_of_x = 0
+      pw_grid%para%part_of_y = 0
+      DO ip = 0, pw_grid%para%group%num_pe - 1
+         CALL pw_grid%para%group%coords(ip, coor)
+         pw_grid%para%part_of_x(pw_grid%para%bo(1, 1, ip, 1):pw_grid%para%bo(2, 1, ip, 1)) = coor(1)
+         pw_grid%para%part_of_y(pw_grid%para%bo(1, 2, ip, 1):pw_grid%para%bo(2, 2, ip, 1)) = coor(2)
+      END DO
+      DEALLOCATE (rs_bounds)
    END SUBROUTINE pw_grid_update_distribution
 
 ! **************************************************************************************************
@@ -774,79 +766,6 @@ CONTAINS
 !> \param pw_grid ...
 !> \param blocked ...
 !> \param use_ray_distribution ...
-! **************************************************************************************************
-   SUBROUTINE pw_grid_distribute(pw_grid, blocked, use_ray_distribution)
-
-      TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
-      INTEGER, INTENT(IN), OPTIONAL                      :: blocked
-      LOGICAL, INTENT(IN), OPTIONAL                      :: use_ray_distribution
-
-      CHARACTER(LEN=*), PARAMETER :: routineN = 'pw_grid_distribute'
-
-      INTEGER                                            :: blocked_local, handle, np, n_gs_local
-      INTEGER(KIND=int_8)                                :: n_gs_global, n_local
-      LOGICAL                                            :: blocking, ray_distribution_now
-
-!------------------------------------------------------------------------------
-
-      CALL timeset(routineN, handle)
-
-      pw_grid%ngpts = PRODUCT(INT(pw_grid%npts, KIND=int_8))
-
-      IF (PRESENT(blocked)) THEN
-         blocked_local = blocked
-      ELSE
-         blocked_local = do_pw_grid_blocked_free
-      END IF
-
-      pw_grid%para%blocked = .FALSE.
-
-      IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
-         pw_grid%para%ray_distribution = .FALSE.
-         CALL fft_grid_distribute_g_space(pw_grid%fft_grid, .TRUE., &
-                                          n_gs_local, n_gs_global, n_local)
-      ELSE
-         np = pw_grid%para%group%num_pe
-         blocking = fft_grid_is_blocked(blocked_local, pw_grid%para%group%num_pe_cart(1), &
-                                        pw_grid%para%group%num_pe_cart(2), np)
-         ray_distribution_now = pw_grid%spherical .OR. pw_grid%grid_span == HALFSPACE &
-                                .OR. .NOT. blocking
-         IF (PRESENT(use_ray_distribution)) ray_distribution_now = use_ray_distribution
-         pw_grid%para%ray_distribution = ray_distribution_now
-         IF (.NOT. ray_distribution_now) pw_grid%para%blocked = .TRUE.
-         IF (ray_distribution_now .AND. pw_grid%grid_span == HALFSPACE) THEN
-            CPASSERT(pw_grid%bounds(2, 2) <= -pw_grid%bounds(1, 2))
-            CPASSERT(pw_grid%bounds(2, 3) <= -pw_grid%bounds(1, 3))
-         END IF
-         CALL fft_grid_distribute_g_space(pw_grid%fft_grid, .FALSE., &
-                                          n_gs_local, n_gs_global, n_local)
-      END IF
-      pw_grid%ngpts_cut_local = n_gs_local
-      pw_grid%ngpts_cut = n_gs_global
-      pw_grid%ngpts_local = INT(n_local)
-      CPASSERT(pw_grid%ngpts < HUGE(pw_grid%ngpts_local))
-
-      ! pos_of_x(i) tells on which cpu pw%array(i,:,:) is located
-      ALLOCATE (pw_grid%para%pos_of_x(pw_grid%bounds(1, 1):pw_grid%bounds(2, 1)))
-      CALL fft_grid_get_pos_of_x(pw_grid%fft_grid, SIZE(pw_grid%para%pos_of_x), &
-                                 pw_grid%para%pos_of_x)
-
-      ! Compact real-space axis -> cartesian-part lookups (layout 1 = xyZ).
-      ! pw_grid_map_global_point uses these to locate a point's owner in O(1).
-      IF (ALLOCATED(pw_grid%para%part_of_x)) DEALLOCATE (pw_grid%para%part_of_x)
-      IF (ALLOCATED(pw_grid%para%part_of_y)) DEALLOCATE (pw_grid%para%part_of_y)
-      ALLOCATE (pw_grid%para%part_of_x(pw_grid%npts(1)), pw_grid%para%part_of_y(pw_grid%npts(2)))
-      pw_grid%para%part_of_x = 0
-      pw_grid%para%part_of_y = 0
-      DO ip = 0, SIZE(pw_grid%para%bo, 3) - 1
-         CALL pw_grid%para%group%coords(ip, coor)
-         pw_grid%para%part_of_x(pw_grid%para%bo(1, 1, ip, 1):pw_grid%para%bo(2, 1, ip, 1)) = coor(1)
-         pw_grid%para%part_of_y(pw_grid%para%bo(1, 2, ip, 1):pw_grid%para%bo(2, 2, ip, 1)) = coor(2)
-      END DO
-
-      CALL timestop(handle)
-
-   END SUBROUTINE pw_grid_distribute
 
 ! **************************************************************************************************
 !> \brief Allocate all (Pointer) Arrays in pw_grid
@@ -887,56 +806,6 @@ CONTAINS
 !> \brief ...
 !> \param h_inv ...
 !> \param pw_grid ...
-! **************************************************************************************************
-   SUBROUTINE pw_grid_assign(pw_grid)
-
-      TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
-
-      CHARACTER(LEN=*), PARAMETER                        :: routineN = 'pw_grid_assign'
-
-      INTEGER                                            :: handle, nc, ng_arrays
-      INTEGER(KIND=int_8)                                :: gpt_global
-      TYPE(C_PTR)                                        :: g_ptr, gsq_ptr, ghat_ptr
-      INTEGER, DIMENSION(3)                              :: info_npts, info_npts_gspace
-      INTEGER, DIMENSION(2)                              :: info_pgrid
-      INTEGER                                            :: info_first_gne0, info_grid_span
-      LOGICAL                                            :: info_half, info_sph, info_ray, info_have_g0
-      REAL(KIND=dp)                                      :: info_cutoff
-
-      CALL timeset(routineN, handle)
-
-      ! Single source of truth for the global grid bookkeeping.
-      CALL fft_grid_get_info(pw_grid%fft_grid, info_npts, info_npts_gspace, info_half, &
-                             info_sph, info_cutoff, info_pgrid, info_ray, nc, info_have_g0, &
-                             info_first_gne0)
-      CPASSERT(nc == pw_grid%ngpts_cut_local)
-      CPASSERT(ALL(info_npts == pw_grid%npts))
-      info_grid_span = MERGE(HALFSPACE, FULLSPACE, info_half)
-      CPASSERT(info_grid_span == pw_grid%grid_span)
-      CPASSERT(info_sph .EQV. pw_grid%spherical)
-      CPASSERT(info_ray .EQV. pw_grid%para%ray_distribution)
-      CPASSERT(ABS(info_cutoff - pw_grid%cutoff) <= 1.0E-12_dp*MAX(1.0_dp, ABS(pw_grid%cutoff)))
-
-      ! The g-space arrays are owned by the C layout; expose Fortran views.
-      CALL fft_grid_materialize_g_arrays(pw_grid%fft_grid, g_ptr, gsq_ptr, ghat_ptr, ng_arrays)
-      CPASSERT(ng_arrays == pw_grid%ngpts_cut_local)
-      CALL c_f_pointer(g_ptr, pw_grid%g, [3, ng_arrays])
-      CALL c_f_pointer(gsq_ptr, pw_grid%gsq, [ng_arrays])
-      CALL c_f_pointer(ghat_ptr, pw_grid%g_hat, [3, ng_arrays])
-
-      CPASSERT(pw_grid%ngpts_cut_local == nc)
-      IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
-         gpt_global = nc
-         CALL pw_grid%para%group%sum(gpt_global)
-         CPASSERT(pw_grid%ngpts_cut == gpt_global)
-      END IF
-
-      pw_grid%have_g0 = info_have_g0
-      pw_grid%first_gne0 = info_first_gne0
-
-      CALL timestop(handle)
-
-   END SUBROUTINE pw_grid_assign
 
 ! **************************************************************************************************
 !> \brief Sort g-vectors according to length
