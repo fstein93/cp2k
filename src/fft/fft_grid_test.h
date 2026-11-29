@@ -12,6 +12,7 @@
  * \author Frederick Stein
  ******************************************************************************/
 int fft_test_3d();
+int fft_test_gspace_consistency(void);
 
 #endif /* FFT_GRID_TEST_H */
 

@@ -40,7 +40,7 @@ static inline int shifted_index_from_c_index(const fft_grid_layout *g,
                                              const int c_index,
                                              const int direction) {
   if (direction == 0 && g->use_halfspace)
-    return c_index == 0 ? 0 : -c_index;
+    return c_index;
   return convert_c_index_to_shifted_index(c_index, g->npts_global[direction]);
 }
 
@@ -1296,11 +1296,11 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   cp_assert(index_to_g != NULL && gsquared != NULL);
 
   for (int c0 = 0; c0 < n0; c0++) {
-    const int s0 = g->use_halfspace ? (c0 == 0 ? 0 : -c0)
+    const int s0 = g->use_halfspace ? c0
                                     : convert_c_index_to_shifted_index(c0, nz);
     for (int c1 = 0; c1 < ny; c1++) {
       const int s1 = convert_c_index_to_shifted_index(c1, ny);
-      if (g->use_halfspace && ((nz % 2 == 0 && s0 == -(nz / 2)) ||
+      if (g->use_halfspace && ((nz % 2 == 0 && s0 == nz / 2) ||
                                (ny % 2 == 0 && s1 == -(ny / 2))))
         continue;
       for (int c2 = 0; c2 < nx; c2++) {
@@ -1433,11 +1433,11 @@ int grid_generate_g_space(fft_grid_layout *g) {
         continue;
       const int s0 =
           g->use_halfspace
-              ? (c0 == 0 ? 0 : -c0)
+              ? c0
               : convert_c_index_to_shifted_index(c0, g->npts_global[0]);
       const int s1 = convert_c_index_to_shifted_index(c1, n1);
       if (g->use_halfspace &&
-          ((g->npts_global[0] % 2 == 0 && s0 == -(g->npts_global[0] / 2)) ||
+          ((g->npts_global[0] % 2 == 0 && s0 == g->npts_global[0] / 2) ||
            (n1 % 2 == 0 && s1 == -(n1 / 2))))
         continue;
       for (int c2 = 0; c2 < n2; c2++) {
