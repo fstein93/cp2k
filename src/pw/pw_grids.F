@@ -39,7 +39,8 @@ MODULE pw_grids
         fft_grid_get_ghatmap, fft_grid_get_local_index_to_ref_grid, &
         fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_get_cell_info, &
-        fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell
+        fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell, &
+        fft_grid_is_associated
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE mathconstants,                   ONLY: twopi
@@ -187,70 +188,45 @@ CONTAINS
       REAL(dp), DIMENSION(:, :), OPTIONAL, POINTER       :: gvectors
       REAL(dp), DIMENSION(:), OPTIONAL, POINTER          :: gsquare
 
+      INTEGER, DIMENSION(3)                              :: c_npts, c_npts_g
+      INTEGER, DIMENSION(2)                              :: c_pgrid
+      INTEGER                                            :: c_first_gne0, c_ng_local
+      LOGICAL                                            :: c_half, c_sph, c_ray, c_have_g0, has_c
+      REAL(dp)                                           :: c_vol, c_dvol, c_cutoff
+      REAL(dp), DIMENSION(3)                             :: c_dr
+      REAL(dp), DIMENSION(3, 3)                          :: c_dh, c_dh_inv
+      LOGICAL                                            :: c_ortho
+
       CPASSERT(pw_grid%ref_count > 0)
+
+      has_c = fft_grid_is_associated(pw_grid%fft_grid)
+      IF (has_c) THEN
+         CALL fft_grid_get_info(pw_grid%fft_grid, c_npts, c_npts_g, c_half, c_sph, c_cutoff, &
+                                c_pgrid, c_ray, c_ng_local, c_have_g0, c_first_gne0)
+         CALL fft_grid_get_cell_info(pw_grid%fft_grid, c_vol, c_dvol, c_dr, c_dh, c_dh_inv, c_ortho)
+      END IF
 
       IF (PRESENT(id_nr)) id_nr = pw_grid%id_nr
       IF (PRESENT(mode)) mode = pw_grid%para%mode
-      IF (PRESENT(vol)) vol = pw_grid%vol
-      IF (PRESENT(dvol)) dvol = pw_grid%dvol
-      IF (PRESENT(npts)) npts(1:3) = pw_grid%npts(1:3)
-      IF (PRESENT(ngpts)) ngpts = pw_grid%ngpts
+      IF (PRESENT(vol)) vol = MERGE(c_vol, pw_grid%vol, has_c)
+      IF (PRESENT(dvol)) dvol = MERGE(c_dvol, pw_grid%dvol, has_c)
+      IF (PRESENT(npts)) npts(1:3) = MERGE(c_npts, pw_grid%npts, has_c)
+      IF (PRESENT(ngpts)) THEN
+         IF (has_c) THEN
+            ngpts = PRODUCT(INT(c_npts, KIND=int_8))
+         ELSE
+            ngpts = pw_grid%ngpts
+         END IF
+      END IF
       IF (PRESENT(ngpts_cut)) ngpts_cut = pw_grid%ngpts_cut
-      IF (PRESENT(dr)) dr = pw_grid%dr
-      IF (PRESENT(cutoff)) cutoff = pw_grid%cutoff
-      IF (PRESENT(orthorhombic)) orthorhombic = pw_grid%orthorhombic
+      IF (PRESENT(dr)) dr = MERGE(c_dr, pw_grid%dr, has_c)
+      IF (PRESENT(cutoff)) cutoff = MERGE(c_cutoff, pw_grid%cutoff, has_c)
+      IF (PRESENT(orthorhombic)) orthorhombic = MERGE(c_ortho, pw_grid%orthorhombic, has_c)
       IF (PRESENT(gvectors)) gvectors => pw_grid%g
       IF (PRESENT(gsquare)) gsquare => pw_grid%gsq
 
    END SUBROUTINE get_pw_grid_info
 
-! **************************************************************************************************
-!> \brief Set some information stored in the pw_grid_type
-!> \param pw_grid ...
-!> \param grid_span ...
-!> \param npts ...
-!> \param bounds ...
-!> \param cutoff ...
-!> \param spherical ...
-!> \par History
-!>      none
-!> \author JGH (19-Nov-2007)
-! **************************************************************************************************
-   SUBROUTINE set_pw_grid_info(pw_grid, grid_span, npts, bounds, cutoff, spherical)
-
-      TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
-      INTEGER, INTENT(IN), OPTIONAL                      :: grid_span
-      INTEGER, DIMENSION(3), INTENT(IN), OPTIONAL        :: npts
-      INTEGER, DIMENSION(2, 3), INTENT(IN), OPTIONAL     :: bounds
-      REAL(KIND=dp), INTENT(IN), OPTIONAL                :: cutoff
-      LOGICAL, INTENT(IN), OPTIONAL                      :: spherical
-
-      CPASSERT(pw_grid%ref_count > 0)
-
-      IF (PRESENT(grid_span)) THEN
-         pw_grid%grid_span = grid_span
-      END IF
-      IF (PRESENT(bounds) .AND. PRESENT(npts)) THEN
-         pw_grid%bounds = bounds
-         pw_grid%npts = npts
-         CPASSERT(ALL(npts == bounds(2, :) - bounds(1, :) + 1))
-      ELSE IF (PRESENT(bounds)) THEN
-         pw_grid%bounds = bounds
-         pw_grid%npts = bounds(2, :) - bounds(1, :) + 1
-      ELSE IF (PRESENT(npts)) THEN
-         pw_grid%npts = npts
-         pw_grid%bounds = pw_grid_bounds_from_n(npts)
-      END IF
-      IF (PRESENT(cutoff)) THEN
-         pw_grid%cutoff = cutoff
-         IF (PRESENT(spherical)) THEN
-            pw_grid%spherical = spherical
-         ELSE
-            pw_grid%spherical = .FALSE.
-         END IF
-      END IF
-
-   END SUBROUTINE set_pw_grid_info
 
 ! **************************************************************************************************
 !> \brief sets up a pw_grid
@@ -344,9 +320,7 @@ CONTAINS
       END IF
       cell_h_inv = inv_3x3(cell_hmat)
 
-      IF (PRESENT(grid_span)) THEN
-         CALL set_pw_grid_info(pw_grid, grid_span=grid_span)
-      END IF
+      IF (PRESENT(grid_span)) pw_grid%grid_span = grid_span
 
       IF (PRESENT(spherical)) THEN
          my_spherical = spherical
@@ -380,15 +354,16 @@ CONTAINS
 
       IF (PRESENT(bounds)) THEN
          IF (PRESENT(cutoff)) THEN
-            CALL set_pw_grid_info(pw_grid, bounds=bounds, cutoff=cutoff, &
-                                  spherical=my_spherical)
+            my_cutoff = cutoff
          ELSE
             n = bounds(2, :) - bounds(1, :) + 1
             my_cutoff = pw_find_cutoff(n, cell_h_inv)
             my_cutoff = 0.5_dp*my_cutoff*my_cutoff
-            CALL set_pw_grid_info(pw_grid, bounds=bounds, cutoff=my_cutoff, &
-                                  spherical=my_spherical)
          END IF
+         pw_grid%bounds = bounds
+         pw_grid%npts = bounds(2, :) - bounds(1, :) + 1
+         pw_grid%cutoff = my_cutoff
+         pw_grid%spherical = my_spherical
       ELSE IF (PRESENT(npts)) THEN
          n = npts
          IF (PRESENT(cutoff)) THEN
@@ -403,15 +378,19 @@ CONTAINS
                                    ncommensurate=my_ncommensurate, icommensurate=my_icommensurate, &
                                    ref_grid=ref_grid, n_orig=n)
          END IF
-         CALL set_pw_grid_info(pw_grid, npts=n, cutoff=my_cutoff, &
-                               spherical=my_spherical)
+         pw_grid%npts = n
+         pw_grid%bounds = pw_grid_bounds_from_n(n)
+         pw_grid%cutoff = my_cutoff
+         pw_grid%spherical = my_spherical
       ELSE IF (PRESENT(cutoff)) THEN
          n = pw_grid_init_setup(cell_hmat, cutoff=cutoff, &
                                 spherical=my_spherical, odd=my_odd, fft_usage=my_fft_usage, &
                                 ncommensurate=my_ncommensurate, icommensurate=my_icommensurate, &
                                 ref_grid=ref_grid)
-         CALL set_pw_grid_info(pw_grid, npts=n, cutoff=cutoff, &
-                               spherical=my_spherical)
+         pw_grid%npts = n
+         pw_grid%bounds = pw_grid_bounds_from_n(n)
+         pw_grid%cutoff = cutoff
+         pw_grid%spherical = my_spherical
       ELSE
          CPABORT("BOUNDS, NPTS or CUTOFF have to be specified")
       END IF
@@ -587,6 +566,32 @@ CONTAINS
       INTEGER(KIND=int_8)                                :: n(3)
       INTEGER, ALLOCATABLE, DIMENSION(:)                 :: nyzray
       REAL(KIND=dp)                                      :: rv(3, 3)
+      INTEGER, DIMENSION(3)                              :: c_npts, c_npts_g
+      INTEGER, DIMENSION(2, 3)                           :: c_bounds
+      INTEGER, DIMENSION(2)                              :: c_pgrid
+      INTEGER                                            :: c_first_gne0, c_ng_local, c_span
+      LOGICAL                                            :: c_half, c_sph, c_ray, c_have_g0, has_c
+      REAL(KIND=dp)                                      :: c_cutoff, c_dvol, c_vol
+      REAL(KIND=dp), DIMENSION(3)                        :: c_dr
+      REAL(KIND=dp), DIMENSION(3, 3)                     :: c_dh, c_dh_inv
+      LOGICAL                                            :: c_ortho
+
+      has_c = fft_grid_is_associated(pw_grid%fft_grid)
+      IF (has_c) THEN
+         CALL fft_grid_get_info(pw_grid%fft_grid, c_npts, c_npts_g, c_half, c_sph, c_cutoff, &
+                                c_pgrid, c_ray, c_ng_local, c_have_g0, c_first_gne0)
+         CALL fft_grid_get_cell_info(pw_grid%fft_grid, c_vol, c_dvol, c_dr, c_dh, c_dh_inv, c_ortho)
+         c_span = MERGE(HALFSPACE, FULLSPACE, c_half)
+         c_bounds = pw_grid_bounds_from_n(c_npts)
+      ELSE
+         c_npts = pw_grid%npts
+         c_bounds = pw_grid%bounds
+         c_cutoff = c_cutoff
+         c_sph = c_sph
+         c_dvol = c_dvol
+         c_vol = c_vol
+         c_span = c_span
+      END IF
 
 !------------------------------------------------------------------------------
 !
@@ -601,8 +606,8 @@ CONTAINS
                WRITE (info, '(A,T71,I10)') &
                   " PW_GRID| Number of the reference grid ", pw_grid%reference
             END IF
-            WRITE (info, '(" PW_GRID| Cutoff [a.u.]",T71,f10.1)') pw_grid%cutoff
-            IF (pw_grid%spherical) THEN
+            WRITE (info, '(" PW_GRID| Cutoff [a.u.]",T71,f10.1)') c_cutoff
+            IF (c_sph) THEN
                WRITE (info, '(A,T78,A)') " PW_GRID| spherical cutoff: ", "YES"
                WRITE (info, '(A,T71,I10)') " PW_GRID| Grid points within cutoff", &
                   pw_grid%ngpts_cut
@@ -611,13 +616,13 @@ CONTAINS
             END IF
             DO i = 1, 3
                WRITE (info, '(A,I3,T30,2I8,T62,A,T71,I10)') " PW_GRID|   Bounds ", &
-                  i, pw_grid%bounds(1, I), pw_grid%bounds(2, I), &
-                  "Points:", pw_grid%npts(I)
+                  i, c_bounds(1, I), c_bounds(2, I), &
+                  "Points:", c_npts(I)
             END DO
             WRITE (info, '(A,G12.4,T50,A,T67,F14.4)') &
                " PW_GRID| Volume element (a.u.^3)", &
-               pw_grid%dvol, " Volume (a.u.^3) :", pw_grid%vol
-            IF (pw_grid%grid_span == HALFSPACE) THEN
+               c_dvol, " Volume (a.u.^3) :", c_vol
+            IF (c_span == HALFSPACE) THEN
                WRITE (info, '(A,T72,A)') " PW_GRID| Grid span", "HALFSPACE"
             ELSE
                WRITE (info, '(A,T72,A)') " PW_GRID| Grid span", "FULLSPACE"
@@ -660,8 +665,8 @@ CONTAINS
             ELSE
                WRITE (info, '(A,T78,A)') " PW_GRID| the grid is blocked: ", " NO"
             END IF
-            WRITE (info, '(" PW_GRID| Cutoff [a.u.]",T71,f10.1)') pw_grid%cutoff
-            IF (pw_grid%spherical) THEN
+            WRITE (info, '(" PW_GRID| Cutoff [a.u.]",T71,f10.1)') c_cutoff
+            IF (c_sph) THEN
                WRITE (info, '(A,T78,A)') " PW_GRID| spherical cutoff: ", "YES"
                WRITE (info, '(A,T71,I10)') " PW_GRID| Grid points within cutoff", &
                   pw_grid%ngpts_cut
@@ -670,13 +675,13 @@ CONTAINS
             END IF
             DO i = 1, 3
                WRITE (info, '(A,I3,T30,2I8,T62,A,T71,I10)') " PW_GRID|   Bounds ", &
-                  i, pw_grid%bounds(1, I), pw_grid%bounds(2, I), &
-                  "Points:", pw_grid%npts(I)
+                  i, c_bounds(1, I), c_bounds(2, I), &
+                  "Points:", c_npts(I)
             END DO
             WRITE (info, '(A,G12.4,T50,A,T67,F14.4)') &
                " PW_GRID| Volume element (a.u.^3)", &
-               pw_grid%dvol, " Volume (a.u.^3) :", pw_grid%vol
-            IF (pw_grid%grid_span == HALFSPACE) THEN
+               c_dvol, " Volume (a.u.^3) :", c_vol
+            IF (c_span == HALFSPACE) THEN
                WRITE (info, '(A,T72,A)') " PW_GRID| Grid span", "HALFSPACE"
             ELSE
                WRITE (info, '(A,T72,A)') " PW_GRID| Grid span", "FULLSPACE"
