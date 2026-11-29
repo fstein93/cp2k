@@ -533,6 +533,9 @@ CONTAINS
 
       CALL timeset(routineN, handle)
 
+      MARK_USED(cell_hmat)
+      MARK_USED(cell_deth)
+
       CPASSERT(pw_grid%ref_count > 0)
 
       ! set pointer to possible reference grid
@@ -560,7 +563,10 @@ CONTAINS
       ! Sort g vector wrt length (only local for each processor)
       CALL pw_grid_sort(pw_grid, ref_grid)
 
-      CALL cell2grid(cell_hmat, cell_h_inv, cell_deth, pw_grid)
+      ! Cell metrics are owned by the FFT grid layout; mirror them here.
+      CALL fft_grid_update_cell(pw_grid%fft_grid, cell_h_inv)
+      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
+                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
       !
       ! Output: All the information of this grid type
       !
@@ -573,28 +579,6 @@ CONTAINS
 
    END SUBROUTINE pw_grid_setup_internal
 
-! **************************************************************************************************
-!> \brief Helper routine used by pw_grid_setup_internal and pw_grid_change
-!> \param cell_hmat ...
-!> \param cell_h_inv ...
-!> \param cell_deth ...
-!> \param pw_grid ...
-!> \par History moved common code into new subroutine
-!> \author Ole Schuett
-! **************************************************************************************************
-   SUBROUTINE cell2grid(cell_hmat, cell_h_inv, cell_deth, pw_grid)
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_hmat, cell_h_inv
-      REAL(KIND=dp), INTENT(IN)                          :: cell_deth
-      TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
-
-      MARK_USED(cell_hmat)
-      MARK_USED(cell_deth)
-
-      ! Cell metrics are owned by the FFT grid layout; mirror them here.
-      CALL fft_grid_update_cell(pw_grid%fft_grid, cell_h_inv)
-      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
-                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
-   END SUBROUTINE cell2grid
 
 ! **************************************************************************************************
 !> \brief Fetch the per-process number of yz rays.
