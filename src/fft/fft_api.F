@@ -43,6 +43,7 @@ MODULE fft_api
    PUBLIC :: fft_1d_r2c_local_inplace, fft_2d_r2c_local_inplace, fft_3d_r2c_local_inplace
    PUBLIC :: fft_1d_c2r_local_inplace, fft_2d_c2r_local_inplace, fft_3d_c2r_local_inplace
    PUBLIC :: fft_grid_type, fft_create_grid, fft_create_grid_from_reference
+   PUBLIC :: fft_grid_is_associated
    PUBLIC :: fft_grid_create_distributed
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
@@ -1508,6 +1509,14 @@ CONTAINS
       CALL fft_3d_c2r_local_inplace_c(INT(fft_size, C_INT), INT(number_of_ffts, C_INT), &
                                       LOGICAL(transpose, C_BOOL), C_LOC(grid))
    END SUBROUTINE fft_3d_c2r_local_inplace
+
+! **************************************************************************************************
+!> \brief Whether the Fortran handle is associated with a C grid layout
+! **************************************************************************************************
+   LOGICAL FUNCTION fft_grid_is_associated(fft_grid)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      fft_grid_is_associated = C_ASSOCIATED(fft_grid%fft_grid)
+   END FUNCTION fft_grid_is_associated
 
 ! **************************************************************************************************
 !> \brief Create a FFT grid layout anew
