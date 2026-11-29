@@ -53,6 +53,93 @@ static double legacy_gsq(const double ch[3][3], const int l, const int m,
 }
 
 /*******************************************************************************
+ * \brief Relative difference |a - b| / max(|b|, 1e-30).
+ ******************************************************************************/
+static inline double cell_rel(const double a, const double b) {
+  return fabs(a - b) / fmax(fabs(b), 1e-30);
+}
+
+/*******************************************************************************
+ * \brief Verify that the cell metrics owned by the FFT layout reproduce the
+ *        legacy Fortran cell2grid results for non-orthogonal cells and
+ *        non-symmetric grid sizes.
+ ******************************************************************************/
+static int cell_info_check(const double hmat[3][3], const int npts_f[3],
+                           const bool ortho_expected) {
+  double ch[3][3], ch_read[3][3];
+  invert3x3(hmat, ch);
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++)
+      ch_read[i][j] = ch[j][i];
+  // dhmat exactly as fft_api_F constructs it (C reads Fortran column-major).
+  const double dhmat[3][3] = {{ch_read[2][2], ch_read[2][1], ch_read[2][0]},
+                              {ch_read[1][2], ch_read[1][1], ch_read[1][0]},
+                              {ch_read[0][2], ch_read[0][1], ch_read[0][0]}};
+  const int npts_global[3] = {npts_f[2], npts_f[1], npts_f[0]};
+  fft_grid_layout *g = NULL;
+  grid_create_fft_grid_layout(&g, cp_mpi_get_comm_world(), npts_global, dhmat,
+                              false, -1.0, NULL, NULL, false);
+  grid_update_cell_info(g, ch_read);
+
+  double volume, dvolume, dr[3], dh[9], dh_inv[9];
+  bool ortho = false;
+  grid_get_cell_info(g, &volume, &dvolume, dr, dh, dh_inv, &ortho);
+
+  const double det = hmat[0][0] * (hmat[1][1] * hmat[2][2] - hmat[1][2] * hmat[2][1]) -
+                     hmat[0][1] * (hmat[1][0] * hmat[2][2] - hmat[1][2] * hmat[2][0]) +
+                     hmat[0][2] * (hmat[1][0] * hmat[2][1] - hmat[1][1] * hmat[2][0]);
+  const double vol_ref = fabs(det);
+  const double dvol_ref =
+      vol_ref / ((double)npts_f[0] * npts_f[1] * npts_f[2]);
+
+  int errors = 0;
+  double max_rel = 0.0;
+  max_rel = fmax(max_rel, cell_rel(volume, vol_ref));
+  max_rel = fmax(max_rel, cell_rel(dvolume, dvol_ref));
+  for (int i = 0; i < 3; i++) {
+    double sq = 0.0;
+    for (int j = 0; j < 3; j++)
+      sq += hmat[j][i] * hmat[j][i];
+    max_rel = fmax(max_rel, cell_rel(dr[i], sqrt(sq) / (double)npts_f[i]));
+  }
+  for (int j = 0; j < 3; j++)
+    for (int i = 0; i < 3; i++)
+      max_rel = fmax(
+          max_rel, cell_rel(dh[j + i * 3], hmat[j][i] / (double)npts_f[i]));
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++)
+      max_rel = fmax(
+          max_rel, cell_rel(dh_inv[i + j * 3], ch[i][j] * (double)npts_f[i]));
+  if (max_rel > 1e-12 || ortho != ortho_expected) {
+    printf("CELLINFO INCONSISTENT: max rel %.2e, ortho=%d expected=%d\n",
+           max_rel, (int)ortho, (int)ortho_expected);
+    errors++;
+  } else {
+    printf("CELLINFO consistent (max rel %.2e, ortho=%d)\n", max_rel,
+           (int)ortho);
+  }
+  grid_free_fft_grid_layout(g);
+  return errors;
+}
+
+int fft_test_cell_info_consistency(void) {
+  if (cp_mpi_comm_size(cp_mpi_get_comm_world()) != 1)
+    return 0;
+  int errors = 0;
+  // Non-orthogonal cell, non-symmetric grid (Fortran npts order x,y,z).
+  const double hmat_ncl[3][3] = {
+      {20.0, 20.0, 20.0}, {0.0, 15.0, 15.0}, {0.0, 0.0, 10.0}};
+  const int npts_a[3] = {24, 20, 16};
+  errors += cell_info_check(hmat_ncl, npts_a, false);
+  // Orthorhombic cell.
+  const double hmat_orth[3][3] = {
+      {12.0, 0.0, 0.0}, {0.0, 9.0, 0.0}, {0.0, 0.0, 6.0}};
+  const int npts_b[3] = {20, 18, 14};
+  errors += cell_info_check(hmat_orth, npts_b, true);
+  return errors;
+}
+
+/*******************************************************************************
  * \brief Diagnostic test: on a strongly non-orthorhombic cell, compare the
  *        backend's stored |g|^2 (index_to_gsquared) against the legacy
  *        pw_vec_length formula evaluated from the g_hat the backend reports.

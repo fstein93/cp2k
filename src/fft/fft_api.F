@@ -45,6 +45,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_type, fft_create_grid, fft_create_grid_from_reference
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
+   PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info
    PUBLIC :: fft_grid_get_proc2local_rs, fft_grid_get_proc2local_ms, fft_grid_get_proc2local_gs
    PUBLIC :: fft_grid_get_rays_per_process
    PUBLIC :: fft_grid_get_xy_to_process
@@ -1659,6 +1660,68 @@ CONTAINS
       npts_global = INT(npts_global_c)
 
    END FUNCTION fft_grid_get_npts_global
+
+! **************************************************************************************************
+!> \brief Update the cell metrics of a grid layout from the inverse cell matrix
+!> \param fft_grid ...
+!> \param cell_h_inv ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_update_cell(fft_grid, cell_h_inv)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_h_inv
+
+      INTERFACE
+         SUBROUTINE fft_grid_update_cell_c(layout, dh_inv) &
+            BIND(C, name="fft_grid_update_cell_F")
+            IMPORT :: C_PTR, C_DOUBLE
+            TYPE(C_PTR), VALUE :: layout
+            REAL(C_DOUBLE), DIMENSION(*) :: dh_inv
+         END SUBROUTINE fft_grid_update_cell_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+
+      CALL fft_grid_update_cell_c(fft_grid%fft_grid, cell_h_inv)
+
+   END SUBROUTINE fft_grid_update_cell
+
+! **************************************************************************************************
+!> \brief Get cell metrics in the Fortran (column-major) convention
+!> \param fft_grid ...
+!> \param volume ...
+!> \param dvolume ...
+!> \param dr ...
+!> \param dh ...
+!> \param dh_inv ...
+!> \param orthorhombic ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_get_cell_info(fft_grid, volume, dvolume, dr, dh, dh_inv, orthorhombic)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      REAL(KIND=dp), INTENT(OUT)                         :: volume, dvolume
+      REAL(KIND=dp), DIMENSION(3), INTENT(OUT)           :: dr
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(OUT)        :: dh, dh_inv
+      LOGICAL, INTENT(OUT)                               :: orthorhombic
+
+      INTEGER(C_INT)                                     :: ortho
+
+      INTERFACE
+         SUBROUTINE fft_grid_get_cell_info_c(layout, volume, dvolume, dr, dh, dh_inv, ortho) &
+            BIND(C, name="fft_grid_get_cell_info_F")
+            IMPORT :: C_PTR, C_DOUBLE, C_INT
+            TYPE(C_PTR), VALUE :: layout
+            REAL(C_DOUBLE), INTENT(OUT) :: volume, dvolume
+            REAL(C_DOUBLE), DIMENSION(*) :: dr, dh, dh_inv
+            INTEGER(C_INT), INTENT(OUT) :: ortho
+         END SUBROUTINE fft_grid_get_cell_info_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+
+      CALL fft_grid_get_cell_info_c(fft_grid%fft_grid, volume, dvolume, dr, dh, dh_inv, ortho)
+
+      orthorhombic = (ortho /= 0)
+
+   END SUBROUTINE fft_grid_get_cell_info
 
 ! **************************************************************************************************
 !> \brief Get the cartesian communicator of a grid layout
