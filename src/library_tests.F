@@ -940,7 +940,7 @@ CONTAINS
             nn = SIZE(ca%array)
             DO ig = 1, nn
                gsq = grid%gsq(ig)
-               ca%array(ig) = EXP(-gsq)
+               ca%array(ig) = CMPLX(EXP(-gsq), 0.0_dp, dp)
             END DO
 
             flops = PRODUCT(no)*30.0_dp*LOG(REAL(MAXVAL(no), KIND=dp))
