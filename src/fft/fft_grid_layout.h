@@ -301,6 +301,15 @@ void grid_get_cell_info(const fft_grid_layout *fft_grid, double *volume,
                         double *dvolume, double *dr, double *dh,
                         double *dh_inv, bool *orthorhombic);
 
+/*******************************************************************************
+ * \brief Read the global bookkeeping of a grid layout in one go.  npts and
+ *        npts_gspace are returned in Fortran (x, y, z) order.
+ ******************************************************************************/
+void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
+                   int npts_gspace[3], bool *use_halfspace, bool *spherical,
+                   double *cutoff, int proc_grid[2], bool *ray_distribution,
+                   int *npts_gs_local, bool *have_g0, int *first_gne0);
+
 
 /*******************************************************************************
  * \brief FFT-friendly grid dimension selection (see pw_grid_info.F history).

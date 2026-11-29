@@ -2547,6 +2547,31 @@ void grid_get_cell_info(const fft_grid_layout *fft_grid, double *volume,
 }
 
 /*******************************************************************************
+ * \brief Read the global bookkeeping of a grid layout in one go.
+ ******************************************************************************/
+void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
+                   int npts_gspace[3], bool *use_halfspace, bool *spherical,
+                   double *cutoff, int proc_grid[2], bool *ray_distribution,
+                   int *npts_gs_local, bool *have_g0, int *first_gne0) {
+  cp_assert(fft_grid != NULL);
+  for (int dir = 0; dir < 3; dir++) {
+    npts[dir] = fft_grid->npts_global[2 - dir];
+    npts_gspace[dir] = fft_grid->npts_global_gspace[2 - dir];
+  }
+  *use_halfspace = fft_grid->use_halfspace;
+  *spherical = fft_grid->spherical;
+  *cutoff = fft_grid->cutoff;
+  proc_grid[0] = fft_grid->proc_grid[0];
+  proc_grid[1] = fft_grid->proc_grid[1];
+  *ray_distribution = fft_grid->ray_distribution;
+  *npts_gs_local = fft_grid->npts_gs_local;
+  int hg = 0, fg = 1;
+  grid_get_g0_info(fft_grid, &hg, &fg);
+  *have_g0 = (hg != 0);
+  *first_gne0 = fg;
+}
+
+/*******************************************************************************
  * \brief Print some information on a grid.
  * \author Frederick Stein
  ******************************************************************************/

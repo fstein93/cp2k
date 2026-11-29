@@ -942,6 +942,22 @@ void fft_grid_get_cell_info_F(const fft_grid_layout *fft_grid, double *volume,
 }
 
 /*******************************************************************************
+ * \brief Read the global bookkeeping of a grid layout in one go.
+ ******************************************************************************/
+void fft_grid_get_info_F(const fft_grid_layout *fft_grid, int *npts,
+                         int *npts_gspace, int *use_halfspace, int *spherical,
+                         double *cutoff, int *proc_grid, int *ray_distribution,
+                         int *npts_gs_local, int *have_g0, int *first_gne0) {
+  bool half = false, sph = false, ray = false, hg = false;
+  grid_get_info(fft_grid, npts, npts_gspace, &half, &sph, cutoff, proc_grid,
+                &ray, npts_gs_local, &hg, first_gne0);
+  *use_halfspace = half ? 1 : 0;
+  *spherical = sph ? 1 : 0;
+  *ray_distribution = ray ? 1 : 0;
+  *have_g0 = hg ? 1 : 0;
+}
+
+/*******************************************************************************
  * \brief Get the cartesian communicator of the FFT grid.
  * \author Frederick Stein
  ******************************************************************************/
