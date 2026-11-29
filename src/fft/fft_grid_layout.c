@@ -2579,18 +2579,33 @@ void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
 void grid_materialize_g_arrays(fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   const int ng = fft_grid->npts_gs_local;
-  free(fft_grid->g_flat);
-  free(fft_grid->g_hat_flat);
-  fft_grid->g_flat = malloc((size_t)fmax(ng, 1) * 3 * sizeof(double));
-  fft_grid->g_hat_flat = malloc((size_t)fmax(ng, 1) * 3 * sizeof(int));
-  cp_assert(fft_grid->g_flat != NULL && fft_grid->g_hat_flat != NULL);
+  if (!fft_grid->g_arrays_materialized || fft_grid->g_arrays_ng != ng) {
+    free(fft_grid->g_flat);
+    free(fft_grid->g_hat_flat);
+    fft_grid->g_flat = malloc((size_t)fmax(ng, 1) * 3 * sizeof(double));
+    fft_grid->g_hat_flat = malloc((size_t)fmax(ng, 1) * 3 * sizeof(int));
+    cp_assert(fft_grid->g_flat != NULL && fft_grid->g_hat_flat != NULL);
+    fft_grid->g_arrays_ng = ng;
+  }
   grid_get_g_hat(fft_grid, fft_grid->g_hat_flat);
   if (ng > 0) {
     cp_assert(fft_grid->h_inv_fortran_set);
+    cp_assert(fft_grid->index_to_gsquared != NULL);
     grid_compute_g_vectors(fft_grid->g_hat_flat, ng, fft_grid->h_inv_fortran,
-                           fft_grid->g_flat, NULL);
+                           fft_grid->g_flat, fft_grid->index_to_gsquared);
   }
   fft_grid->g_arrays_materialized = true;
+}
+
+/*******************************************************************************
+ * \brief Update the cell and recompute the C-owned g-space arrays in place.
+ ******************************************************************************/
+void grid_change_cell(fft_grid_layout *fft_grid, const double dh_inv[3][3]) {
+  cp_assert(fft_grid != NULL);
+  memcpy(fft_grid->h_inv_fortran, dh_inv, 9 * sizeof(double));
+  fft_grid->h_inv_fortran_set = true;
+  grid_update_cell_info(fft_grid, dh_inv);
+  grid_materialize_g_arrays(fft_grid);
 }
 
 /*******************************************************************************

@@ -116,6 +116,7 @@ typedef struct {
   double *g_flat;     // Cartesian g vectors (gx, gy, gz)
   int *g_hat_flat;    // shifted Miller indices (l, m, n)
   bool g_arrays_materialized;
+  int g_arrays_ng;
   // Raw Fortran inverse cell matrix (column-major bytes) used to derive g.
   double h_inv_fortran[9];
   bool h_inv_fortran_set;
@@ -322,6 +323,11 @@ void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
  *        array is the already C-owned index_to_gsquared.
  ******************************************************************************/
 void grid_materialize_g_arrays(fft_grid_layout *fft_grid);
+
+/*******************************************************************************
+ * \brief Update the cell and recompute the C-owned g-space arrays in place.
+ ******************************************************************************/
+void grid_change_cell(fft_grid_layout *fft_grid, const double dh_inv[3][3]);
 
 /*******************************************************************************
  * \brief Return pointers to the C-owned g-space arrays.

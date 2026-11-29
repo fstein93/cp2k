@@ -974,6 +974,16 @@ void fft_grid_materialize_g_arrays_F(fft_grid_layout *fft_grid, double **g,
 }
 
 /*******************************************************************************
+ * \brief Update the cell and recompute the C-owned g-space arrays in place.
+ ******************************************************************************/
+void fft_grid_change_cell_F(fft_grid_layout *fft_grid,
+                            const double dh_inv[3][3], double **g,
+                            double **gsq, int **g_hat, int *ng) {
+  grid_change_cell(fft_grid, dh_inv);
+  grid_get_g_arrays(fft_grid, g, gsq, g_hat, ng);
+}
+
+/*******************************************************************************
  * \brief Get the cartesian communicator of the FFT grid.
  * \author Frederick Stein
  ******************************************************************************/
