@@ -46,6 +46,7 @@ MODULE fft_api
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
    PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info
+   PUBLIC :: fft_grid_materialize_g_arrays
    PUBLIC :: fft_grid_get_proc2local_rs, fft_grid_get_proc2local_ms, fft_grid_get_proc2local_gs
    PUBLIC :: fft_grid_get_rays_per_process
    PUBLIC :: fft_grid_get_xy_to_process
@@ -1778,6 +1779,39 @@ CONTAINS
       first_gne0 = INT(fg)
 
    END SUBROUTINE fft_grid_get_info
+
+! **************************************************************************************************
+!> \brief Materialize the C-owned g-space arrays and return pointers to them
+!> \param fft_grid ...
+!> \param g ...
+!> \param gsq ...
+!> \param g_hat ...
+!> \param ng ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_materialize_g_arrays(fft_grid, g, gsq, g_hat, ng)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      TYPE(C_PTR), INTENT(OUT)                           :: g, gsq, g_hat
+      INTEGER, INTENT(OUT)                               :: ng
+
+      INTEGER(C_INT)                                     :: ng_c
+
+      INTERFACE
+         SUBROUTINE fft_grid_materialize_g_arrays_c(layout, g, gsq, ghat, ng) &
+            BIND(C, name="fft_grid_materialize_g_arrays_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), VALUE :: layout
+            TYPE(C_PTR) :: g, gsq, ghat
+            INTEGER(C_INT) :: ng
+         END SUBROUTINE fft_grid_materialize_g_arrays_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+
+      CALL fft_grid_materialize_g_arrays_c(fft_grid%fft_grid, g, gsq, g_hat, ng_c)
+
+      ng = INT(ng_c)
+
+   END SUBROUTINE fft_grid_materialize_g_arrays
 
 ! **************************************************************************************************
 !> \brief Get the cartesian communicator of a grid layout

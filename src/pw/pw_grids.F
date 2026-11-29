@@ -35,9 +35,7 @@
 ! **************************************************************************************************
 MODULE pw_grids
    USE ISO_C_BINDING,                   ONLY: C_F_POINTER,&
-                                              C_LOC,&
-                                              C_PTR,&
-                                              C_SIZE_T
+                                              C_PTR
    USE fft_api,                         ONLY: &
         fft_choose_proc_grid, fft_create_grid, fft_free_grid, fft_grid_compute_g_vectors, &
         fft_grid_get_comm, &
@@ -48,18 +46,15 @@ MODULE pw_grids
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
         fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked, &
         fft_grid_distribute_g_space, fft_grid_get_pos_of_x, &
-        fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info
+        fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info, &
+        fft_grid_materialize_g_arrays
    USE kinds,                           ONLY: dp,&
-                                              int_8,&
-                                              int_size
+                                              int_8
    USE mathconstants,                   ONLY: twopi
    USE mathlib,                         ONLY: det_3x3,&
                                               inv_3x3
    USE message_passing,                 ONLY: mp_comm_self,&
                                               mp_comm_type
-   USE offload_api,                     ONLY: offload_activate_chosen_device,&
-                                              offload_free_pinned_mem,&
-                                              offload_malloc_pinned_mem
    USE pw_grid_info,                    ONLY: pw_find_cutoff,&
                                               pw_grid_bounds_from_n,&
                                               pw_grid_init_setup
@@ -886,32 +881,15 @@ CONTAINS
       CHARACTER(len=*), PARAMETER :: routineN = 'pw_grid_allocate'
 
       INTEGER                                    :: nmaps
-#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-      INTEGER(KIND=C_SIZE_T)                     :: length
-      TYPE(C_PTR)                                :: cptr_g_hatmap
-      INTEGER                                    :: stat
-#endif
 
       INTEGER                                  :: handle
 
       CALL timeset(routineN, handle)
 
-      ALLOCATE (pw_grid%g(3, ng))
-      ALLOCATE (pw_grid%gsq(ng))
-      ALLOCATE (pw_grid%g_hat(3, ng))
-
       nmaps = 1
       IF (pw_grid%grid_span == HALFSPACE) nmaps = 2
-#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-      CALL offload_activate_chosen_device()
-
-      length = INT(int_size*MAX(ng, 1)*MAX(nmaps, 1), KIND=C_SIZE_T)
-      stat = offload_malloc_pinned_mem(cptr_g_hatmap, length)
-      CPASSERT(stat == 0)
-      CALL c_f_pointer(cptr_g_hatmap, pw_grid%g_hatmap, [MAX(ng, 1), MAX(nmaps, 1)])
-#else
+      ! g_hatmap is only consumed by host code, so ordinary memory suffices.
       ALLOCATE (pw_grid%g_hatmap(MAX(ng, 1), MAX(nmaps, 1)))
-#endif
 
 
       CALL timestop(handle)
@@ -930,9 +908,9 @@ CONTAINS
 
       CHARACTER(len=*), PARAMETER                        :: routineN = 'pw_grid_assign'
 
-      INTEGER                                            :: handle, nc
+      INTEGER                                            :: handle, nc, ng_arrays
       INTEGER(KIND=int_8)                                :: gpt_global
-      REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: cgsq
+      TYPE(C_PTR)                                        :: g_ptr, gsq_ptr, ghat_ptr
       INTEGER, DIMENSION(3)                              :: info_npts, info_npts_gspace
       INTEGER, DIMENSION(2)                              :: info_pgrid
       INTEGER                                            :: info_first_gne0, info_grid_span
@@ -940,6 +918,8 @@ CONTAINS
       REAL(KIND=dp)                                      :: info_cutoff
 
       CALL timeset(routineN, handle)
+
+      MARK_USED(h_inv)
 
       ! Single source of truth for the global grid bookkeeping.
       CALL fft_grid_get_info(pw_grid%fft_grid, info_npts, info_npts_gspace, info_half, &
@@ -953,12 +933,12 @@ CONTAINS
       CPASSERT(info_ray .EQV. pw_grid%para%ray_distribution)
       CPASSERT(ABS(info_cutoff - pw_grid%cutoff) <= 1.0E-12_dp*MAX(1.0_dp, ABS(pw_grid%cutoff)))
 
-      ! Fill shifted indices (%g_hat), Cartesian vectors (%g) and |g|^2 (%gsq)
-      CALL fft_grid_get_g_hat(pw_grid%fft_grid, pw_grid%g_hat)
-      CALL fft_grid_compute_g_vectors(pw_grid%g_hat, h_inv, pw_grid%g)
-      CALL fft_grid_get_gsquared(pw_grid%fft_grid, cgsq)
-      pw_grid%gsq = cgsq
-      DEALLOCATE (cgsq)
+      ! The g-space arrays are owned by the C layout; expose Fortran views.
+      CALL fft_grid_materialize_g_arrays(pw_grid%fft_grid, g_ptr, gsq_ptr, ghat_ptr, ng_arrays)
+      CPASSERT(ng_arrays == pw_grid%ngpts_cut_local)
+      CALL c_f_pointer(g_ptr, pw_grid%g, [3, ng_arrays])
+      CALL c_f_pointer(gsq_ptr, pw_grid%gsq, [ng_arrays])
+      CALL c_f_pointer(ghat_ptr, pw_grid%g_hat, [3, ng_arrays])
 
       CPASSERT(pw_grid%ngpts_cut_local == nc)
       IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
@@ -1089,11 +1069,6 @@ CONTAINS
 
       TYPE(pw_grid_type), POINTER              :: pw_grid
 
-#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-      INTEGER, POINTER :: dummy_ptr
-      INTEGER          :: stat
-#endif
-
       IF (ASSOCIATED(pw_grid)) THEN
          CPASSERT(pw_grid%ref_count > 0)
          pw_grid%ref_count = pw_grid%ref_count - 1
@@ -1101,23 +1076,12 @@ CONTAINS
             IF (ASSOCIATED(pw_grid%gidx)) THEN
                DEALLOCATE (pw_grid%gidx)
             END IF
-            IF (ASSOCIATED(pw_grid%g)) THEN
-               DEALLOCATE (pw_grid%g)
-            END IF
-            IF (ASSOCIATED(pw_grid%gsq)) THEN
-               DEALLOCATE (pw_grid%gsq)
-            END IF
-            IF (ALLOCATED(pw_grid%g_hat)) THEN
-               DEALLOCATE (pw_grid%g_hat)
-            END IF
+            ! g, gsq and g_hat are C-owned views; only detach them.
+            NULLIFY (pw_grid%g)
+            NULLIFY (pw_grid%gsq)
+            NULLIFY (pw_grid%g_hat)
             IF (ASSOCIATED(pw_grid%g_hatmap)) THEN
-#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-               dummy_ptr => pw_grid%g_hatmap(1, 1)
-               stat = offload_free_pinned_mem(c_loc(dummy_ptr))
-               CPASSERT(stat == 0)
-#else
                DEALLOCATE (pw_grid%g_hatmap)
-#endif
             END IF
             IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
             END IF

@@ -279,6 +279,8 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
       free(fft_grid->index_to_ray_neg);
       free(fft_grid->index_to_ray_pos);
       free(fft_grid->index_to_gsquared);
+      free(fft_grid->g_flat);
+      free(fft_grid->g_hat_flat);
       free(fft_grid);
     }
   }
@@ -2569,6 +2571,38 @@ void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
   grid_get_g0_info(fft_grid, &hg, &fg);
   *have_g0 = (hg != 0);
   *first_gne0 = fg;
+}
+
+/*******************************************************************************
+ * \brief Allocate and fill the C-owned g-space arrays.
+ ******************************************************************************/
+void grid_materialize_g_arrays(fft_grid_layout *fft_grid) {
+  cp_assert(fft_grid != NULL);
+  const int ng = fft_grid->npts_gs_local;
+  free(fft_grid->g_flat);
+  free(fft_grid->g_hat_flat);
+  fft_grid->g_flat = malloc((size_t)fmax(ng, 1) * 3 * sizeof(double));
+  fft_grid->g_hat_flat = malloc((size_t)fmax(ng, 1) * 3 * sizeof(int));
+  cp_assert(fft_grid->g_flat != NULL && fft_grid->g_hat_flat != NULL);
+  grid_get_g_hat(fft_grid, fft_grid->g_hat_flat);
+  if (ng > 0) {
+    cp_assert(fft_grid->h_inv_fortran_set);
+    grid_compute_g_vectors(fft_grid->g_hat_flat, ng, fft_grid->h_inv_fortran,
+                           fft_grid->g_flat, NULL);
+  }
+  fft_grid->g_arrays_materialized = true;
+}
+
+/*******************************************************************************
+ * \brief Return pointers to the C-owned g-space arrays.
+ ******************************************************************************/
+void grid_get_g_arrays(fft_grid_layout *fft_grid, double **g, double **gsq,
+                       int **g_hat, int *ng) {
+  cp_assert(fft_grid != NULL && fft_grid->g_arrays_materialized);
+  *g = fft_grid->g_flat;
+  *gsq = fft_grid->index_to_gsquared;
+  *g_hat = fft_grid->g_hat_flat;
+  *ng = fft_grid->npts_gs_local;
 }
 
 /*******************************************************************************
