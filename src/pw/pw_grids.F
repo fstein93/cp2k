@@ -48,7 +48,7 @@ MODULE pw_grids
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
         fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked, &
         fft_grid_distribute_g_space, fft_grid_get_pos_of_x, &
-        fft_grid_update_cell, fft_grid_get_cell_info
+        fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info
    USE kinds,                           ONLY: dp,&
                                               int_8,&
                                               int_size
@@ -933,11 +933,25 @@ CONTAINS
       INTEGER                                            :: handle, nc
       INTEGER(KIND=int_8)                                :: gpt_global
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: cgsq
+      INTEGER, DIMENSION(3)                              :: info_npts, info_npts_gspace
+      INTEGER, DIMENSION(2)                              :: info_pgrid
+      INTEGER                                            :: info_first_gne0, info_grid_span
+      LOGICAL                                            :: info_half, info_sph, info_ray, info_have_g0
+      REAL(KIND=dp)                                      :: info_cutoff
 
       CALL timeset(routineN, handle)
 
-      nc = fft_grid_get_npts_gs_local(pw_grid%fft_grid)
+      ! Single source of truth for the global grid bookkeeping.
+      CALL fft_grid_get_info(pw_grid%fft_grid, info_npts, info_npts_gspace, info_half, &
+                             info_sph, info_cutoff, info_pgrid, info_ray, nc, info_have_g0, &
+                             info_first_gne0)
       CPASSERT(nc == pw_grid%ngpts_cut_local)
+      CPASSERT(ALL(info_npts == pw_grid%npts))
+      info_grid_span = MERGE(HALFSPACE, FULLSPACE, info_half)
+      CPASSERT(info_grid_span == pw_grid%grid_span)
+      CPASSERT(info_sph .EQV. pw_grid%spherical)
+      CPASSERT(info_ray .EQV. pw_grid%para%ray_distribution)
+      CPASSERT(ABS(info_cutoff - pw_grid%cutoff) <= 1.0E-12_dp*MAX(1.0_dp, ABS(pw_grid%cutoff)))
 
       ! Fill shifted indices (%g_hat), Cartesian vectors (%g) and |g|^2 (%gsq)
       CALL fft_grid_get_g_hat(pw_grid%fft_grid, pw_grid%g_hat)
@@ -953,7 +967,8 @@ CONTAINS
          CPASSERT(pw_grid%ngpts_cut == gpt_global)
       END IF
 
-      CALL fft_grid_get_g0_info(pw_grid%fft_grid, pw_grid%have_g0, pw_grid%first_gne0)
+      pw_grid%have_g0 = info_have_g0
+      pw_grid%first_gne0 = info_first_gne0
 
       CALL timestop(handle)
 

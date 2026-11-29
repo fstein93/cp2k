@@ -122,6 +122,63 @@ static int cell_info_check(const double hmat[3][3], const int npts_f[3],
   return errors;
 }
 
+static int info_check(const double dhmat[3][3], const int npts_global[3],
+                       const bool use_halfspace, const double cutoff) {
+  fft_grid_layout *g = NULL;
+  grid_create_fft_grid_layout(&g, cp_mpi_get_comm_world(), npts_global, dhmat,
+                              use_halfspace, cutoff, NULL, NULL, false);
+  grid_set_spherical(g, cutoff > 0.0);
+  grid_generate_local_g_space(g);
+
+  int npts[3], npts_gspace[3], proc_grid[2], ng_local, first_gne0;
+  bool half = false, sph = false, ray = false, have_g0 = false;
+  double cut = 0.0;
+  grid_get_info(g, npts, npts_gspace, &half, &sph, &cut, proc_grid, &ray,
+                &ng_local, &have_g0, &first_gne0);
+
+  int hg = 0, fg = 1;
+  grid_get_g0_info(g, &hg, &fg);
+
+  int errors = 0;
+  bool ok = true;
+  for (int dir = 0; dir < 3; dir++) {
+    ok = ok && npts[dir] == g->npts_global[2 - dir];
+    ok = ok && npts_gspace[dir] == g->npts_global_gspace[2 - dir];
+  }
+  ok = ok && half == g->use_halfspace && sph == g->spherical &&
+       cut == g->cutoff && ray == g->ray_distribution &&
+       proc_grid[0] == g->proc_grid[0] && proc_grid[1] == g->proc_grid[1] &&
+       ng_local == g->npts_gs_local && have_g0 == (hg != 0) &&
+       first_gne0 == fg;
+  if (!ok) {
+    printf("INFO INCONSISTENT (halfspace=%d)\n", (int)use_halfspace);
+    errors++;
+  } else {
+    printf("INFO consistent (halfspace=%d, npts=%d,%d,%d, ng_local=%d)\n",
+           (int)use_halfspace, npts[0], npts[1], npts[2], ng_local);
+  }
+  grid_free_fft_grid_layout(g);
+  return errors;
+}
+
+int fft_test_info_consistency(void) {
+  if (cp_mpi_comm_size(cp_mpi_get_comm_world()) != 1)
+    return 0;
+  double ch[3][3];
+  const double hmat[3][3] = {
+      {20.0, 20.0, 20.0}, {0.0, 15.0, 15.0}, {0.0, 0.0, 10.0}};
+  invert3x3(hmat, ch);
+  const double dhmat[3][3] = {{ch[2][2], ch[2][1], ch[2][0]},
+                              {ch[1][2], ch[1][1], ch[1][0]},
+                              {ch[0][2], ch[0][1], ch[0][0]}};
+  const int npts_global[3] = {16, 20, 24};
+  int errors = 0;
+  errors += info_check(dhmat, npts_global, false, -1.0);
+  errors += info_check(dhmat, npts_global, true, -1.0);
+  errors += info_check(dhmat, npts_global, false, 2.5);
+  return errors;
+}
+
 int fft_test_cell_info_consistency(void) {
   if (cp_mpi_comm_size(cp_mpi_get_comm_world()) != 1)
     return 0;

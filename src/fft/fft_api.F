@@ -45,7 +45,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_type, fft_create_grid, fft_create_grid_from_reference
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
-   PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info
+   PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info
    PUBLIC :: fft_grid_get_proc2local_rs, fft_grid_get_proc2local_ms, fft_grid_get_proc2local_gs
    PUBLIC :: fft_grid_get_rays_per_process
    PUBLIC :: fft_grid_get_xy_to_process
@@ -1722,6 +1722,62 @@ CONTAINS
       orthorhombic = (ortho /= 0)
 
    END SUBROUTINE fft_grid_get_cell_info
+
+! **************************************************************************************************
+!> \brief Read the global bookkeeping of a grid layout in one go
+!> \param fft_grid ...
+!> \param npts ...
+!> \param npts_gspace ...
+!> \param use_halfspace ...
+!> \param spherical ...
+!> \param cutoff ...
+!> \param proc_grid ...
+!> \param ray_distribution ...
+!> \param ngpts_cut_local ...
+!> \param have_g0 ...
+!> \param first_gne0 ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_get_info(fft_grid, npts, npts_gspace, use_halfspace, spherical, cutoff, &
+                                proc_grid, ray_distribution, ngpts_cut_local, have_g0, first_gne0)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      INTEGER, DIMENSION(3), INTENT(OUT)                 :: npts, npts_gspace
+      LOGICAL, INTENT(OUT)                               :: use_halfspace, spherical, ray_distribution, have_g0
+      REAL(KIND=dp), INTENT(OUT)                         :: cutoff
+      INTEGER, DIMENSION(2), INTENT(OUT)                 :: proc_grid
+      INTEGER, INTENT(OUT)                               :: ngpts_cut_local, first_gne0
+
+      INTEGER(C_INT), DIMENSION(3)                       :: npts_c, npts_gspace_c
+      INTEGER(C_INT)                                     :: half, sph, ray, hg, fg, nc
+      INTEGER(C_INT), DIMENSION(2)                       :: pgrid
+
+      INTERFACE
+         SUBROUTINE fft_grid_get_info_c(layout, npts, npts_gspace, half, sph, cutoff, pgrid, &
+                                        ray, nc, hg, fg) &
+            BIND(C, name="fft_grid_get_info_F")
+            IMPORT :: C_PTR, C_INT, C_DOUBLE
+            TYPE(C_PTR), VALUE :: layout
+            INTEGER(C_INT), DIMENSION(*) :: npts, npts_gspace, pgrid
+            INTEGER(C_INT) :: half, sph, ray, nc, hg, fg
+            REAL(C_DOUBLE) :: cutoff
+         END SUBROUTINE fft_grid_get_info_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+
+      CALL fft_grid_get_info_c(fft_grid%fft_grid, npts_c, npts_gspace_c, half, sph, cutoff, &
+                               pgrid, ray, nc, hg, fg)
+
+      npts = INT(npts_c)
+      npts_gspace = INT(npts_gspace_c)
+      proc_grid = INT(pgrid)
+      use_halfspace = (half /= 0)
+      spherical = (sph /= 0)
+      ray_distribution = (ray /= 0)
+      ngpts_cut_local = INT(nc)
+      have_g0 = (hg /= 0)
+      first_gne0 = INT(fg)
+
+   END SUBROUTINE fft_grid_get_info
 
 ! **************************************************************************************************
 !> \brief Get the cartesian communicator of a grid layout
