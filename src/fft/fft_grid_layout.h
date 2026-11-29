@@ -20,11 +20,17 @@
  * \author Frederick Stein
  ******************************************************************************/
 typedef struct {
+  // Inverse incremental cell matrix in the convention used for |g|^2
   double dhmat[3][3];
   double dhmat_inv[3][3];
   double volume;
   double dvolume;
   double dr[3];
+  // Cell metrics in the Fortran convention (cell_hmat / cell_h_inv).
+  // dh[j][i] holds dh(j,i) and dh_inv[i][j] holds dh_inv(i,j).
+  double dh[3][3];
+  double dh_inv[3][3];
+  bool orthorhombic;
 } fft_cell_info;
 
 /*******************************************************************************
@@ -282,6 +288,19 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
  * \author Frederick Stein
  ******************************************************************************/
 void fft_grid_set_hmat(fft_grid_layout *fft_grid, const double hmat[3][3]);
+/*******************************************************************************
+ * \brief Update the cell metrics of a grid layout from the inverse incremental
+ *        cell matrix in Fortran (column-major) convention.
+ ******************************************************************************/
+void grid_update_cell_info(fft_grid_layout *fft_grid, const double dh_inv[3][3]);
+
+/*******************************************************************************
+ * \brief Read back cell metrics in the Fortran (column-major) convention.
+ ******************************************************************************/
+void grid_get_cell_info(const fft_grid_layout *fft_grid, double *volume,
+                        double *dvolume, double *dr, double *dh,
+                        double *dh_inv, bool *orthorhombic);
+
 
 /*******************************************************************************
  * \brief FFT-friendly grid dimension selection (see pw_grid_info.F history).

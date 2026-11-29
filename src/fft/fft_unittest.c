@@ -44,6 +44,7 @@ int run_unittests(const int backend, const int planning_mode,
   errors += fft_test_transpose_parallel();
   errors += fft_test_3d();
   errors += fft_test_gspace_consistency();
+  errors += fft_test_cell_info_consistency();
   fft_print_timing_report(threshold, cp_mpi_get_comm_world());
 
   fft_finalize_lib(NULL);

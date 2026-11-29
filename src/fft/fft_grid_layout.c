@@ -24,6 +24,65 @@
 
 static int current_grid_id = 1;
 
+/*******************************************************************************
+ * \brief Determinant of a 3x3 matrix (row-major).
+ ******************************************************************************/
+static double det_3x3_c(const double a[3][3]) {
+  return a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) -
+         a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+         a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+}
+
+/*******************************************************************************
+ * \brief Inverse of a 3x3 matrix (row-major).
+ ******************************************************************************/
+static void invert_3x3_c(const double a[3][3], double inv[3][3]) {
+  const double d = det_3x3_c(a);
+  inv[0][0] = (a[1][1] * a[2][2] - a[1][2] * a[2][1]) / d;
+  inv[0][1] = (a[0][2] * a[2][1] - a[0][1] * a[2][2]) / d;
+  inv[0][2] = (a[0][1] * a[1][2] - a[0][2] * a[1][1]) / d;
+  inv[1][0] = (a[1][2] * a[2][0] - a[1][0] * a[2][2]) / d;
+  inv[1][1] = (a[0][0] * a[2][2] - a[0][2] * a[2][0]) / d;
+  inv[1][2] = (a[0][2] * a[1][0] - a[0][0] * a[1][2]) / d;
+  inv[2][0] = (a[1][0] * a[2][1] - a[1][1] * a[2][0]) / d;
+  inv[2][1] = (a[0][1] * a[2][0] - a[0][0] * a[2][1]) / d;
+  inv[2][2] = (a[0][0] * a[1][1] - a[0][1] * a[1][0]) / d;
+}
+
+/*******************************************************************************
+ * \brief Derive all Fortran-convention cell metrics from the stored |g|^2
+ *        metric (`dhmat`, which is the reversed inverse cell matrix).
+ *        npts_global is in (z, y, x) order, Fortran npts is (x, y, z).
+ ******************************************************************************/
+static void compute_cell_info(fft_cell_info *ci, const int npts_global[3]) {
+  // If holds cell_h_inv(i,j) in Fortran convention (0-based C rows).
+  double If[3][3], Hf[3][3];
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++)
+      If[i][j] = ci->dhmat[2 - j][2 - i];
+  invert_3x3_c(If, Hf); // Hf = cell_hmat in Fortran convention
+
+  const int npts_f[3] = {npts_global[2], npts_global[1], npts_global[0]};
+  ci->volume = fabs(det_3x3_c(Hf));
+  ci->dvolume = ci->volume / ((double)npts_f[0] * (double)npts_f[1] *
+                              (double)npts_f[2]);
+  for (int i = 0; i < 3; i++) {
+    double sq = 0.0;
+    for (int j = 0; j < 3; j++)
+      sq += Hf[j][i] * Hf[j][i];
+    ci->dr[i] = sqrt(sq) / (double)npts_f[i];
+    for (int j = 0; j < 3; j++) {
+      ci->dh[j][i] = Hf[j][i] / (double)npts_f[i];
+      ci->dh_inv[i][j] = If[i][j] * (double)npts_f[i];
+    }
+  }
+  ci->orthorhombic = true;
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++)
+      if (i != j && Hf[i][j] != 0.0)
+        ci->orthorhombic = false;
+}
+
 
 // Could be reformulated with Lapack or calculated
 // For orthorhombic cells, this is at the order of
@@ -1537,30 +1596,11 @@ void grid_create_fft_grid_layout(
   memcpy(my_fft_grid->npts_global_gspace, npts_global, 3 * sizeof(int));
   if (my_fft_grid->use_halfspace)
     my_fft_grid->npts_global_gspace[0] = npts_global[0] / 2 + 1;
-  my_fft_grid->cell_info.volume = hmat[0][0] * hmat[1][1] * hmat[2][2] +
-                                  hmat[0][1] * hmat[1][2] * hmat[2][0] +
-                                  hmat[0][2] * hmat[1][0] * hmat[2][1] -
-                                  hmat[0][2] * hmat[1][1] * hmat[2][0] -
-                                  hmat[0][1] * hmat[1][0] * hmat[2][2] -
-                                  hmat[0][0] * hmat[1][2] * hmat[2][1];
   // The Fortran interface passes the inverse cell matrix (dh_inv).
   for (int dir = 0; dir < 3; dir++)
     for (int dir2 = 0; dir2 < 3; dir2++)
       my_fft_grid->cell_info.dhmat[dir][dir2] = hmat[dir][dir2];
-  for (int dir = 0; dir < 3; dir++) {
-    my_fft_grid->cell_info.dr[dir] =
-        sqrt(my_fft_grid->cell_info.dhmat[dir][0] *
-                 my_fft_grid->cell_info.dhmat[dir][0] +
-             my_fft_grid->cell_info.dhmat[dir][1] *
-                 my_fft_grid->cell_info.dhmat[dir][1] +
-             my_fft_grid->cell_info.dhmat[dir][2] *
-                 my_fft_grid->cell_info.dhmat[dir][2]);
-  }
-  my_fft_grid->cell_info.volume = fabs(my_fft_grid->cell_info.volume);
-  my_fft_grid->cell_info.dvolume =
-      my_fft_grid->cell_info.volume /
-      ((double)npts_global[0] * (double)npts_global[1] *
-       (double)npts_global[2]);
+  compute_cell_info(&my_fft_grid->cell_info, npts_global);
   my_fft_grid->cutoff = cutoff;
 
   int periodic[2] = {1, 1};
@@ -2471,6 +2511,39 @@ void fft_grid_set_hmat(fft_grid_layout *fft_grid, const double hmat[3][3]) {
           hmat[dir][dir2] * fft_grid->npts_global[dir2];
     }
   }
+}
+
+/*******************************************************************************
+ * \brief Update the cell metrics from the Fortran inverse cell matrix.
+ ******************************************************************************/
+void grid_update_cell_info(fft_grid_layout *fft_grid,
+                           const double dh_inv[3][3]) {
+  cp_assert(fft_grid != NULL);
+  for (int dir = 0; dir < 3; dir++)
+    for (int dir2 = 0; dir2 < 3; dir2++)
+      fft_grid->cell_info.dhmat[dir][dir2] = dh_inv[2 - dir][2 - dir2];
+  compute_cell_info(&fft_grid->cell_info, fft_grid->npts_global);
+}
+
+/*******************************************************************************
+ * \brief Read cell metrics in Fortran (column-major) convention.
+ ******************************************************************************/
+void grid_get_cell_info(const fft_grid_layout *fft_grid, double *volume,
+                        double *dvolume, double *dr, double *dh,
+                        double *dh_inv, bool *orthorhombic) {
+  cp_assert(fft_grid != NULL);
+  const fft_cell_info *ci = &fft_grid->cell_info;
+  *volume = ci->volume;
+  *dvolume = ci->dvolume;
+  for (int i = 0; i < 3; i++)
+    dr[i] = ci->dr[i];
+  for (int j = 0; j < 3; j++)
+    for (int i = 0; i < 3; i++)
+      dh[j + i * 3] = ci->dh[j][i];
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++)
+      dh_inv[i + j * 3] = ci->dh_inv[i][j];
+  *orthorhombic = ci->orthorhombic;
 }
 
 /*******************************************************************************

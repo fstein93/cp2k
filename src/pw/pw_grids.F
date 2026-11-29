@@ -47,7 +47,8 @@ MODULE pw_grids
         fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
         fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked, &
-        fft_grid_distribute_g_space, fft_grid_get_pos_of_x
+        fft_grid_distribute_g_space, fft_grid_get_pos_of_x, &
+        fft_grid_update_cell, fft_grid_get_cell_info
    USE kinds,                           ONLY: dp,&
                                               int_8,&
                                               int_size
@@ -593,28 +594,13 @@ CONTAINS
       REAL(KIND=dp), INTENT(IN)                          :: cell_deth
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
 
-      pw_grid%vol = ABS(cell_deth)
-      pw_grid%dvol = pw_grid%vol/REAL(pw_grid%ngpts, KIND=dp)
-      pw_grid%dr(1) = SQRT(SUM(cell_hmat(:, 1)**2)) &
-                      /REAL(pw_grid%npts(1), KIND=dp)
-      pw_grid%dr(2) = SQRT(SUM(cell_hmat(:, 2)**2)) &
-                      /REAL(pw_grid%npts(2), KIND=dp)
-      pw_grid%dr(3) = SQRT(SUM(cell_hmat(:, 3)**2)) &
-                      /REAL(pw_grid%npts(3), KIND=dp)
-      pw_grid%dh(:, 1) = cell_hmat(:, 1)/REAL(pw_grid%npts(1), KIND=dp)
-      pw_grid%dh(:, 2) = cell_hmat(:, 2)/REAL(pw_grid%npts(2), KIND=dp)
-      pw_grid%dh(:, 3) = cell_hmat(:, 3)/REAL(pw_grid%npts(3), KIND=dp)
-      pw_grid%dh_inv(1, :) = cell_h_inv(1, :)*REAL(pw_grid%npts(1), KIND=dp)
-      pw_grid%dh_inv(2, :) = cell_h_inv(2, :)*REAL(pw_grid%npts(2), KIND=dp)
-      pw_grid%dh_inv(3, :) = cell_h_inv(3, :)*REAL(pw_grid%npts(3), KIND=dp)
+      MARK_USED(cell_hmat)
+      MARK_USED(cell_deth)
 
-      IF ((cell_hmat(1, 2) == 0.0_dp) .AND. (cell_hmat(1, 3) == 0.0_dp) .AND. &
-          (cell_hmat(2, 1) == 0.0_dp) .AND. (cell_hmat(2, 3) == 0.0_dp) .AND. &
-          (cell_hmat(3, 1) == 0.0_dp) .AND. (cell_hmat(3, 2) == 0.0_dp)) THEN
-         pw_grid%orthorhombic = .TRUE.
-      ELSE
-         pw_grid%orthorhombic = .FALSE.
-      END IF
+      ! Cell metrics are owned by the FFT grid layout; mirror them here.
+      CALL fft_grid_update_cell(pw_grid%fft_grid, cell_h_inv)
+      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
+                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
    END SUBROUTINE cell2grid
 
 ! **************************************************************************************************
