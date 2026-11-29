@@ -1261,6 +1261,9 @@ CONTAINS
                                  #:if space=="gs" and kind=="c3d" and kind2=="r3d"
                                     COMPLEX(KIND=dp), ALLOCATABLE, DIMENSION(:, :, :)  :: c_out
                                  #:endif
+                                 #:if (kind=="c3d" and kind2=="c1d") or (kind=="c1d" and kind2=="c3d")
+                                    REAL(KIND=dp), ALLOCATABLE, DIMENSION(:, :, :) :: half_r
+                                 #:endif
                                  INTEGER                                            ::  handle, handle2, out_unit
                                  LOGICAL                                            :: test
 
@@ -1302,7 +1305,14 @@ CONTAINS
                                        CALL fft_3d_local_inplace(FWFFT, pw1%pw_grid%npts, 1, .FALSE., pw2%array)
                                        pw2%array = pw2%array/REAL(PRODUCT(pw1%pw_grid%npts), KIND=dp)
                                     #:elif kind=="c3d" and kind2=="c1d"
-                                       CALL fft_3d_fw_with_layout(pw1%array, pw2%array, pw1%pw_grid%fft_grid)
+                                       IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
+                                          ALLOCATE (half_r(SIZE(pw1%array, 1), SIZE(pw1%array, 2), SIZE(pw1%array, 3)))
+                                          half_r(:, :, :) = REAL(pw1%array, KIND=dp)
+                                          CALL fft_3d_fw_r2c_with_layout(half_r, pw2%array, pw1%pw_grid%fft_grid)
+                                          DEALLOCATE (half_r)
+                                       ELSE
+                                          CALL fft_3d_fw_with_layout(pw1%array, pw2%array, pw1%pw_grid%fft_grid)
+                                       END IF
                                     #:elif kind=="r3d" and kind2=="c1d"
                                        CALL fft_3d_fw_r2c_with_layout(pw1%array, pw2%array, pw1%pw_grid%fft_grid)
                                     #:endif
@@ -1315,7 +1325,14 @@ CONTAINS
                                        pw2%array = REAL(c_out, KIND=dp)
                                        DEALLOCATE (c_out)
                                     #:elif kind=="c1d" and kind2=="c3d"
-                                       CALL fft_3d_bw_with_layout(pw1%array, pw2%array, pw1%pw_grid%fft_grid)
+                                       IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
+                                          ALLOCATE (half_r(SIZE(pw2%array, 1), SIZE(pw2%array, 2), SIZE(pw2%array, 3)))
+                                          CALL fft_3d_bw_c2r_with_layout(pw1%array, half_r, pw1%pw_grid%fft_grid)
+                                          pw2%array(:, :, :) = CMPLX(half_r, 0.0_dp, KIND=dp)
+                                          DEALLOCATE (half_r)
+                                       ELSE
+                                          CALL fft_3d_bw_with_layout(pw1%array, pw2%array, pw1%pw_grid%fft_grid)
+                                       END IF
                                     #:elif kind=="c1d" and kind2=="r3d"
                                        CALL fft_3d_bw_c2r_with_layout(pw1%array, pw2%array, pw1%pw_grid%fft_grid)
                                     #:endif
