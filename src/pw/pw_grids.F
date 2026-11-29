@@ -451,7 +451,7 @@ CONTAINS
       END IF
       CALL pw_grid_update_distribution(pw_grid)
 
-      CALL pw_grid_setup_internal(cell_hmat, cell_h_inv, cell_deth, pw_grid, &
+      CALL pw_grid_setup_internal(cell_h_inv, pw_grid, &
                                   blocked=blocked, ref_grid=ref_grid, iounit=iounit, &
                                   use_ray_distribution=use_ray)
 
@@ -493,9 +493,7 @@ CONTAINS
 ! **************************************************************************************************
 !> \brief sets up a pw_grid, needs valid bounds as input, it is up to you to
 !>      make sure of it using pw_grid_bounds_from_n
-!> \param cell_hmat ...
 !> \param cell_h_inv ...
-!> \param cell_deth ...
 !> \param pw_grid ...
 !> \param blocked ...
 !> \param ref_grid ...
@@ -515,10 +513,9 @@ CONTAINS
 !> \note
 !>      this is the function that should be used in the future
 ! **************************************************************************************************
-   SUBROUTINE pw_grid_setup_internal(cell_hmat, cell_h_inv, cell_deth, pw_grid, &
+   SUBROUTINE pw_grid_setup_internal(cell_h_inv, pw_grid, &
                                      blocked, ref_grid, iounit, use_ray_distribution)
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_hmat, cell_h_inv
-      REAL(KIND=dp), INTENT(IN)                          :: cell_deth
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_h_inv
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
       INTEGER, INTENT(in), OPTIONAL                      :: blocked
       TYPE(pw_grid_type), INTENT(in), OPTIONAL           :: ref_grid
@@ -532,9 +529,6 @@ CONTAINS
 !------------------------------------------------------------------------------
 
       CALL timeset(routineN, handle)
-
-      MARK_USED(cell_hmat)
-      MARK_USED(cell_deth)
 
       CPASSERT(pw_grid%ref_count > 0)
 
@@ -558,7 +552,7 @@ CONTAINS
       CALL pw_grid_allocate(pw_grid, pw_grid%ngpts_cut_local)
 
       ! Fill in the grid structure
-      CALL pw_grid_assign(cell_h_inv, pw_grid)
+      CALL pw_grid_assign(pw_grid)
 
       ! Sort g vector wrt length (only local for each processor)
       CALL pw_grid_sort(pw_grid, ref_grid)
@@ -882,9 +876,8 @@ CONTAINS
 !> \param h_inv ...
 !> \param pw_grid ...
 ! **************************************************************************************************
-   SUBROUTINE pw_grid_assign(h_inv, pw_grid)
+   SUBROUTINE pw_grid_assign(pw_grid)
 
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN), TARGET :: h_inv
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
 
       CHARACTER(len=*), PARAMETER                        :: routineN = 'pw_grid_assign'
@@ -899,8 +892,6 @@ CONTAINS
       REAL(KIND=dp)                                      :: info_cutoff
 
       CALL timeset(routineN, handle)
-
-      MARK_USED(h_inv)
 
       ! Single source of truth for the global grid bookkeeping.
       CALL fft_grid_get_info(pw_grid%fft_grid, info_npts, info_npts_gspace, info_half, &
