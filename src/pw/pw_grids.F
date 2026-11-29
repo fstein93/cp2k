@@ -37,17 +37,14 @@ MODULE pw_grids
    USE ISO_C_BINDING,                   ONLY: C_F_POINTER,&
                                               C_PTR
    USE fft_api,                         ONLY: &
-        fft_choose_proc_grid, fft_create_grid, fft_free_grid, fft_grid_compute_g_vectors, &
-        fft_grid_get_comm, &
-        fft_grid_get_g_hat, fft_grid_get_gsquared, fft_grid_get_index_to_g, &
-        fft_grid_get_g0_info, fft_grid_get_ghatmap, &
-        fft_grid_get_local_index_to_ref_grid, fft_grid_get_npts_gs_local, &
+        fft_choose_proc_grid, fft_create_grid, fft_free_grid, fft_grid_get_comm, &
+        fft_grid_get_ghatmap, fft_grid_get_local_index_to_ref_grid, &
         fft_grid_get_proc2local_rs, fft_grid_get_proc_grid, fft_grid_get_rays_per_process, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_prepare_ray_mapping, &
         fft_grid_set_spherical, fft_grid_use_ray_distribution, fft_grid_is_blocked, &
         fft_grid_distribute_g_space, fft_grid_get_pos_of_x, &
         fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info, &
-        fft_grid_materialize_g_arrays
+        fft_grid_materialize_g_arrays, fft_grid_change_cell
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE mathconstants,                   ONLY: twopi
@@ -1045,10 +1042,12 @@ CONTAINS
       END IF
       cell_h_inv = inv_3x3(cell_hmat)
 
-      CALL cell2grid(cell_hmat, cell_h_inv, cell_deth, pw_grid)
-
-      CALL fft_grid_compute_g_vectors(pw_grid%g_hat, cell_h_inv, pw_grid%g, &
-                                      gsquared=pw_grid%gsq)
+      ! Keep the C layout authoritative: update the cell and recreate the
+      ! C-owned g-space arrays, then refresh the Fortran views.
+      CALL fft_grid_change_cell(pw_grid%fft_grid, cell_h_inv, pw_grid%g, pw_grid%gsq, pw_grid%g_hat)
+      CPASSERT(SIZE(pw_grid%gsq) == pw_grid%ngpts_cut_local)
+      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
+                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
 
    END SUBROUTINE pw_grid_change
 
