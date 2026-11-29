@@ -923,6 +923,25 @@ void fft_grid_get_npts_global_F(const fft_grid_layout *fft_grid,
 }
 
 /*******************************************************************************
+ * \brief Update the cell metrics of a grid layout from cell_h_inv.
+ ******************************************************************************/
+void fft_grid_update_cell_F(fft_grid_layout *fft_grid,
+                            const double dh_inv[3][3]) {
+  grid_update_cell_info(fft_grid, dh_inv);
+}
+
+/*******************************************************************************
+ * \brief Get cell metrics in Fortran (column-major) convention.
+ ******************************************************************************/
+void fft_grid_get_cell_info_F(const fft_grid_layout *fft_grid, double *volume,
+                              double *dvolume, double *dr, double *dh,
+                              double *dh_inv, int *orthorhombic) {
+  bool ortho = false;
+  grid_get_cell_info(fft_grid, volume, dvolume, dr, dh, dh_inv, &ortho);
+  *orthorhombic = ortho ? 1 : 0;
+}
+
+/*******************************************************************************
  * \brief Get the cartesian communicator of the FFT grid.
  * \author Frederick Stein
  ******************************************************************************/

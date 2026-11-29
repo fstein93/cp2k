@@ -13,6 +13,7 @@
  ******************************************************************************/
 int fft_test_3d();
 int fft_test_gspace_consistency(void);
+int fft_test_cell_info_consistency(void);
 
 #endif /* FFT_GRID_TEST_H */
 
