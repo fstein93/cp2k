@@ -59,6 +59,7 @@ MODULE ewalds_multipole
    #:include "ewalds_multipole_sr.fypp"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
    PRIVATE
 
@@ -846,7 +847,7 @@ CONTAINS
             END IF
             CYCLE
          END IF
-         gauss = (rho0(lp, mp, np)*pw_grid%vol)**2/pw_grid%gsq(gpt)
+         gauss = (rho0(lp, mp, np)*fft_grid_get_volume(pw_grid%fft_grid))**2/pw_grid%gsq(gpt)
          IF (fft_grid_get_grid_span(pw_grid%fft_grid) == HALFSPACE) THEN
             IF (pw_grid%g_hat(3, gpt) == 0) gauss = 0.5_dp*gauss
          END IF
@@ -935,7 +936,7 @@ CONTAINS
             pv_tmp(3, 3) = pv_tmp(3, 3) + f0*pw_grid%g(3, gpt)*REAL(summe_st(3, gpt)*CONJG(summe_ef(gpt)), KIND=dp)
          END IF
       END DO
-      pref = fourpi/pw_grid%vol
+      pref = fourpi/fft_grid_get_volume(pw_grid%fft_grid)
       energy = energy*pref
 
       CALL structure_factor_deallocate(exp_igr)

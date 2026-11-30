@@ -62,6 +62,10 @@ MODULE voronoi_interface
 
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -488,15 +492,15 @@ CONTAINS
                U1 - L1 + 1, &
                U2 - L2 + 1, &
                U3 - L3 + 1, &
-               rspace_pw%pw_grid%dh(1, 1)*(U1 - L1 + 1), &
-               rspace_pw%pw_grid%dh(2, 1)*(U1 - L1 + 1), &
-               rspace_pw%pw_grid%dh(3, 1)*(U1 - L1 + 1), &
-               rspace_pw%pw_grid%dh(1, 2)*(U2 - L2 + 1), &
-               rspace_pw%pw_grid%dh(2, 2)*(U2 - L2 + 1), &
-               rspace_pw%pw_grid%dh(3, 2)*(U2 - L2 + 1), &
-               rspace_pw%pw_grid%dh(1, 3)*(U3 - L3 + 1), &
-               rspace_pw%pw_grid%dh(2, 3)*(U3 - L3 + 1), &
-               rspace_pw%pw_grid%dh(3, 3)*(U3 - L3 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 1, 1)*(U1 - L1 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 2, 1)*(U1 - L1 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 3, 1)*(U1 - L1 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 1, 2)*(U2 - L2 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 2, 2)*(U2 - L2 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 3, 2)*(U2 - L2 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 1, 3)*(U3 - L3 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 2, 3)*(U3 - L3 + 1), &
+               fft_grid_get_dh_ij(rspace_pw%pw_grid%fft_grid, 3, 3)*(U3 - L3 + 1), &
                cell%hmat(1, 1), &
                cell%hmat(2, 1), &
                cell%hmat(3, 1), &

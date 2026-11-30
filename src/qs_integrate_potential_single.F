@@ -77,6 +77,10 @@ MODULE qs_integrate_potential_single
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -267,11 +271,11 @@ CONTAINS
                                        my_virial_b=my_virial_b, use_subpatch=.TRUE., subpatch_pattern=0)
 
             force(ikind)%gth_ppl(:, iatom) = &
-               force(ikind)%gth_ppl(:, iatom) + force_a(:)*rho_rspace%pw_grid%dvol
+               force(ikind)%gth_ppl(:, iatom) + force_a(:)*fft_grid_get_dvolume(rho_rspace%pw_grid%fft_grid)
 
             IF (use_virial) THEN
-               virial%pv_ppl = virial%pv_ppl + my_virial_a*rho_rspace%pw_grid%dvol
-               virial%pv_virial = virial%pv_virial + my_virial_a*rho_rspace%pw_grid%dvol
+               virial%pv_ppl = virial%pv_ppl + my_virial_a*fft_grid_get_dvolume(rho_rspace%pw_grid%fft_grid)
+               virial%pv_virial = virial%pv_virial + my_virial_a*fft_grid_get_dvolume(rho_rspace%pw_grid%fft_grid)
                CPABORT("Virial not debuged for CORE_PPL")
             END IF
          END DO
@@ -494,11 +498,11 @@ CONTAINS
                                           my_virial_b=my_virial_b, use_subpatch=.TRUE., subpatch_pattern=0)
 
                force(ikind)%gth_nlcc(:, iatom) = &
-                  force(ikind)%gth_nlcc(:, iatom) + force_a(:)*rho_rspace%pw_grid%dvol
+                  force(ikind)%gth_nlcc(:, iatom) + force_a(:)*fft_grid_get_dvolume(rho_rspace%pw_grid%fft_grid)
 
                IF (use_virial) THEN
-                  virial%pv_nlcc = virial%pv_nlcc + my_virial_a*rho_rspace%pw_grid%dvol
-                  virial%pv_virial = virial%pv_virial + my_virial_a*rho_rspace%pw_grid%dvol
+                  virial%pv_nlcc = virial%pv_nlcc + my_virial_a*fft_grid_get_dvolume(rho_rspace%pw_grid%fft_grid)
+                  virial%pv_virial = virial%pv_virial + my_virial_a*fft_grid_get_dvolume(rho_rspace%pw_grid%fft_grid)
                END IF
             END DO
 

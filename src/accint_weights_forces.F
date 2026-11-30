@@ -67,6 +67,10 @@ MODULE accint_weights_forces
    USE xc_input_constants,              ONLY: skala_gapw_paw_one_center
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -185,13 +189,13 @@ CONTAINS
                CALL auxbas_pw_pool%give_back_pw(e_g_aux)
                CALL xc_pw_pool%give_back_pw(e_g_xc)
             END BLOCK
-            CALL pw_scale(e_force_rspace, e_force_rspace%pw_grid%dvol)
+            CALL pw_scale(e_force_rspace, fft_grid_get_dvolume(e_force_rspace%pw_grid%fft_grid))
             ! integrate energy field to get force
             CALL gauss_grid_force(e_force_rspace, qs_env, oweight, calpha, cvalue, aforce, avirial)
             !
             CALL auxbas_pw_pool%give_back_pw(e_force_rspace)
          ELSE
-            CALL pw_scale(e_rspace, e_rspace%pw_grid%dvol)
+            CALL pw_scale(e_rspace, fft_grid_get_dvolume(e_rspace%pw_grid%fft_grid))
             CALL gauss_grid_force(e_rspace, qs_env, oweight, calpha, cvalue, aforce, avirial)
          END IF
 

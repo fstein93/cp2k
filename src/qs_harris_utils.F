@@ -57,6 +57,10 @@ MODULE qs_harris_utils
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -610,7 +614,7 @@ CONTAINS
       IF (ASSOCIATED(vxc_rspace)) THEN
          DO ispin = 1, nspins
             CALL pw_transfer(vxc_rspace(ispin), harris_env%vxc_rspace(ispin))
-            CALL pw_scale(harris_env%vxc_rspace(ispin), vxc_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(harris_env%vxc_rspace(ispin), fft_grid_get_dvolume(vxc_rspace(ispin)%pw_grid%fft_grid))
          END DO
       ELSE
          DO ispin = 1, nspins

@@ -38,6 +38,10 @@ MODULE fde_methods
    USE xc,                              ONLY: xc_vxc_pw_create
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -316,7 +320,7 @@ CONTAINS
       U2 = pw%pw_grid%bounds(2, 2)
       L3 = pw%pw_grid%bounds(1, 3)
       U3 = pw%pw_grid%bounds(2, 3)
-      dvol = pw%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(pw%pw_grid%fft_grid)
 
       group = pw%pw_grid%para%group
       mepos = pw%pw_grid%para%group%mepos
@@ -365,15 +369,15 @@ CONTAINS
 
             IF (mepos == dest) THEN
                DO I3 = L3, U3
-                  x = pw%pw_grid%dh(1, 1)*(I1 - L1) &
-                      + pw%pw_grid%dh(2, 1)*(I2 - L2) &
-                      + pw%pw_grid%dh(3, 1)*(I3 - L3)
-                  y = pw%pw_grid%dh(1, 2)*(I1 - L1) &
-                      + pw%pw_grid%dh(2, 2)*(I2 - L2) &
-                      + pw%pw_grid%dh(3, 2)*(I3 - L3)
-                  z = pw%pw_grid%dh(1, 3)*(I1 - L1) &
-                      + pw%pw_grid%dh(2, 3)*(I2 - L2) &
-                      + pw%pw_grid%dh(3, 3)*(I3 - L3)
+                  x = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 1)*(I1 - L1) &
+                      + fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 1)*(I2 - L2) &
+                      + fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 1)*(I3 - L3)
+                  y = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 2)*(I1 - L1) &
+                      + fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 2)*(I2 - L2) &
+                      + fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 2)*(I3 - L3)
+                  z = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 3)*(I1 - L1) &
+                      + fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 3)*(I2 - L2) &
+                      + fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 3)*(I3 - L3)
                   IF (write_value) THEN
                      WRITE (unit_nr, '(3F16.8,2ES20.10E3)') x, y, z, dvol, buf(I3)
                   ELSE

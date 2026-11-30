@@ -62,6 +62,10 @@ MODULE qs_ks_reference
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -153,7 +157,7 @@ CONTAINS
       CALL pw_poisson_solve(poisson_env, rho_tot_gspace, ehartree, &
                             v_hartree_gspace, h_stress=h_stress, rho_core=rho_core)
       CALL pw_transfer(v_hartree_gspace, v_hartree_rspace)
-      CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+      CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
 
       CALL auxbas_pw_pool%give_back_pw(v_hartree_gspace)
       CALL auxbas_pw_pool%give_back_pw(rho_tot_gspace)
@@ -263,10 +267,10 @@ CONTAINS
       IF (ASSOCIATED(v_rspace)) THEN
          DO ispin = 1, nspins
             CALL pw_transfer(v_rspace(ispin), vxc_rspace(ispin))
-            CALL pw_scale(vxc_rspace(ispin), v_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(vxc_rspace(ispin), fft_grid_get_dvolume(v_rspace(ispin)%pw_grid%fft_grid))
             IF (ASSOCIATED(v_tau_rspace)) THEN
                CALL pw_transfer(v_tau_rspace(ispin), vtau_rspace(ispin))
-               CALL pw_scale(vtau_rspace(ispin), v_tau_rspace(ispin)%pw_grid%dvol)
+               CALL pw_scale(vtau_rspace(ispin), fft_grid_get_dvolume(v_tau_rspace(ispin)%pw_grid%fft_grid))
             END IF
          END DO
       ELSE
@@ -277,14 +281,14 @@ CONTAINS
       IF (ASSOCIATED(v_admm_rspace)) THEN
          DO ispin = 1, nspins
             CALL pw_transfer(v_admm_rspace(ispin), vadmm_rspace(ispin))
-            CALL pw_scale(vadmm_rspace(ispin), vadmm_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(vadmm_rspace(ispin), fft_grid_get_dvolume(vadmm_rspace(ispin)%pw_grid%fft_grid))
          END DO
       END IF
       IF (PRESENT(vadmm_tau_rspace)) THEN
          IF (ASSOCIATED(v_admm_tau_rspace)) THEN
             DO ispin = 1, nspins
                CALL pw_transfer(v_admm_tau_rspace(ispin), vadmm_tau_rspace(ispin))
-               CALL pw_scale(vadmm_tau_rspace(ispin), vadmm_tau_rspace(ispin)%pw_grid%dvol)
+               CALL pw_scale(vadmm_tau_rspace(ispin), fft_grid_get_dvolume(vadmm_tau_rspace(ispin)%pw_grid%fft_grid))
             END DO
          END IF
       END IF

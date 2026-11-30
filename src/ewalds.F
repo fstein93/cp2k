@@ -45,6 +45,7 @@ MODULE ewalds
 #include "./base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
    LOGICAL, PRIVATE, PARAMETER :: debug_this_module = .TRUE.
    CHARACTER(len=*), PARAMETER, PRIVATE :: moduleN = 'ewalds'
@@ -194,7 +195,7 @@ CONTAINS
       END DO
       CALL group%sum(summe)
 
-      pref = fourpi/pw_grid%vol
+      pref = fourpi/fft_grid_get_volume(pw_grid%fft_grid)
 
       ! looping over the positive g-vectors
       DO gpt = 1, pw_grid%ngpts_cut_local
@@ -209,7 +210,7 @@ CONTAINS
 
          IF (pw_grid%gsq(gpt) <= 1.0E-10_dp) CYCLE
 
-         gauss = (rho0(lp, mp, np)*pw_grid%vol)**2/pw_grid%gsq(gpt)
+         gauss = (rho0(lp, mp, np)*fft_grid_get_volume(pw_grid%fft_grid))**2/pw_grid%gsq(gpt)
          ! The FFT backend stores the complete z=0 plane; reproduce the legacy
          ! half-space convention (half of the z=0 plane) used by this direct
          ! g-space sum so that results are unchanged.

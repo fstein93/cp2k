@@ -65,6 +65,10 @@ MODULE qs_harris_methods
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -133,7 +137,7 @@ CONTAINS
       CALL auxbas_pw_pool%create_pw(core_rspace)
       CALL pw_transfer(rho_core, core_rspace)
 
-      dvol = harris_env%vh_rspace%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(harris_env%vh_rspace%pw_grid%fft_grid)
       eh = 0.0_dp
       DO ispin = 1, nspins
          eh = eh + pw_integral_ab(rho_r(ispin), harris_env%vh_rspace)/dvol
@@ -147,7 +151,7 @@ CONTAINS
       IF (ASSOCIATED(harris_env%vxc_rspace)) THEN
          DO ispin = 1, nspins
             vxc = vxc + pw_integral_ab(rho_r(ispin), harris_env%vxc_rspace(ispin))/ &
-                  harris_env%vxc_rspace(ispin)%pw_grid%dvol
+                  fft_grid_get_dvolume(harris_env%vxc_rspace(ispin)%pw_grid%fft_grid)
          END DO
       END IF
       energy%exc_correction = exc - vxc
@@ -395,7 +399,7 @@ CONTAINS
       CALL pw_poisson_solve(poisson_env, rhoh_tot_gspace, ehartree, vhout_gspace)
       !
       CALL pw_transfer(vhout_gspace, vhout_rspace)
-      CALL pw_scale(vhout_rspace, vhout_rspace%pw_grid%dvol)
+      CALL pw_scale(vhout_rspace, fft_grid_get_dvolume(vhout_rspace%pw_grid%fft_grid))
 
       IF (debug_forces) fodeb(1:3) = force(1)%rho_core(1:3, 1)
       CALL integrate_v_core_rspace(vhout_rspace, qs_env)
@@ -441,7 +445,7 @@ CONTAINS
       DO ispin = 1, nspins
          CALL pw_copy(vhout_rspace, fhxc_rspace(ispin))
          IF (ASSOCIATED(fxc)) THEN
-            CALL pw_scale(fxc(ispin), fxc(ispin)%pw_grid%dvol)
+            CALL pw_scale(fxc(ispin), fft_grid_get_dvolume(fxc(ispin)%pw_grid%fft_grid))
             CALL pw_axpy(fxc(ispin), fhxc_rspace(ispin))
          END IF
       END DO

@@ -85,6 +85,10 @@ MODULE qs_linres_epr_nablavks
    USE util,                            ONLY: get_limit
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -244,7 +248,7 @@ CONTAINS
       CALL qs_rho_get(nablavks_set(3, 1)%rho, rho_r=rho_r)
       pwz => rho_r(1)
 
-      roffset = -REAL(MODULO(pwx%pw_grid%npts, 2), dp)*pwx%pw_grid%dr/2.0_dp
+      roffset = -REAL(MODULO(pwx%pw_grid%npts, 2), dp)*fft_grid_get_dr(pwx%pw_grid%fft_grid)/2.0_dp
 
 !   -------------------------------------
 !   Get grids / atom info
@@ -623,9 +627,9 @@ CONTAINS
                   DO ix = bo(1, 1), bo(2, 1)
                      DO iy = bo(1, 2), bo(2, 2)
                         DO iz = bo(1, 3), bo(2, 3)
-                           rpoint = [REAL(ix, dp)*pwx%pw_grid%dr(1), &
-                                     REAL(iy, dp)*pwx%pw_grid%dr(2), &
-                                     REAL(iz, dp)*pwx%pw_grid%dr(3)]
+                           rpoint = [REAL(ix, dp)*fft_grid_get_dr_i(pwx%pw_grid%fft_grid, 1), &
+                                     REAL(iy, dp)*fft_grid_get_dr_i(pwx%pw_grid%fft_grid, 2), &
+                                     REAL(iz, dp)*fft_grid_get_dr_i(pwx%pw_grid%fft_grid, 3)]
                            rpoint = rpoint + roffset
                            rap = rpoint - ratom
                            rap(1) = MODULO(rap(1), cell%hmat(1, 1)) - cell%hmat(1, 1)/2._dp

@@ -119,6 +119,10 @@ MODULE qs_vxc_atom
                                               xc_rho_set_update
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -2064,7 +2068,7 @@ CONTAINS
                         smooth_kin_adjoint_storage)
             smooth_grid_contraction = 0.0_dp
             DO ispin = 1, nspins
-               smooth_grid_contraction = smooth_grid_contraction + smooth_rho_r(1)%pw_grid%dvol* &
+               smooth_grid_contraction = smooth_grid_contraction + fft_grid_get_dvolume(smooth_rho_r(1)%pw_grid%fft_grid)* &
                                          (SUM(smooth_vxc_rho(ispin)%array* &
                                               smooth_rho_r(ispin)%array) + &
                                           SUM(smooth_vxc_tau(ispin)%array* &
@@ -2935,7 +2939,7 @@ CONTAINS
       IF (PRESENT(indices_only)) build_weights = .NOT. indices_only
       wrap_grid = ANY(cell%perd == 0)
       IF (PRESENT(wrap_auxiliary_cell)) wrap_grid = wrap_auxiliary_cell
-      relative = MATMUL(pw_grid%dh_inv, point)
+      relative = MATMUL(fft_grid_get_dh_inv(pw_grid%fft_grid), point)
       DO idir = 1, 3
          IF (cell%perd(idir) == 1 .OR. wrap_grid) THEN
             relative(idir) = MODULO(relative(idir), REAL(pw_grid%npts(idir), KIND=dp))
@@ -3268,7 +3272,7 @@ CONTAINS
 
       wrap_grid = ANY(cell%perd == 0)
       IF (PRESENT(wrap_auxiliary_cell)) wrap_grid = wrap_auxiliary_cell
-      relative = MATMUL(pw_grid%dh_inv, point)
+      relative = MATMUL(fft_grid_get_dh_inv(pw_grid%fft_grid), point)
       DO idir = 1, 3
          IF (cell%perd(idir) == 1 .OR. wrap_grid) THEN
             relative(idir) = MODULO(relative(idir), REAL(pw_grid%npts(idir), KIND=dp))
@@ -3342,7 +3346,7 @@ CONTAINS
 
       wrap_grid = ANY(cell%perd == 0)
       IF (PRESENT(wrap_auxiliary_cell)) wrap_grid = wrap_auxiliary_cell
-      relative = MATMUL(pw_grid%dh_inv, point)
+      relative = MATMUL(fft_grid_get_dh_inv(pw_grid%fft_grid), point)
       DO idir = 1, 3
          IF (cell%perd(idir) == 1 .OR. wrap_grid) THEN
             relative(idir) = MODULO(relative(idir), REAL(pw_grid%npts(idir), KIND=dp))
@@ -3392,7 +3396,7 @@ CONTAINS
             END DO
          END DO
       END DO
-      gradient = MATMUL(TRANSPOSE(pw_grid%dh_inv), gradient_relative)
+      gradient = MATMUL(TRANSPOSE(fft_grid_get_dh_inv(pw_grid%fft_grid)), gradient_relative)
 
    END FUNCTION interpolate_native_grid_gradient
 

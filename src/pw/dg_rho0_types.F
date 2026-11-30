@@ -23,6 +23,7 @@ MODULE dg_rho0_types
    USE pw_types,                        ONLY: pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
 
    PRIVATE
@@ -235,7 +236,7 @@ CONTAINS
             np = pw_grid_map_pos(ghat(3), pw_grid%npts(3))
             nn = pw_grid_map_neg(ghat(3), pw_grid%npts(3))
 
-            e_gsq = EXP(-const*pw_grid%gsq(gpt))/pw_grid%vol
+            e_gsq = EXP(-const*pw_grid%gsq(gpt))/fft_grid_get_volume(pw_grid%fft_grid)
 
             lp = lp + bds(1, 1)
             mp = mp + bds(1, 2)

@@ -40,6 +40,10 @@ MODULE dirichlet_bc_methods
    USE rs_methods,                      ONLY: setup_grid_axes
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
    CHARACTER(len=*), PARAMETER, PRIVATE :: moduleN = 'dirichlet_bc_methods'
@@ -95,7 +99,7 @@ CONTAINS
          unit_nr = -1
       END IF
 
-      dr = pw_pool%pw_grid%dr
+      dr = fft_grid_get_dr(pw_pool%pw_grid%fft_grid)
       npts = pw_pool%pw_grid%npts
       cell_xtnts = 0.0_dp
       cell_xtnts(2, 1) = npts(1)*dr(1)

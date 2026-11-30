@@ -32,6 +32,10 @@ MODULE qs_elf_methods
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -136,7 +140,7 @@ CONTAINS
          ELSE
             deriv_pw = .FALSE.
             IF (deriv_pw) THEN
-               udvol = 1.0_dp/rho_r%pw_grid%dvol
+               udvol = 1.0_dp/fft_grid_get_dvolume(rho_r%pw_grid%fft_grid)
                DO idir = 1, 3
                   CALL pw_transfer(rho_r, tmp_g)
                   CALL pw_derive(tmp_g, nd(:, idir))

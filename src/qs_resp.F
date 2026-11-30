@@ -85,6 +85,10 @@ MODULE qs_resp
    USE uff_vdw_radii_table,             ONLY: get_uff_vdw_radius
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -799,8 +803,8 @@ CONTAINS
       bo = v_hartree_pw%pw_grid%bounds_local
       gbo = v_hartree_pw%pw_grid%bounds
       np = v_hartree_pw%pw_grid%npts
-      dh = v_hartree_pw%pw_grid%dh
-      dvol = v_hartree_pw%pw_grid%dvol
+      dh = fft_grid_get_dh(v_hartree_pw%pw_grid%fft_grid)
+      dvol = fft_grid_get_dvolume(v_hartree_pw%pw_grid%fft_grid)
       nkind = SIZE(atomic_kind_set)
 
       ALLOCATE (dist(natom))
@@ -1050,7 +1054,7 @@ CONTAINS
 
       bo = v_hartree_pw%pw_grid%bounds_local
       gbo = v_hartree_pw%pw_grid%bounds
-      dh = v_hartree_pw%pw_grid%dh
+      dh = fft_grid_get_dh(v_hartree_pw%pw_grid%fft_grid)
       natom = SIZE(particles%els)
       nkind = SIZE(atomic_kind_set)
 
@@ -1180,7 +1184,7 @@ CONTAINS
 
       NULLIFY (v_hartree_pw)
       CALL get_qs_env(qs_env, v_hartree_rspace=v_hartree_pw)
-      dvol = v_hartree_pw%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(v_hartree_pw%pw_grid%fft_grid)
       ALLOCATE (vhartree(resp_env%npoints_proc))
       vhartree = 0.0_dp
 
@@ -1245,7 +1249,7 @@ CONTAINS
                       particle_set=particle_set, v_hartree_rspace=v_hartree_pw)
       conv = cp_unit_from_cp2k(1.0_dp, "angstrom")
       gbo = v_hartree_pw%pw_grid%bounds
-      dh = v_hartree_pw%pw_grid%dh
+      dh = fft_grid_get_dh(v_hartree_pw%pw_grid%fft_grid)
       nobjects = SIZE(particle_set) + resp_env%npoints
 
       resp_section => section_vals_get_subs_vals(input, "PROPERTIES%RESP")
@@ -1722,7 +1726,7 @@ CONTAINS
                             vhartree=v_resp_gspace)
       CALL pw_zero(v_resp_rspace)
       CALL pw_transfer(v_resp_gspace, v_resp_rspace)
-      dvol = v_resp_rspace%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(v_resp_rspace%pw_grid%fft_grid)
       CALL pw_scale(v_resp_rspace, dvol)
       CALL pw_scale(v_resp_rspace, -normalize_factor)
       ! REPEAT: correct for offset, take into account that potentials have reverse sign

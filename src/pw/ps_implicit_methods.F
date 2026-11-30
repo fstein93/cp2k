@@ -54,6 +54,10 @@ MODULE ps_implicit_methods
                                               pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
    CHARACTER(len=*), PARAMETER, PRIVATE :: moduleN = 'ps_implicit_methods'
@@ -1862,7 +1866,7 @@ CONTAINS
 
       pw_grid => v%pw_grid
 
-      dvol = pw_grid%dvol
+      dvol = fft_grid_get_dvolume(pw_grid%fft_grid)
 
 ! E_H = \frac{1}{2} * \int \rho * v dr + \frac{1}{8 \pi} * \int Btxlambda * v dr
 ! the sign of the second term depends on the sign chosen for the Lagrange multiplier
@@ -1911,7 +1915,7 @@ CONTAINS
 
       CALL timeset(routineN, handle)
 
-      vol = pw_pool%pw_grid%vol
+      vol = fft_grid_get_volume(pw_pool%pw_grid%fft_grid)
 
 ! evaluate \Delta^-1(res) = \Delta^-1 (g - \Delta(v_new) - P(v_new) + Bt \lambda)
       CALL apply_inv_laplace_operator_fft(pw_pool, green, res_new, QAinvxres_new)
@@ -1962,7 +1966,7 @@ CONTAINS
 
       CALL timeset(routineN, handle)
 
-      vol = pw_pool%pw_grid%vol
+      vol = fft_grid_get_volume(pw_pool%pw_grid%fft_grid)
 
 ! evaluate \Delta^-1(res) = \Delta^-1 (g - \Delta(v_new) - P(v_new) + Bt \lambda)
       CALL apply_inv_laplace_operator_dct(pw_pool, green, res_new, QAinvxres_new)

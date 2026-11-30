@@ -68,6 +68,10 @@ MODULE qmmm_image_charge
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -729,7 +733,7 @@ CONTAINS
       CALL pw_poisson_solve(poisson_env, rho_gb, vhartree=vb_gspace)
       CALL pw_zero(vb_rspace)
       CALL pw_transfer(vb_gspace, vb_rspace)
-      CALL pw_scale(vb_rspace, vb_rspace%pw_grid%dvol)
+      CALL pw_scale(vb_rspace, fft_grid_get_dvolume(vb_rspace%pw_grid%fft_grid))
 
       DO iatom = 1, natom
          !calculate integral vb_rspace*ga
@@ -903,7 +907,7 @@ CONTAINS
 
       CALL pw_zero(v_metal_rspace)
       CALL pw_transfer(v_metal_gspace, v_metal_rspace)
-      CALL pw_scale(v_metal_rspace, v_metal_rspace%pw_grid%dvol)
+      CALL pw_scale(v_metal_rspace, fft_grid_get_dvolume(v_metal_rspace%pw_grid%fft_grid))
       CALL v_metal_gspace%release()
       CALL rho_metal%release()
 

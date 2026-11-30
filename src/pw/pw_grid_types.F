@@ -51,11 +51,6 @@ MODULE pw_grid_types
       INTEGER :: ngpts_cut_local = 0 ! # grid points within cutoff
       INTEGER, DIMENSION(2, 3) :: bounds_local = 0 ! bounds on local process
       INTEGER, DIMENSION(3) :: npts_local = 0 ! local version of npts
-      REAL(KIND=dp), DIMENSION(3) :: dr = 0.0_dp ! grid spacing
-      REAL(KIND=dp), DIMENSION(3, 3) :: dh = 0.0_dp ! incremental cell matrix
-      REAL(KIND=dp), DIMENSION(3, 3) :: dh_inv = 0.0_dp ! inverse incremental cell matrix
-      LOGICAL :: orthorhombic = .TRUE. ! cell symmetry
-      REAL(KIND=dp) :: dvol = 0.0_dp, vol = 0.0_dp ! volume element, volume
       TYPE(pw_para_type) :: para = pw_para_type() ! information on parallelisation
       REAL(KIND=dp), DIMENSION(:, :), POINTER, CONTIGUOUS :: g => NULL() ! grid point vectors
       REAL(KIND=dp), DIMENSION(:), POINTER, CONTIGUOUS :: gsq => NULL() ! squared vector lengths

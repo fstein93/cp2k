@@ -74,6 +74,10 @@ MODULE qmmm_gpw_forces
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -650,7 +654,7 @@ CONTAINS
             alpha = alpha*alpha
             height = pgf%Ak(IGauss)
             ilevel = pgf%grid_level(IGauss)
-            dvol = grids(ilevel)%pw_grid%dvol
+            dvol = fft_grid_get_dvolume(grids(ilevel)%pw_grid%fft_grid)
             bo = grids(ilevel)%pw_grid%bounds_local
             ALLOCATE (xdat(2, bo(1, 1):bo(2, 1)))
             ALLOCATE (ydat(2, bo(1, 2):bo(2, 2)))
@@ -832,10 +836,10 @@ CONTAINS
       NULLIFY (grid)
       ALLOCATE (LForces(3, num_mm_atoms))
       LForces = 0.0_dp
-      dr1c = cgrid%pw_grid%dr(1)
-      dr2c = cgrid%pw_grid%dr(2)
-      dr3c = cgrid%pw_grid%dr(3)
-      dvol = cgrid%pw_grid%dvol
+      dr1c = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 1)
+      dr2c = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 2)
+      dr3c = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 3)
+      dvol = fft_grid_get_dvolume(cgrid%pw_grid%fft_grid)
       gbo = cgrid%pw_grid%bounds
       bo = cgrid%pw_grid%bounds_local
       grid => cgrid%array
@@ -845,9 +849,9 @@ CONTAINS
          pw => per_pot%TabLR
          grid2 => pw%array(:, :, :)
          npts = pw%pw_grid%npts
-         dr1 = pw%pw_grid%dr(1)
-         dr2 = pw%pw_grid%dr(2)
-         dr3 = pw%pw_grid%dr(3)
+         dr1 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 1)
+         dr2 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 2)
+         dr3 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 3)
          dr1i = 1.0_dp/dr1
          dr2i = 1.0_dp/dr2
          dr3i = 1.0_dp/dr3
@@ -898,7 +902,7 @@ CONTAINS
                xs2 = REAL(my_j, dp)*dr2c
                rv3 = rt3 - xs3
                vec(3) = rv3
-               ivec(3) = FLOOR(vec(3)/pw%pw_grid%dr(3))
+               ivec(3) = FLOOR(vec(3)/fft_grid_get_dr_i(pw%pw_grid%fft_grid, 3))
                ik1 = MODULO(ivec(3) - 1, npts(3)) + 1
                ik2 = MODULO(ivec(3), npts(3)) + 1
                ik3 = MODULO(ivec(3) + 1, npts(3)) + 1
@@ -929,7 +933,7 @@ CONTAINS
                   xs1 = REAL(my_i, dp)*dr1c
                   rv2 = rt2 - xs2
                   vec(2) = rv2
-                  ivec(2) = FLOOR(vec(2)/pw%pw_grid%dr(2))
+                  ivec(2) = FLOOR(vec(2)/fft_grid_get_dr_i(pw%pw_grid%fft_grid, 2))
                   ij1 = MODULO(ivec(2) - 1, npts(2)) + 1
                   ij2 = MODULO(ivec(2), npts(2)) + 1
                   ij3 = MODULO(ivec(2) + 1, npts(2)) + 1
@@ -958,7 +962,7 @@ CONTAINS
                   DO i = bo(1, 1), bo(2, 1)
                      rv1 = rt1 - xs1
                      vec(1) = rv1
-                     ivec(1) = FLOOR(vec(1)/pw%pw_grid%dr(1))
+                     ivec(1) = FLOOR(vec(1)/fft_grid_get_dr_i(pw%pw_grid%fft_grid, 1))
                      ii1 = MODULO(ivec(1) - 1, npts(1)) + 1
                      ii2 = MODULO(ivec(1), npts(1)) + 1
                      ii3 = MODULO(ivec(1) + 1, npts(1)) + 1
@@ -1189,10 +1193,10 @@ CONTAINS
       n1 = cgrid%pw_grid%npts(1)
       n2 = cgrid%pw_grid%npts(2)
       n3 = cgrid%pw_grid%npts(3)
-      dr1 = cgrid%pw_grid%dr(1)
-      dr2 = cgrid%pw_grid%dr(2)
-      dr3 = cgrid%pw_grid%dr(3)
-      dvol = cgrid%pw_grid%dvol
+      dr1 = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 1)
+      dr2 = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 2)
+      dr3 = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 3)
+      dvol = fft_grid_get_dvolume(cgrid%pw_grid%fft_grid)
       gbo = cgrid%pw_grid%bounds
       bo = cgrid%pw_grid%bounds_local
       grid => cgrid%array

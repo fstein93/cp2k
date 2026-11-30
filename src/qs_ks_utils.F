@@ -140,6 +140,10 @@ MODULE qs_ks_utils
    USE xc_rho_cflags_types,             ONLY: xc_rho_cflags_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -449,13 +453,14 @@ CONTAINS
                DO ispin = 1, Nspin
                   CALL dbcsr_set(matrix_h(ispin)%matrix, 0.0_dp)
                   ! use a work_v_rspace
-                  CALL pw_axpy(vxc(ispin), work_v_rspace, energy_scaling(iterm)*vxc(ispin)%pw_grid%dvol, 0.0_dp)
+                  CALL pw_axpy(vxc(ispin), work_v_rspace, &
+                       energy_scaling(iterm)*fft_grid_get_dvolume(vxc(ispin)%pw_grid%fft_grid), 0.0_dp)
                   CALL integrate_v_rspace(v_rspace=work_v_rspace, pmat=matrix_p(ispin), hmat=matrix_h(ispin), &
                                           qs_env=qs_env, calculate_forces=calculate_forces, gapw=gapw)
                   CALL auxbas_pw_pool%give_back_pw(vxc(ispin))
                   IF (ASSOCIATED(vxc_tau)) THEN
                      CALL pw_axpy(vxc_tau(ispin), work_v_rspace, &
-                                  energy_scaling(iterm)*vxc_tau(ispin)%pw_grid%dvol, 0.0_dp)
+                                  energy_scaling(iterm)*fft_grid_get_dvolume(vxc_tau(ispin)%pw_grid%fft_grid), 0.0_dp)
                      CALL integrate_v_rspace(v_rspace=work_v_rspace, pmat=matrix_p(ispin), hmat=matrix_h(ispin), &
                                              qs_env=qs_env, calculate_forces=.FALSE., gapw=gapw, compute_tau=.TRUE.)
                      CALL auxbas_pw_pool%give_back_pw(vxc_tau(ispin))
@@ -842,7 +847,7 @@ CONTAINS
          energy%hartree = energy%hartree - dft_control%sic_scaling_a*ener
          IF (.NOT. just_energy) THEN
             CALL pw_transfer(work_v_gspace, work_v_rspace)
-            CALL pw_scale(work_v_rspace, -dft_control%sic_scaling_a*work_v_rspace%pw_grid%dvol)
+            CALL pw_scale(work_v_rspace, -dft_control%sic_scaling_a*fft_grid_get_dvolume(work_v_rspace%pw_grid%fft_grid))
             CALL dbcsr_set(orb_h, 0.0_dp)
          END IF
 
@@ -856,7 +861,7 @@ CONTAINS
                                   weights=weights, pw_pool=xc_pw_pool, &
                                   compute_virial=compute_virial, virial_xc=virial_xc_tmp)
             ! add to the existing work_v_rspace
-            CALL pw_axpy(vxc(1), work_v_rspace, -dft_control%sic_scaling_b*vxc(1)%pw_grid%dvol)
+            CALL pw_axpy(vxc(1), work_v_rspace, -dft_control%sic_scaling_b*fft_grid_get_dvolume(vxc(1)%pw_grid%fft_grid))
          END IF
          energy%exc = energy%exc - dft_control%sic_scaling_b*exc
 
@@ -1026,7 +1031,7 @@ CONTAINS
          CALL pw_transfer(work_v, v_sic_rspace)
          ! also take into account the scaling (in addition to the volume element)
          CALL pw_scale(v_sic_rspace, &
-                       dft_control%sic_scaling_a*v_sic_rspace%pw_grid%dvol)
+                       dft_control%sic_scaling_a*fft_grid_get_dvolume(v_sic_rspace%pw_grid%fft_grid))
       END IF
 
       CALL auxbas_pw_pool%give_back_pw(work_rho)
@@ -1475,7 +1480,7 @@ CONTAINS
                                  gapw=gapw)
          ! scale by the volume element... should really become part of integrate_v_rspace
          DO img = 1, SIZE(matrix_ks, 2)
-            CALL dbcsr_scale(matrix_vxc(ispin, img)%matrix, v_rspace(ispin)%pw_grid%dvol)
+            CALL dbcsr_scale(matrix_vxc(ispin, img)%matrix, fft_grid_get_dvolume(v_rspace(ispin)%pw_grid%fft_grid))
          END DO
       END DO
 
@@ -1601,7 +1606,7 @@ CONTAINS
             IF (gapw_composite_reference) THEN
                ! The direct AO diagnostic uses the full ORB basis. The reconstructed path uses
                ! the soft basis here and adds the hard-minus-soft adjoint through update_ks_atom.
-               CALL pw_scale(v_rspace_new(ispin), v_rspace_new(ispin)%pw_grid%dvol)
+               CALL pw_scale(v_rspace_new(ispin), fft_grid_get_dvolume(v_rspace_new(ispin)%pw_grid%fft_grid))
                rho_ao => rho_ao_kp(ispin, :)
                ksmat => ks_matrix(ispin, :)
                CALL integrate_v_rspace(v_rspace=v_rspace_new(ispin), &
@@ -1614,7 +1619,7 @@ CONTAINS
                ! SIC not implemented (or at least not tested)
                CPASSERT(dft_control%sic_method_id == sic_none)
                !Only the xc potential, because it has to be integrated with the soft basis
-               CALL pw_scale(v_rspace_new(ispin), v_rspace_new(ispin)%pw_grid%dvol)
+               CALL pw_scale(v_rspace_new(ispin), fft_grid_get_dvolume(v_rspace_new(ispin)%pw_grid%fft_grid))
 
                ! add the xc  part due to v_rspace soft
                rho_ao => rho_ao_kp(ispin, :)
@@ -1629,7 +1634,7 @@ CONTAINS
                CALL pw_copy(v_rspace, v_rspace_new(ispin))
             ELSE
                ! Add v_hartree + v_xc = v_rspace_new
-               CALL pw_axpy(v_rspace, v_rspace_new(ispin), 1.0_dp, v_rspace_new(ispin)%pw_grid%dvol)
+               CALL pw_axpy(v_rspace, v_rspace_new(ispin), 1.0_dp, fft_grid_get_dvolume(v_rspace_new(ispin)%pw_grid%fft_grid))
             END IF ! gapw_xc
             IF (dft_control%qs_control%ddapc_explicit_potential) THEN
                IF (dft_control%qs_control%ddapc_restraint_is_spin) THEN
@@ -1671,7 +1676,7 @@ CONTAINS
             ! (vhartree + v_eps); v_eps is nonzero only if the dielectric constant is defind as a function
             ! of the charge density
             IF (poisson_env%parameters%solver == pw_poisson_implicit) THEN
-               dvol = poisson_env%implicit_env%v_eps%pw_grid%dvol
+               dvol = fft_grid_get_dvolume(poisson_env%implicit_env%v_eps%pw_grid%fft_grid)
                CALL pw_axpy(poisson_env%implicit_env%v_eps, v_rspace_new(ispin), dvol)
             END IF
             ! Add SCCS contribution
@@ -1685,7 +1690,7 @@ CONTAINS
             END IF
             IF (do_ppl) THEN
                CPASSERT(.NOT. gapw)
-               CALL pw_axpy(vppl_rspace, v_rspace_new(ispin), vppl_rspace%pw_grid%dvol)
+               CALL pw_axpy(vppl_rspace, v_rspace_new(ispin), fft_grid_get_dvolume(vppl_rspace%pw_grid%fft_grid))
             END IF
             ! the electrostatic sic contribution
             SELECT CASE (dft_control%sic_method_id)
@@ -1704,7 +1709,8 @@ CONTAINS
             END SELECT
             ! DFT embedding
             IF (dft_control%apply_embed_pot) THEN
-               CALL pw_axpy(v_rspace_embed(ispin), v_rspace_new(ispin), v_rspace_embed(ispin)%pw_grid%dvol)
+               CALL pw_axpy(v_rspace_embed(ispin), v_rspace_new(ispin), &
+                    fft_grid_get_dvolume(v_rspace_embed(ispin)%pw_grid%fft_grid))
                CALL auxbas_pw_pool%give_back_pw(v_rspace_embed(ispin))
             END IF
             IF (lrigpw) THEN
@@ -1799,7 +1805,7 @@ CONTAINS
             END IF
             ! extra contribution attributed to the dependency of the dielectric constant to the charge density
             IF (poisson_env%parameters%solver == pw_poisson_implicit) THEN
-               dvol = poisson_env%implicit_env%v_eps%pw_grid%dvol
+               dvol = fft_grid_get_dvolume(poisson_env%implicit_env%v_eps%pw_grid%fft_grid)
                CALL pw_axpy(poisson_env%implicit_env%v_eps, v_rspace_used, dvol)
             END IF
             ! Add SCCS contribution
@@ -1808,7 +1814,7 @@ CONTAINS
             END IF
             ! DFT embedding
             IF (dft_control%apply_embed_pot) THEN
-               CALL pw_axpy(v_rspace_embed(ispin), v_rspace_used, v_rspace_embed(ispin)%pw_grid%dvol)
+               CALL pw_axpy(v_rspace_embed(ispin), v_rspace_used, fft_grid_get_dvolume(v_rspace_embed(ispin)%pw_grid%fft_grid))
                CALL auxbas_pw_pool%give_back_pw(v_rspace_embed(ispin))
             END IF
             IF (lrigpw) THEN
@@ -1887,7 +1893,7 @@ CONTAINS
             CPABORT("LRIGPW/RIGPW not implemented for meta-GGAs")
          END IF
          DO ispin = 1, nspins
-            CALL pw_scale(v_tau_rspace(ispin), v_tau_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_tau_rspace(ispin), fft_grid_get_dvolume(v_tau_rspace(ispin)%pw_grid%fft_grid))
 
             rho_ao => rho_ao_kp(ispin, :)
             ksmat => ks_matrix(ispin, :)
@@ -1911,7 +1917,7 @@ CONTAINS
          IF (ASSOCIATED(v_rspace_new_aux_fit)) THEN
             DO ispin = 1, nspins
                ! Calculate the xc potential
-               CALL pw_scale(v_rspace_new_aux_fit(ispin), v_rspace_new_aux_fit(ispin)%pw_grid%dvol)
+               CALL pw_scale(v_rspace_new_aux_fit(ispin), fft_grid_get_dvolume(v_rspace_new_aux_fit(ispin)%pw_grid%fft_grid))
 
                ! set matrix_ks_aux_fit_dft = matrix_ks_aux_fit(k_HF)
                DO img = 1, dft_control%nimages
@@ -2044,7 +2050,7 @@ CONTAINS
       IF (do_zmp_read) THEN
          CALL pw_copy(qs_env%external_vxc, v_rspace_new(1))
          exc = accurate_dot_product(v_rspace_new(1)%array, rho_r(1)%array)* &
-               v_rspace_new(1)%pw_grid%dvol
+               fft_grid_get_dvolume(v_rspace_new(1)%pw_grid%fft_grid)
       ELSE
          BLOCK
             REAL(KIND=dp)                                      :: factor

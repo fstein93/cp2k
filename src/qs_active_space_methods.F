@@ -183,6 +183,10 @@ MODULE qs_active_space_methods
    USE util, ONLY: get_limit
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -1938,7 +1942,7 @@ CONTAINS
       ! run the FFT once, to set up buffers and to take into account the memory
       CALL pw_zero(rho_r)
       CALL pw_transfer(rho_r, rho_g)
-      dvol = rho_r%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(rho_r%pw_grid%fft_grid)
 
       IF (iw > 0) THEN
          CALL m_flush(iw)

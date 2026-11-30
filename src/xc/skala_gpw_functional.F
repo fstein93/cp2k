@@ -73,6 +73,10 @@ MODULE skala_gpw_functional
 #include "../base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -1882,7 +1886,7 @@ CONTAINS
                   IF (.NOT. included(iatom)) CYCLE
                   row = features%local_feature_rows(feature_pos)
                   weight_grad = grid_base_weight*grid_weight_grad(row) + &
-                                rho_r(1)%pw_grid%dvol*atomic_grid_weight_grad(row)* &
+                                fft_grid_get_dvolume(rho_r(1)%pw_grid%fft_grid)*atomic_grid_weight_grad(row)* &
                                 smooth_partition_atomic_weight_scale_derivative(weights(iatom))
                   DO jatom = 1, natom
                      atom_force(:, jatom) = atom_force(:, jatom) + &
@@ -1970,7 +1974,7 @@ CONTAINS
                   IF (.NOT. included(iatom)) CYCLE
                   row = features%local_feature_rows(feature_pos)
                   weight_grad = grid_base_weight*grid_weight_grad(row) + &
-                                rho_r(1)%pw_grid%dvol*atomic_grid_weight_grad(row)* &
+                                fft_grid_get_dvolume(rho_r(1)%pw_grid%fft_grid)*atomic_grid_weight_grad(row)* &
                                 smooth_partition_atomic_weight_scale_derivative(weights(iatom))
                   DO idir = 1, 3
                      DO jdir = 1, idir
@@ -2007,9 +2011,9 @@ CONTAINS
       INTEGER, DIMENSION(3)                              :: relative_index
 
       relative_index = index - pw_grid%bounds(1, :)
-      coord = REAL(relative_index(1), KIND=dp)*pw_grid%dh(:, 1) + &
-              REAL(relative_index(2), KIND=dp)*pw_grid%dh(:, 2) + &
-              REAL(relative_index(3), KIND=dp)*pw_grid%dh(:, 3)
+      coord = REAL(relative_index(1), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 1) + &
+              REAL(relative_index(2), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 2) + &
+              REAL(relative_index(3), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 3)
 
    END FUNCTION native_grid_coordinate
 
@@ -2927,7 +2931,7 @@ CONTAINS
 
       nspins = SIZE(rho_r)
       bo = rho_r(1)%pw_grid%bounds_local
-      dvol_inv = 1.0_dp/rho_r(1)%pw_grid%dvol
+      dvol_inv = 1.0_dp/fft_grid_get_dvolume(rho_r(1)%pw_grid%fft_grid)
       my_global_grid_layout = .FALSE.
       IF (PRESENT(global_grid_layout)) my_global_grid_layout = global_grid_layout
       IF (my_global_grid_layout) THEN

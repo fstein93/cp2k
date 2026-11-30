@@ -63,6 +63,10 @@ MODULE kg_correction
    USE xc,                              ONLY: xc_uses_kinetic_energy_density
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -311,7 +315,7 @@ CONTAINS
       END IF
 
       DO ispin = 1, nspins
-         CALL pw_scale(vxc_rho(ispin), alpha*vxc_rho(ispin)%pw_grid%dvol)
+         CALL pw_scale(vxc_rho(ispin), alpha*fft_grid_get_dvolume(vxc_rho(ispin)%pw_grid%fft_grid))
       END DO
 
       DO ispin = 1, nspins
@@ -320,7 +324,7 @@ CONTAINS
                                  qs_env=qs_env, calculate_forces=calc_force, gapw=use_gapw_soft)
          CALL auxbas_pw_pool%give_back_pw(vxc_rho(ispin))
          IF (ASSOCIATED(vxc_tau)) THEN
-            CALL pw_scale(vxc_tau(ispin), alpha*vxc_tau(ispin)%pw_grid%dvol)
+            CALL pw_scale(vxc_tau(ispin), alpha*fft_grid_get_dvolume(vxc_tau(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(v_rspace=vxc_tau(ispin), &
                                     pmat=density_matrix(ispin), hmat=ks_matrix(ispin), &
                                     qs_env=qs_env, compute_tau=.TRUE., &
@@ -405,7 +409,7 @@ CONTAINS
          END IF
 
          DO ispin = 1, nspins
-            CALL pw_scale(vxc_rho(ispin), -alpha*vxc_rho(ispin)%pw_grid%dvol)
+            CALL pw_scale(vxc_rho(ispin), -alpha*fft_grid_get_dvolume(vxc_rho(ispin)%pw_grid%fft_grid))
 
             CALL integrate_v_rspace(v_rspace=vxc_rho(ispin), &
                                     pmat=density_matrix(ispin), &
@@ -417,7 +421,7 @@ CONTAINS
             ! clean up vxc_rho
             CALL auxbas_pw_pool%give_back_pw(vxc_rho(ispin))
             IF (ASSOCIATED(vxc_tau)) THEN
-               CALL pw_scale(vxc_tau(ispin), -alpha*vxc_tau(ispin)%pw_grid%dvol)
+               CALL pw_scale(vxc_tau(ispin), -alpha*fft_grid_get_dvolume(vxc_tau(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(v_rspace=vxc_tau(ispin), &
                                        pmat=density_matrix(ispin), &
                                        hmat=ks_matrix(ispin), &
@@ -562,7 +566,7 @@ CONTAINS
          CPABORT(" KG with meta-kinetic energy functionals not implemented")
       END IF
       DO ispin = 1, nspins
-         CALL pw_scale(vxc_rho(ispin), vxc_rho(ispin)%pw_grid%dvol)
+         CALL pw_scale(vxc_rho(ispin), fft_grid_get_dvolume(vxc_rho(ispin)%pw_grid%fft_grid))
          lri_v_int => lri_density%lri_coefs(ispin)%lri_kinds
          CALL integrate_v_rspace_one_center(vxc_rho(ispin), qs_env, lri_v_int, calc_force, "LRI_AUX")
          CALL auxbas_pw_pool%give_back_pw(vxc_rho(ispin))
@@ -589,7 +593,7 @@ CONTAINS
          ekin_mol = ekin_mol + ekin_imol
 
          DO ispin = 1, nspins
-            CALL pw_scale(vxc_rho(ispin), -vxc_rho(ispin)%pw_grid%dvol)
+            CALL pw_scale(vxc_rho(ispin), -fft_grid_get_dvolume(vxc_rho(ispin)%pw_grid%fft_grid))
             lri_v_int => lri_density%lri_coefs(ispin)%lri_kinds
             CALL integrate_v_rspace_one_center(vxc_rho(ispin), qs_env, &
                                                lri_v_int, calc_force, &
@@ -795,7 +799,7 @@ CONTAINS
       END IF
 
       DO ispin = 1, nspins
-         CALL pw_scale(vxc_rho(ispin), alpha*vxc_rho(ispin)%pw_grid%dvol)
+         CALL pw_scale(vxc_rho(ispin), alpha*fft_grid_get_dvolume(vxc_rho(ispin)%pw_grid%fft_grid))
 
          IF (PRESENT(pmat_ext) .AND. .NOT. do_kernel) THEN
             ! int w/ pmat_ext
@@ -854,7 +858,7 @@ CONTAINS
          ekin_mol = ekin_mol + ekin_imol
 
          DO ispin = 1, nspins
-            CALL pw_scale(vxc_rho(ispin), -alpha*vxc_rho(ispin)%pw_grid%dvol)
+            CALL pw_scale(vxc_rho(ispin), -alpha*fft_grid_get_dvolume(vxc_rho(ispin)%pw_grid%fft_grid))
 
             IF (PRESENT(pmat_ext) .AND. .NOT. do_kernel) THEN
                ! int w/ pmat_ext

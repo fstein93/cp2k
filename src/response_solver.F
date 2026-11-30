@@ -156,6 +156,10 @@ MODULE response_solver
                                               xtb_atom_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -1200,7 +1204,7 @@ CONTAINS
             CALL init_coulomb_local(hartree_local_gs, natom)
             CALL pw_poisson_solve(poisson_env, rho_tot_gspace_gs, hartree_gs, v_hartree_gspace_gs)
             CALL pw_transfer(v_hartree_gspace_gs, v_hartree_rspace_gs)
-            CALL pw_scale(v_hartree_rspace_gs, v_hartree_rspace_gs%pw_grid%dvol)
+            CALL pw_scale(v_hartree_rspace_gs, fft_grid_get_dvolume(v_hartree_rspace_gs%pw_grid%fft_grid))
          END IF
       END IF
 
@@ -1572,12 +1576,12 @@ CONTAINS
          exc = 0.0_dp
          DO ispin = 1, nspins
             exc = exc + pw_integral_ab(rhoz_r(ispin), vxc_rspace(ispin))/ &
-                  vxc_rspace(ispin)%pw_grid%dvol
+                  fft_grid_get_dvolume(vxc_rspace(ispin)%pw_grid%fft_grid)
          END DO
          IF (ASSOCIATED(vtau_rspace)) THEN
             DO ispin = 1, nspins
                exc = exc + pw_integral_ab(tauz_r(ispin), vtau_rspace(ispin))/ &
-                     vtau_rspace(ispin)%pw_grid%dvol
+                     fft_grid_get_dvolume(vtau_rspace(ispin)%pw_grid%fft_grid)
             END DO
          END IF
 
@@ -1615,7 +1619,7 @@ CONTAINS
       IF (debug_forces) fodeb(1:3) = force(1)%rho_core(1:3, 1)
       IF (debug_stress .AND. use_virial) stdeb = virial%pv_ehartree
       CALL pw_transfer(zv_hartree_gspace, zv_hartree_rspace)
-      CALL pw_scale(zv_hartree_rspace, zv_hartree_rspace%pw_grid%dvol)
+      CALL pw_scale(zv_hartree_rspace, fft_grid_get_dvolume(zv_hartree_rspace%pw_grid%fft_grid))
       ! Getting nuclear force contribution from the core charge density (not for GAPW)
       CALL integrate_v_core_rspace(zv_hartree_rspace, qs_env)
       IF (debug_forces) THEN
@@ -1699,7 +1703,7 @@ CONTAINS
             CALL init_coulomb_local(hartree_local_t, natom)
             CALL pw_poisson_solve(poisson_env, rho_tot_gspace_t, hartree_t, v_hartree_gspace_t)
             CALL pw_transfer(v_hartree_gspace_t, v_hartree_rspace_t)
-            CALL pw_scale(v_hartree_rspace_t, v_hartree_rspace_t%pw_grid%dvol)
+            CALL pw_scale(v_hartree_rspace_t, fft_grid_get_dvolume(v_hartree_rspace_t%pw_grid%fft_grid))
             !
             IF (debug_forces) fodeb(1:3) = force(1)%g0s_Vh_elec(1:3, 1)
             CALL Vh_1c_gg_integrals(qs_env, hartree_t, hartree_local_t%ecoul_1c, local_rho_set_gs, para_env, tddft=.FALSE., &
@@ -1770,7 +1774,7 @@ CONTAINS
       END IF
 
       DO ispin = 1, nspins
-         CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
       END DO
 
       IF ((.NOT. (gapw)) .AND. (.NOT. gapw_xc)) THEN
@@ -1881,7 +1885,7 @@ CONTAINS
          IF (debug_forces) fodeb(1:3) = force(1)%rho_elec(1:3, 1)
          IF (debug_stress .AND. use_virial) stdeb = virial%pv_virial
          DO ispin = 1, nspins
-            CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(qs_env=qs_env, &
                                     v_rspace=v_xc_tau(ispin), &
                                     hmat=matrix_hz(ispin), &
@@ -2132,12 +2136,12 @@ CONTAINS
                ! vadmm_rspace already scaled, we need to unscale it!
                DO ispin = 1, nspins
                   exc_aux_fit = exc_aux_fit + pw_integral_ab(rhoz_r_aux(ispin), vadmm_rspace(ispin))/ &
-                                vadmm_rspace(ispin)%pw_grid%dvol
+                                fft_grid_get_dvolume(vadmm_rspace(ispin)%pw_grid%fft_grid)
                END DO
                IF (ASSOCIATED(vadmm_tau_rspace) .AND. ASSOCIATED(rhoz_tau_r_aux)) THEN
                   DO ispin = 1, nspins
                      exc_aux_fit = exc_aux_fit + pw_integral_ab(rhoz_tau_r_aux(ispin), vadmm_tau_rspace(ispin))/ &
-                                   vadmm_tau_rspace(ispin)%pw_grid%dvol
+                                   fft_grid_get_dvolume(vadmm_tau_rspace(ispin)%pw_grid%fft_grid)
                   END DO
                END IF
 
@@ -2212,7 +2216,7 @@ CONTAINS
             IF (debug_stress .AND. use_virial) stdeb = virial%pv_virial
             DO ispin = 1, nspins
                CALL dbcsr_set(mhy(ispin, 1)%matrix, 0.0_dp)
-               CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+               CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(qs_env=qs_env, v_rspace=v_xc(ispin), &
                                        hmat=mhy(ispin, 1), pmat=matrix_p(ispin, 1), &
                                        calculate_forces=.TRUE., &
@@ -2220,7 +2224,7 @@ CONTAINS
             END DO
             IF (ASSOCIATED(v_xc_tau)) THEN
                DO ispin = 1, nspins
-                  CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+                  CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
                   CALL integrate_v_rspace(qs_env=qs_env, v_rspace=v_xc_tau(ispin), &
                                           hmat=mhy(ispin, 1), pmat=matrix_p(ispin, 1), &
                                           calculate_forces=.TRUE., compute_tau=.TRUE., &

@@ -170,6 +170,10 @@ MODULE rpa_im_time_force_methods
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -2446,7 +2450,7 @@ CONTAINS
                             zv_hartree_gspace)
 
       CALL pw_transfer(zv_hartree_gspace, zv_hartree_rspace)
-      CALL pw_scale(zv_hartree_rspace, zv_hartree_rspace%pw_grid%dvol)
+      CALL pw_scale(zv_hartree_rspace, fft_grid_get_dvolume(zv_hartree_rspace%pw_grid%fft_grid))
 
       CALL qs_rho_get(rho, tau_r_valid=do_tau)
       IF (do_tau) THEN
@@ -2491,7 +2495,7 @@ CONTAINS
       DEALLOCATE (rhoz)
 
       DO ispin = 1, nspins
-         CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
          CALL pw_axpy(zv_hartree_rspace, v_xc(ispin))
          CALL integrate_v_rspace(qs_env=qs_env, &
                                  v_rspace=v_xc(ispin), &
@@ -2507,7 +2511,7 @@ CONTAINS
 
       IF (do_tau) THEN
          DO ispin = 1, nspins
-            CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(qs_env=qs_env, &
                                     v_rspace=v_xc_tau(ispin), &
                                     hmat=dbcsr_p_work(ispin), &
@@ -2596,7 +2600,7 @@ CONTAINS
             DEALLOCATE (rhoz)
 
             DO ispin = 1, nspins
-               CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+               CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(qs_env=qs_env, &
                                        v_rspace=v_xc(ispin), &
                                        hmat=work_admm(ispin), &
@@ -2609,7 +2613,7 @@ CONTAINS
 
             IF (do_tau_admm) THEN
                DO ispin = 1, nspins
-                  CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+                  CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
                   CALL integrate_v_rspace(qs_env=qs_env, &
                                           v_rspace=v_xc_tau(ispin), &
                                           hmat=work_admm(ispin), &
@@ -3509,7 +3513,7 @@ CONTAINS
          END IF
 
          CALL pw_transfer(zv_hartree_gspace, zv_hartree_rspace)
-         CALL pw_scale(zv_hartree_rspace, zv_hartree_rspace%pw_grid%dvol)
+         CALL pw_scale(zv_hartree_rspace, fft_grid_get_dvolume(zv_hartree_rspace%pw_grid%fft_grid))
          CALL integrate_v_core_rspace(zv_hartree_rspace, qs_env)
 
          IF (do_tau) THEN
@@ -3533,12 +3537,12 @@ CONTAINS
             exc = 0.0_dp
             DO ispin = 1, nspins
                exc = exc + pw_integral_ab(rhoz_r(ispin), vxc_rspace(ispin))/ &
-                     vxc_rspace(ispin)%pw_grid%dvol
+                     fft_grid_get_dvolume(vxc_rspace(ispin)%pw_grid%fft_grid)
             END DO
             IF (ASSOCIATED(vtau_rspace)) THEN
                DO ispin = 1, nspins
                   exc = exc + pw_integral_ab(tauz_r(ispin), vtau_rspace(ispin))/ &
-                        vtau_rspace(ispin)%pw_grid%dvol
+                        fft_grid_get_dvolume(vtau_rspace(ispin)%pw_grid%fft_grid)
                END DO
             END IF
             DO i = 1, 3
@@ -3587,7 +3591,7 @@ CONTAINS
 
          CALL qs_rho_get(rho, rho_ao_kp=dbcsr_work_p)
          DO ispin = 1, nspins
-            CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
             CALL pw_axpy(zv_hartree_rspace, v_xc(ispin))
             CALL integrate_v_rspace(qs_env=qs_env, &
                                     v_rspace=v_xc(ispin), &
@@ -3603,7 +3607,7 @@ CONTAINS
 
          IF (do_tau) THEN
             DO ispin = 1, nspins
-               CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+               CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(qs_env=qs_env, &
                                        v_rspace=v_xc_tau(ispin), &
                                        hmat=current_mat_h(ispin), &
@@ -3654,7 +3658,7 @@ CONTAINS
                      exc = 0.0_dp
                      DO ispin = 1, nspins
                         exc = exc + pw_integral_ab(rhoz_r(ispin), vadmm_rspace(ispin))/ &
-                              vadmm_rspace(ispin)%pw_grid%dvol
+                              fft_grid_get_dvolume(vadmm_rspace(ispin)%pw_grid%fft_grid)
                      END DO
                      DO i = 1, 3
                         virial%pv_exc(i, i) = virial%pv_exc(i, i) - exc/REAL(para_env%num_pe, dp)
@@ -3692,7 +3696,7 @@ CONTAINS
 
                   CALL qs_rho_get(rho_aux_fit, rho_ao_kp=dbcsr_work_p)
                   DO ispin = 1, nspins
-                     CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+                     CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
                      CALL integrate_v_rspace(qs_env=qs_env, &
                                              v_rspace=v_xc(ispin), &
                                              hmat=scrm_admm(ispin), &
@@ -3706,7 +3710,7 @@ CONTAINS
 
                   IF (do_tau_admm) THEN
                      DO ispin = 1, nspins
-                        CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+                        CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
                         CALL integrate_v_rspace(qs_env=qs_env, &
                                                 v_rspace=v_xc_tau(ispin), &
                                                 hmat=scrm_admm(ispin), &

@@ -31,6 +31,7 @@ MODULE ps_wavelet_methods
    USE util,                            ONLY: get_limit
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr_i
    IMPLICIT NONE
 
    PRIVATE
@@ -85,9 +86,9 @@ CONTAINS
       wavelet%datacode = "D"
 
       CALL set_wavelet_axis(wavelet)
-      hx = pw_grid%dr(wavelet%axis(1))
-      hy = pw_grid%dr(wavelet%axis(2))
-      hz = pw_grid%dr(wavelet%axis(3))
+      hx = fft_grid_get_dr_i(pw_grid%fft_grid, wavelet%axis(1))
+      hy = fft_grid_get_dr_i(pw_grid%fft_grid, wavelet%axis(2))
+      hz = fft_grid_get_dr_i(pw_grid%fft_grid, wavelet%axis(3))
 
       IF (poisson_params%wavelet_method == WAVELET0D) THEN
          IF (hx /= hy) THEN
@@ -410,9 +411,9 @@ CONTAINS
       nx = pw_grid%npts(wavelet%axis(1))
       ny = pw_grid%npts(wavelet%axis(2))
       nz = pw_grid%npts(wavelet%axis(3))
-      hx = pw_grid%dr(wavelet%axis(1))
-      hy = pw_grid%dr(wavelet%axis(2))
-      hz = pw_grid%dr(wavelet%axis(3))
+      hx = fft_grid_get_dr_i(pw_grid%fft_grid, wavelet%axis(1))
+      hy = fft_grid_get_dr_i(pw_grid%fft_grid, wavelet%axis(2))
+      hz = fft_grid_get_dr_i(pw_grid%fft_grid, wavelet%axis(3))
 
    END SUBROUTINE get_wavelet_grid
 

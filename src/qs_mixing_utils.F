@@ -39,6 +39,10 @@ MODULE qs_mixing_utils
    USE qs_scf_methods,                  ONLY: cp_sm_mix
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -441,7 +445,7 @@ CONTAINS
          IF (ALLOCATED(mixing_store%aux_buffer)) THEN
             density(ispin)%cc => mixing_store%aux_buffer(:, ispin)
             density(ispin)%cc(:ng) = rho_g(ispin)%array
-            density(ispin)%cc(ng + 1:) = auxiliary(:, ispin)/rho_g(ispin)%pw_grid%vol
+            density(ispin)%cc(ng + 1:) = auxiliary(:, ispin)/fft_grid_get_volume(rho_g(ispin)%pw_grid%fft_grid)
          END IF
       END DO
    END SUBROUTINE mixing_density

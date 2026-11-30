@@ -22,6 +22,10 @@ MODULE maxwell_solver_interface
 
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -127,15 +131,15 @@ CONTAINS
                ubounds(1) - lbounds(1) + 1, &
                ubounds(2) - lbounds(2) + 1, &
                ubounds(3) - lbounds(3) + 1, &
-               v_ee%pw_grid%dh(1, 1)*(ubounds(1) - lbounds(1) + 1), &
-               v_ee%pw_grid%dh(2, 1)*(ubounds(1) - lbounds(1) + 1), &
-               v_ee%pw_grid%dh(3, 1)*(ubounds(1) - lbounds(1) + 1), &
-               v_ee%pw_grid%dh(1, 2)*(ubounds(2) - lbounds(2) + 1), &
-               v_ee%pw_grid%dh(2, 2)*(ubounds(2) - lbounds(2) + 1), &
-               v_ee%pw_grid%dh(3, 2)*(ubounds(2) - lbounds(2) + 1), &
-               v_ee%pw_grid%dh(1, 3)*(ubounds(3) - lbounds(3) + 1), &
-               v_ee%pw_grid%dh(2, 3)*(ubounds(3) - lbounds(3) + 1), &
-               v_ee%pw_grid%dh(3, 3)*(ubounds(3) - lbounds(3) + 1) &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 1, 1)*(ubounds(1) - lbounds(1) + 1), &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 2, 1)*(ubounds(1) - lbounds(1) + 1), &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 3, 1)*(ubounds(1) - lbounds(1) + 1), &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 1, 2)*(ubounds(2) - lbounds(2) + 1), &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 2, 2)*(ubounds(2) - lbounds(2) + 1), &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 3, 2)*(ubounds(2) - lbounds(2) + 1), &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 1, 3)*(ubounds(3) - lbounds(3) + 1), &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 2, 3)*(ubounds(3) - lbounds(3) + 1), &
+               fft_grid_get_dh_ij(v_ee%pw_grid%fft_grid, 3, 3)*(ubounds(3) - lbounds(3) + 1) &
                )
 
          res = libcp2kmw_step(sim_step, sim_time)

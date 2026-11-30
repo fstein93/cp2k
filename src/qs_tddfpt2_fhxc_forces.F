@@ -140,6 +140,10 @@ MODULE qs_tddfpt2_fhxc_forces
    USE xc_rho_cflags_types,             ONLY: xc_rho_cflags_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -496,7 +500,7 @@ CONTAINS
          CALL pw_poisson_solve(poisson_env, rhox_tot_gspace, xehartree, &
                                xv_hartree_gspace)
          CALL pw_transfer(xv_hartree_gspace, xv_hartree_rspace)
-         CALL pw_scale(xv_hartree_rspace, xv_hartree_rspace%pw_grid%dvol)
+         CALL pw_scale(xv_hartree_rspace, fft_grid_get_dvolume(xv_hartree_rspace%pw_grid%fft_grid))
          !
          IF (debug_forces) fodeb(1:3) = force(1)%rho_elec(1:3, 1)
          NULLIFY (matrix_hx)
@@ -628,7 +632,7 @@ CONTAINS
             CALL dbcsr_create(matrix_fx(ispin)%matrix, template=matrix_s(1)%matrix)
             CALL dbcsr_copy(matrix_fx(ispin)%matrix, matrix_s(1)%matrix)
             CALL dbcsr_set(matrix_fx(ispin)%matrix, 0.0_dp)
-            CALL pw_scale(fxc_rho(ispin), fxc_rho(ispin)%pw_grid%dvol)
+            CALL pw_scale(fxc_rho(ispin), fft_grid_get_dvolume(fxc_rho(ispin)%pw_grid%fft_grid))
             ! Calculate 2sum_sigmatau<munu|fxc|sigmatau>D^X_sigmatau
             ! fxc_rho here containes a factor of 2
             CALL integrate_v_rspace(qs_env=qs_env, v_rspace=fxc_rho(ispin), &
@@ -636,7 +640,7 @@ CONTAINS
                                     gapw=(gapw .OR. gapw_xc), calculate_forces=.TRUE.)
             IF (ASSOCIATED(fxc_tau)) THEN
                ! The grid backend includes the factor 1/2 in the tau gradient-product integral.
-               CALL pw_scale(fxc_tau(ispin), fxc_tau(ispin)%pw_grid%dvol)
+               CALL pw_scale(fxc_tau(ispin), fft_grid_get_dvolume(fxc_tau(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(qs_env=qs_env, v_rspace=fxc_tau(ispin), &
                                        pmat=matrix_px1(ispin), hmat=matrix_fx(ispin), &
                                        gapw=(gapw .OR. gapw_xc), calculate_forces=.TRUE., compute_tau=.TRUE.)
@@ -658,12 +662,12 @@ CONTAINS
             CALL dbcsr_create(matrix_gx(ispin)%matrix, template=matrix_s(1)%matrix)
             CALL dbcsr_copy(matrix_gx(ispin)%matrix, matrix_s(1)%matrix)
             CALL dbcsr_set(matrix_gx(ispin)%matrix, 0.0_dp)
-            CALL pw_scale(gxc_rho(ispin), 0.5_dp*gxc_rho(ispin)%pw_grid%dvol)
+            CALL pw_scale(gxc_rho(ispin), 0.5_dp*fft_grid_get_dvolume(gxc_rho(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(qs_env=qs_env, v_rspace=gxc_rho(ispin), &
                                     pmat=matrix_p(ispin), hmat=matrix_gx(ispin), &
                                     gapw=(gapw .OR. gapw_xc), calculate_forces=.TRUE.)
             IF (ASSOCIATED(gxc_tau)) THEN
-               CALL pw_scale(gxc_tau(ispin), 0.5_dp*gxc_tau(ispin)%pw_grid%dvol)
+               CALL pw_scale(gxc_tau(ispin), 0.5_dp*fft_grid_get_dvolume(gxc_tau(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(qs_env=qs_env, v_rspace=gxc_tau(ispin), &
                                        pmat=matrix_p(ispin), hmat=matrix_gx(ispin), &
                                        gapw=(gapw .OR. gapw_xc), calculate_forces=.TRUE., compute_tau=.TRUE.)
@@ -859,7 +863,7 @@ CONTAINS
             !
             IF (debug_forces) fodeb(1:3) = force(1)%rho_elec(1:3, 1)
             DO ispin = 1, nsev
-               CALL pw_scale(fxc_rho(ispin), fxc_rho(ispin)%pw_grid%dvol)
+               CALL pw_scale(fxc_rho(ispin), fft_grid_get_dvolume(fxc_rho(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(qs_env=qs_env, v_rspace=fxc_rho(ispin), &
                                        hmat=mfx(ispin), &
                                        pmat=matrix_px1_admm(ispin), &
@@ -876,7 +880,7 @@ CONTAINS
 
             IF (debug_forces) fodeb(1:3) = force(1)%rho_elec(1:3, 1)
             DO ispin = 1, nsev
-               CALL pw_scale(gxc_rho(ispin), gxc_rho(ispin)%pw_grid%dvol)
+               CALL pw_scale(gxc_rho(ispin), fft_grid_get_dvolume(gxc_rho(ispin)%pw_grid%fft_grid))
                CALL pw_scale(gxc_rho(ispin), 0.5_dp)
                CALL integrate_v_rspace(qs_env=qs_env, v_rspace=gxc_rho(ispin), &
                                        hmat=mgx(ispin), &

@@ -75,6 +75,10 @@ MODULE hfx_exx
 
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -670,7 +674,7 @@ CONTAINS
       IF (.NOT. dft_control%admm_control%aux_exch_func == do_admm_aux_exch_func_none) THEN
          IF (use_virial) pv_loc = virial%pv_virial
          DO ispin = 1, nspins
-            CALL pw_scale(v_rspace_aux_fit(ispin), v_rspace_aux_fit(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_rspace_aux_fit(ispin), fft_grid_get_dvolume(v_rspace_aux_fit(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(v_rspace=v_rspace_aux_fit(ispin), hmat=matrix_aux(ispin), &
                                     pmat=rho_ao_aux_fit(ispin), qs_env=qs_env, &
                                     basis_type="AUX_FIT", calculate_forces=calc_forces, &
@@ -705,7 +709,7 @@ CONTAINS
       IF (.NOT. dft_control%admm_control%aux_exch_func == do_admm_aux_exch_func_none) THEN
          IF (use_virial) pv_loc = virial%pv_virial
          DO ispin = 1, nspins
-            CALL pw_scale(v_rspace(ispin), v_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_rspace(ispin), fft_grid_get_dvolume(v_rspace(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(v_rspace=v_rspace(ispin), hmat=matrix_prim(ispin), &
                                     pmat=rho_ao(ispin), qs_env=qs_env, &
                                     calculate_forces=calc_forces)

@@ -64,6 +64,10 @@ MODULE qs_kpp1_env_methods
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -208,7 +212,7 @@ CONTAINS
          CALL auxbas_pw_pool%give_back_pw(v_hartree_gspace)
       END BLOCK
       !
-      CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+      CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
 
       CALL auxbas_pw_pool%give_back_pw(rho1_tot_gspace)
 
@@ -238,7 +242,7 @@ CONTAINS
                               rho0_r, rho1_r, v_xc)
 
       DO ispin = 1, nspins
-         CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
       END DO
       v_rspace_new => v_xc
       IF (SIZE(v_xc) /= nspins) THEN
@@ -247,7 +251,7 @@ CONTAINS
       NULLIFY (v_xc)
       IF (ASSOCIATED(v_xc_tau)) THEN
          DO ispin = 1, nspins
-            CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
          END DO
          IF (SIZE(v_xc_tau) /= nspins) THEN
             CALL auxbas_pw_pool%give_back_pw(v_xc_tau(2))
