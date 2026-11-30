@@ -1631,21 +1631,28 @@ void grid_create_extended_copy(fft_grid_layout **fft_grid,
   g->sub_comm[0] = cp_mpi_cart_sub(g->comm, (const int[2]){1, 0});
   g->sub_comm[1] = cp_mpi_cart_sub(g->comm, (const int[2]){0, 1});
 
-  // Extend the local range of this process; the extra point goes to the
-  // process that owned the previous upper boundary.
-  const int me = cp_mpi_comm_rank(g->comm);
-  int lb[6];
-  int64_t local_points = 1;
-  for (int d = 0; d < 3; d++) {
-    int start = fft_grid_ref->proc2local_rs[me][d][0];
-    int count = fft_grid_ref->proc2local_rs[me][d][1];
-    if (start + count == fft_grid_ref->npts_global[d])
-      count += 1;
-    lb[2 * d] = start;
-    lb[2 * d + 1] = start + count - 1;
-    local_points *= count;
+  // Reuse the reference process mapping so that saved ownership maps (e.g.
+  // pos_of_x) stay consistent with the reference grid's communicator, then
+  // extend the range that owns the previous upper x boundary by one point.
+  const int np = cp_mpi_comm_size(g->comm);
+  g->proc2local_rs = malloc((size_t)6 * np * sizeof(int));
+  g->proc2local_ms = malloc((size_t)6 * np * sizeof(int));
+  g->proc2local_gs = malloc((size_t)6 * np * sizeof(int));
+  cp_assert(g->proc2local_rs != NULL && g->proc2local_ms != NULL &&
+            g->proc2local_gs != NULL);
+  memcpy(g->proc2local_rs, fft_grid_ref->proc2local_rs,
+         (size_t)6 * np * sizeof(int));
+  memcpy(g->proc2local_ms, fft_grid_ref->proc2local_ms,
+         (size_t)6 * np * sizeof(int));
+  memcpy(g->proc2local_gs, fft_grid_ref->proc2local_gs,
+         (size_t)6 * np * sizeof(int));
+  for (int p = 0; p < np; p++) {
+    for (int d = 0; d < 3; d++) {
+      if (g->proc2local_rs[p][d][0] + g->proc2local_rs[p][d][1] ==
+          fft_grid_ref->npts_global[d])
+        g->proc2local_rs[p][d][1] += 1;
+    }
   }
-  setup_proc2local(g, lb);
 
   // Copy cell metrics (verbatim, except volume which scales with point count).
   g->cell_info = fft_grid_ref->cell_info;
@@ -1657,7 +1664,6 @@ void grid_create_extended_copy(fft_grid_layout **fft_grid,
   g->cell_info.volume = fft_grid_ref->cell_info.volume *
                         ((double)np_out / (double)np_in);
 
-  (void)local_points;
   g->npts_gs_local = 0;
   g->g_arrays_materialized = false;
 
@@ -3629,12 +3635,20 @@ void grid_get_pos_of_x(const fft_grid_layout *g, const int num_x,
   const int np = cp_mpi_comm_size(g->comm);
   for (int i = 0; i < num_x; i++)
     pos_of_x[i] = 0;
+  if (g->proc2local_rs == NULL)
+    return;
   // proc2local_rs is stored in (z, y, x) order, so the x component is index 2.
+  // Its ranges may be expressed relative to the grid's global x origin (which
+  // can be negative for centered grids), so shift them to a 0-based index.
+  int origin = g->proc2local_rs[0][2][0];
+  for (int p = 1; p < np; p++)
+    if (g->proc2local_rs[p][2][0] < origin)
+      origin = g->proc2local_rs[p][2][0];
   for (int p = 0; p < np; p++) {
     const int start = g->proc2local_rs[p][2][0];
     const int len = g->proc2local_rs[p][2][1];
     for (int i = 0; i < len; i++) {
-      const int idx = start + i;
+      const int idx = start + i - origin;
       if (idx >= 0 && idx < num_x)
         pos_of_x[idx] = p;
     }
