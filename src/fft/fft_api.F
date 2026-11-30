@@ -48,7 +48,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_create_distributed
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
-   PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info
+   PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info, fft_grid_set_cell_info
    PUBLIC :: fft_grid_materialize_g_arrays, fft_grid_change_cell
    PUBLIC :: fft_grid_get_proc2local_rs, fft_grid_get_proc2local_ms, fft_grid_get_proc2local_gs
    PUBLIC :: fft_grid_get_rays_per_process
@@ -1871,6 +1871,35 @@ CONTAINS
       CALL fft_grid_update_cell_c(fft_grid%fft_grid, cell_h_inv)
 
    END SUBROUTINE fft_grid_update_cell
+
+! **************************************************************************************************
+!> \brief Set the cell metrics directly from the cell matrix and its inverse
+!> \param fft_grid ...
+!> \param cell_hmat ...
+!> \param cell_h_inv ...
+!> \param cell_deth ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_set_cell_info(fft_grid, cell_hmat, cell_h_inv, cell_deth)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_hmat, cell_h_inv
+      REAL(KIND=dp), INTENT(IN)                          :: cell_deth
+
+      INTERFACE
+         SUBROUTINE fft_grid_set_cell_info_c(layout, hmat, h_inv, cell_deth) &
+            BIND(C, name="fft_grid_set_cell_info_F")
+            IMPORT :: C_PTR, C_DOUBLE
+            TYPE(C_PTR), VALUE :: layout
+            REAL(C_DOUBLE), DIMENSION(3, 3), INTENT(IN) :: hmat, h_inv
+            REAL(C_DOUBLE), VALUE :: cell_deth
+         END SUBROUTINE fft_grid_set_cell_info_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+
+      CALL fft_grid_set_cell_info_c(fft_grid%fft_grid, REAL(cell_hmat, C_DOUBLE), &
+                                    REAL(cell_h_inv, C_DOUBLE), REAL(cell_deth, C_DOUBLE))
+
+   END SUBROUTINE fft_grid_set_cell_info
 
 ! **************************************************************************************************
 !> \brief Get cell metrics in the Fortran (column-major) convention

@@ -303,6 +303,14 @@ void fft_grid_set_hmat(fft_grid_layout *fft_grid, const double hmat[3][3]);
 void grid_update_cell_info(fft_grid_layout *fft_grid, const double dh_inv[3][3]);
 
 /*******************************************************************************
+ * \brief Set the Fortran-convention cell metrics directly from the cell matrix
+ *        and its inverse, reproducing the legacy cell2grid arithmetic.
+ ******************************************************************************/
+void grid_set_cell_info_from_hmat(fft_grid_layout *fft_grid,
+                                  const double hmat[3][3],
+                                  const double h_inv[3][3], double cell_deth);
+
+/*******************************************************************************
  * \brief Read back cell metrics in the Fortran (column-major) convention.
  ******************************************************************************/
 void grid_get_cell_info(const fft_grid_layout *fft_grid, double *volume,
