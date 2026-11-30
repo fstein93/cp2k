@@ -25,6 +25,9 @@ MODULE mt_util
                                               pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
+                      fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE
@@ -268,9 +271,9 @@ CONTAINS
       box = REAL(grid%npts, KIND=dp)*grid%dr
       box2 = box/2.0_dp
       omega = PRODUCT(box)
-      dx = grid%dr(1)
-      dy = grid%dr(2)
-      dz = grid%dr(3)
+      dx = fft_grid_get_dr_i(grid%fft_grid, 1)
+      dy = fft_grid_get_dr_i(grid%fft_grid, 2)
+      dz = fft_grid_get_dr_i(grid%fft_grid, 3)
 
       CALL timestop(handle)
    END SUBROUTINE mt1din

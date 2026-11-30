@@ -46,6 +46,7 @@ MODULE realspace_grid_types
 #include "../base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_dh, fft_grid_get_dh_inv, fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -229,9 +230,9 @@ CONTAINS
       desc%pw => pw_grid
       CALL pw_grid_retain(desc%pw)
 
-      desc%dh = pw_grid%dh
-      desc%dh_inv = pw_grid%dh_inv
-      desc%orthorhombic = pw_grid%orthorhombic
+      desc%dh = fft_grid_get_dh(pw_grid%fft_grid)
+      desc%dh_inv = fft_grid_get_dh_inv(pw_grid%fft_grid)
+      desc%orthorhombic = fft_grid_get_orthorhombic(pw_grid%fft_grid)
       desc%ref_count = 1
 
       IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
@@ -2000,8 +2001,8 @@ CONTAINS
       TYPE(realspace_grid_type), INTENT(IN)              :: rs
 
       CPASSERT(ASSOCIATED(rs%desc%pw, pw_grid))
-      rs%desc%dh = pw_grid%dh
-      rs%desc%dh_inv = pw_grid%dh_inv
+      rs%desc%dh = fft_grid_get_dh(pw_grid%fft_grid)
+      rs%desc%dh_inv = fft_grid_get_dh_inv(pw_grid%fft_grid)
 
    END SUBROUTINE rs_grid_set_box
 

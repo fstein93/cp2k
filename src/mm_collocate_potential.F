@@ -21,6 +21,9 @@ MODULE mm_collocate_potential
    USE pw_types,                        ONLY: pw_r3d_rs_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
+                      fft_grid_get_dvolume
    IMPLICIT NONE
    PRIVATE
 
@@ -197,7 +200,7 @@ CONTAINS
 
 !   *** properties of the grid ***
       rpl = rp
-      dr(:) = pwgrid%pw_grid%dr(:)
+      dr(:) = fft_grid_get_dr(pwgrid%pw_grid%fft_grid)
       grid => pwgrid%array
       bo = pwgrid%pw_grid%bounds_local
       gbo = pwgrid%pw_grid%bounds
@@ -322,7 +325,7 @@ CONTAINS
 
 !   *** properties of the grid ***
       rpl = rp
-      dr(:) = pwgrid%pw_grid%dr(:)
+      dr(:) = fft_grid_get_dr(pwgrid%pw_grid%fft_grid)
       grid => pwgrid%array
       gbo = pwgrid%pw_grid%bounds
 
