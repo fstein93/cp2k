@@ -40,7 +40,8 @@ MODULE pw_grids
         fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_get_cell_info, &
         fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell, &
-        fft_grid_is_associated, fft_grid_set_cell_info
+        fft_grid_is_associated, fft_grid_set_cell_info, fft_grid_get_grid_span, &
+        fft_grid_get_spherical, fft_grid_get_cutoff
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE mathconstants,                   ONLY: twopi
@@ -105,7 +106,6 @@ CONTAINS
       pw_grid%ngpts_cut = pw_grid%ngpts
       pw_grid%ngpts_local = PRODUCT(pw_grid%npts)
       pw_grid%ngpts_cut_local = pw_grid%ngpts_local
-      pw_grid%grid_span = FULLSPACE
       pw_grid%para%mode = PW_MODE_LOCAL
       pw_grid%reference = 0
       pw_grid%ref_count = 1
@@ -225,7 +225,7 @@ CONTAINS
       END IF
       IF (PRESENT(ngpts_cut)) ngpts_cut = pw_grid%ngpts_cut
       IF (PRESENT(dr)) dr = MERGE(c_dr, pw_grid%dr, has_c)
-      IF (PRESENT(cutoff)) cutoff = MERGE(c_cutoff, pw_grid%cutoff, has_c)
+      IF (PRESENT(cutoff)) cutoff = c_cutoff
       IF (PRESENT(orthorhombic)) orthorhombic = MERGE(c_ortho, pw_grid%orthorhombic, has_c)
       IF (PRESENT(gvectors)) gvectors => pw_grid%g
       IF (PRESENT(gsquare)) gsquare => pw_grid%gsq
@@ -289,6 +289,7 @@ CONTAINS
       INTEGER, DIMENSION(2)                              :: info_pgrid
       LOGICAL                                            :: info_half, info_sph, info_ray, info_have_g0
       REAL(KIND=dp)                                      :: cell_deth, my_cutoff, info_cutoff
+      INTEGER                                            :: my_grid_span
       REAL(KIND=dp), DIMENSION(3, 3)                     :: cell_h_inv
 
       CALL timeset(routineN, handle)
@@ -296,8 +297,6 @@ CONTAINS
       CPASSERT(.NOT. ASSOCIATED(pw_grid))
       ALLOCATE (pw_grid)
       pw_grid%bounds = 0
-      pw_grid%cutoff = 0.0_dp
-      pw_grid%grid_span = FULLSPACE
       pw_grid%para%mode = PW_MODE_LOCAL
       pw_grid%reference = 0
       pw_grid%ref_count = 1
@@ -325,7 +324,8 @@ CONTAINS
       END IF
       cell_h_inv = inv_3x3(cell_hmat)
 
-      IF (PRESENT(grid_span)) pw_grid%grid_span = grid_span
+      my_grid_span = FULLSPACE
+      IF (PRESENT(grid_span)) my_grid_span = grid_span
 
       IF (PRESENT(spherical)) THEN
          my_spherical = spherical
@@ -367,8 +367,6 @@ CONTAINS
          END IF
          pw_grid%bounds = bounds
          pw_grid%npts = bounds(2, :) - bounds(1, :) + 1
-         pw_grid%cutoff = my_cutoff
-         pw_grid%spherical = my_spherical
       ELSE IF (PRESENT(npts)) THEN
          n = npts
          IF (PRESENT(cutoff)) THEN
@@ -385,8 +383,6 @@ CONTAINS
          END IF
          pw_grid%npts = n
          pw_grid%bounds = pw_grid_bounds_from_n(n)
-         pw_grid%cutoff = my_cutoff
-         pw_grid%spherical = my_spherical
       ELSE IF (PRESENT(cutoff)) THEN
          n = pw_grid_init_setup(cell_hmat, cutoff=cutoff, &
                                 spherical=my_spherical, odd=my_odd, fft_usage=my_fft_usage, &
@@ -394,8 +390,7 @@ CONTAINS
                                 ref_grid=ref_grid)
          pw_grid%npts = n
          pw_grid%bounds = pw_grid_bounds_from_n(n)
-         pw_grid%cutoff = cutoff
-         pw_grid%spherical = my_spherical
+         my_cutoff = cutoff
       ELSE
          CPABORT("BOUNDS, NPTS or CUTOFF have to be specified")
       END IF
@@ -413,18 +408,18 @@ CONTAINS
       ! cell update and g-array materialization).
       IF (PRESENT(ref_grid)) THEN
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
-              pw_grid%grid_span == HALFSPACE, pw_grid%spherical, pw_grid%cutoff, my_rs_dims, &
+              my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
               blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
               external_local_bounds=bounds_local, ref=ref_grid%fft_grid)
          pw_grid%reference = ref_grid%id_nr
       ELSE IF (PRESENT(bounds_local)) THEN
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
-              pw_grid%grid_span == HALFSPACE, pw_grid%spherical, pw_grid%cutoff, my_rs_dims, &
+              my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
               blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
               external_local_bounds=bounds_local)
       ELSE
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
-              pw_grid%grid_span == HALFSPACE, pw_grid%spherical, pw_grid%cutoff, my_rs_dims, &
+              my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
               blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local)
       END IF
 
@@ -447,10 +442,10 @@ CONTAINS
                              info_have_g0, info_first_gne0)
       CPASSERT(ALL(info_npts == pw_grid%npts))
       info_grid_span = MERGE(HALFSPACE, FULLSPACE, info_half)
-      CPASSERT(info_grid_span == pw_grid%grid_span)
-      CPASSERT(info_sph .EQV. pw_grid%spherical)
+      CPASSERT(info_grid_span == my_grid_span)
+      CPASSERT(info_sph .EQV. my_spherical)
       CPASSERT(info_ray .EQV. use_ray)
-      CPASSERT(ABS(info_cutoff - pw_grid%cutoff) <= 1.0E-12_dp*MAX(1.0_dp, ABS(pw_grid%cutoff)))
+      CPASSERT(ABS(info_cutoff - my_cutoff) <= 1.0E-12_dp*MAX(1.0_dp, ABS(my_cutoff)))
       pw_grid%have_g0 = info_have_g0
       pw_grid%first_gne0 = info_first_gne0
 
@@ -804,7 +799,7 @@ CONTAINS
       CALL timeset(routineN, handle)
 
       nmaps = 1
-      IF (pw_grid%grid_span == HALFSPACE) nmaps = 2
+      IF (fft_grid_get_grid_span(pw_grid%fft_grid) == HALFSPACE) nmaps = 2
       ! g_hatmap is only consumed by host code, so ordinary memory suffices.
       ALLOCATE (pw_grid%g_hatmap(MAX(ng, 1), MAX(nmaps, 1)))
 

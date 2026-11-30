@@ -54,6 +54,7 @@ MODULE pw_methods
    #:endfor
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE
@@ -543,7 +544,7 @@ CONTAINS
 !$OMP END PARALLEL DO
                END IF
 
-               IF (pw%pw_grid%grid_span == HALFSPACE) THEN
+               IF (fft_grid_get_grid_span(pw%pw_grid%fft_grid) == HALFSPACE) THEN
 
                   IF (PRESENT(scale)) THEN
 !$OMP PARALLEL DO DEFAULT(NONE) &
@@ -601,16 +602,16 @@ CONTAINS
 
             CALL timeset(routineN, handle)
 
-            IF (pw1%pw_grid%spherical .NEQV. pw2%pw_grid%spherical) &
+            IF (fft_grid_get_spherical(pw1%pw_grid%fft_grid) .neqv. fft_grid_get_spherical(pw2%pw_grid%fft_grid)) &
                CPABORT("Both grids must be either spherical or non-spherical!")
             #:if space != "gs"
-               IF (pw1%pw_grid%spherical) &
+               IF (fft_grid_get_spherical(pw1%pw_grid%fft_grid)) &
                   CPABORT("Spherical grids only exist in reciprocal space!")
             #:endif
 
             #:if kind[1]=='1'
                IF (.NOT. ASSOCIATED(pw1%pw_grid, pw2%pw_grid)) THEN
-                  IF (pw1%pw_grid%spherical .AND. pw2%pw_grid%spherical) THEN
+                  IF (fft_grid_get_spherical(pw1%pw_grid%fft_grid) .AND. fft_grid_get_spherical(pw2%pw_grid%fft_grid)) THEN
                      IF (pw_compatible(pw1%pw_grid, pw2%pw_grid)) THEN
                         ng1 = SIZE(pw1%array)
                         ng2 = SIZE(pw2%array)
@@ -687,7 +688,7 @@ CONTAINS
             #:else
                IF (ANY(SHAPE(pw2%array) /= SHAPE(pw1%array))) &
                   CPABORT("3D grids must be compatible!")
-               IF (pw1%pw_grid%spherical) &
+               IF (fft_grid_get_spherical(pw1%pw_grid%fft_grid)) &
                   CPABORT("3D grids must not be spherical!")
 !$OMP PARALLEL WORKSHARE DEFAULT(NONE) SHARED(pw1,pw2)
                pw2%array(:, :, :) = ${type2type("pw1%array(:, :, :)", kind, kind2)}$
@@ -820,7 +821,7 @@ CONTAINS
                   ng2 = SIZE(pw2%array)
                   ng = MIN(ng1, ng2)
 
-                  IF (pw1%pw_grid%spherical) THEN
+                  IF (fft_grid_get_spherical(pw1%pw_grid%fft_grid)) THEN
                      IF (my_alpha == 1.0_dp) THEN
 !$OMP PARALLEL DO PRIVATE(i) DEFAULT(NONE) SHARED(ng, pw1, pw2)
                         DO i = 1, ng
@@ -1100,7 +1101,7 @@ CONTAINS
                      END IF
 
                      #:if kind[1]=="1" and space=="gs"
-                        IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
+                        IF (fft_grid_get_grid_span(pw1%pw_grid%fft_grid) == HALFSPACE) THEN
                            ! Reciprocal multiplicity for the natural half-space
                            ! layout of the FFT backend: the stored set is the z>=0
                            ! half (c0=0 plane complete, c0=nz/2 plane complete for
@@ -1128,7 +1129,7 @@ CONTAINS
                         END IF
                      #:endif
                      #:if kind[1]=="1" and space=="rs"
-                        IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
+                        IF (fft_grid_get_grid_span(pw1%pw_grid%fft_grid) == HALFSPACE) THEN
                            integral_value = 2.0_dp*integral_value
                            IF (pw1%pw_grid%have_g0) integral_value = integral_value - &
                            #:if kind[0]=="c"
@@ -1194,7 +1195,7 @@ CONTAINS
                            #:else
                               integral_value = accurate_sum(pw1%array*pw2%array*pw1%pw_grid%gsq)
                            #:endif
-                           IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
+                           IF (fft_grid_get_grid_span(pw1%pw_grid%fft_grid) == HALFSPACE) THEN
                               ! Natural half-space layout: see pw_integral_ab.
                               boundary_sum = 0.0_dp
                               nz3 = pw1%pw_grid%npts(3)
@@ -1270,7 +1271,8 @@ CONTAINS
                                  CALL timeset(routineN, handle2)
                                  out_unit = cp_logger_get_default_io_unit()
                                  CALL timeset(routineN//"_"//TRIM(ADJUSTL(cp_to_string( &
-                                                                          CEILING(pw1%pw_grid%cutoff/10)*10))), handle)
+                                                                          CEILING(fft_grid_get_cutoff( &
+                                                                          pw1%pw_grid%fft_grid)/10)*10))), handle)
 
                                  IF (PRESENT(debug)) THEN
                                     test = debug
@@ -1305,7 +1307,7 @@ CONTAINS
                                        CALL fft_3d_local_inplace(FWFFT, pw1%pw_grid%npts, 1, .FALSE., pw2%array)
                                        pw2%array = pw2%array/REAL(PRODUCT(pw1%pw_grid%npts), KIND=dp)
                                     #:elif kind=="c3d" and kind2=="c1d"
-                                       IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
+                                       IF (fft_grid_get_grid_span(pw1%pw_grid%fft_grid) == HALFSPACE) THEN
                                           ALLOCATE (half_r(SIZE(pw1%array, 1), SIZE(pw1%array, 2), SIZE(pw1%array, 3)))
                                           half_r(:, :, :) = REAL(pw1%array, KIND=dp)
                                           CALL fft_3d_fw_r2c_with_layout(half_r, pw2%array, pw1%pw_grid%fft_grid)
@@ -1325,7 +1327,7 @@ CONTAINS
                                        pw2%array = REAL(c_out, KIND=dp)
                                        DEALLOCATE (c_out)
                                     #:elif kind=="c1d" and kind2=="c3d"
-                                       IF (pw1%pw_grid%grid_span == HALFSPACE) THEN
+                                       IF (fft_grid_get_grid_span(pw1%pw_grid%fft_grid) == HALFSPACE) THEN
                                           ALLOCATE (half_r(SIZE(pw2%array, 1), SIZE(pw2%array, 2), SIZE(pw2%array, 3)))
                                           CALL fft_3d_bw_c2r_with_layout(pw1%array, half_r, pw1%pw_grid%fft_grid)
                                           pw2%array(:, :, :) = CMPLX(half_r, 0.0_dp, KIND=dp)
@@ -1487,7 +1489,7 @@ CONTAINS
 !$OMP END PARALLEL DO
                               END IF
 
-                              IF (pw%pw_grid%grid_span == HALFSPACE) THEN
+                              IF (fft_grid_get_grid_span(pw%pw_grid%fft_grid) == HALFSPACE) THEN
 
                                  IF (PRESENT(scale)) THEN
 !$OMP PARALLEL DO PRIVATE(gpt) DEFAULT(NONE) SHARED(c_1d, pw, scale)

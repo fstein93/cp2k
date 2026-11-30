@@ -67,13 +67,11 @@ MODULE pw_grid_types
       REAL(KIND=dp), DIMENSION(3, 3) :: dh_inv = 0.0_dp ! inverse incremental cell matrix
       LOGICAL :: orthorhombic = .TRUE. ! cell symmetry
       REAL(KIND=dp) :: dvol = 0.0_dp, vol = 0.0_dp ! volume element, volume
-      REAL(KIND=dp) :: cutoff = 0.0_dp ! cutoff in a.u.
       TYPE(pw_para_type) :: para = pw_para_type() ! information on parallelisation
       REAL(KIND=dp), DIMENSION(:, :), POINTER, CONTIGUOUS :: g => NULL() ! grid point vectors
       REAL(KIND=dp), DIMENSION(:), POINTER, CONTIGUOUS :: gsq => NULL() ! squared vector lengths
       INTEGER, DIMENSION(:, :), POINTER :: g_hat => NULL() ! grid point indices (Miller)
       INTEGER, DIMENSION(:, :), POINTER, CONTIGUOUS :: g_hatmap => NULL() ! mapped grid point indices (Miller)
-      INTEGER :: grid_span = FULLSPACE ! type HALFSPACE/FULLSPACE
       LOGICAL :: have_g0 = .TRUE. ! whether I have G = [0,0,0]
       INTEGER :: first_gne0 = 0 ! first g index /= 0 [1/2]
       INTEGER :: id_nr = -1 ! tag of this grid
@@ -81,7 +79,6 @@ MODULE pw_grid_types
       TYPE(pw_nyquist_map_type) :: real_interpolation
       INTEGER, DIMENSION(:), POINTER :: gidx => NULL() ! ref grid index
       INTEGER :: ref_count = 0 ! reference count
-      LOGICAL :: spherical = .FALSE. ! spherical cutoff?
    END TYPE pw_grid_type
 
 CONTAINS

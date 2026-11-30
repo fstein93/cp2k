@@ -35,6 +35,7 @@ MODULE pw_spline_utils
                                               pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
    PRIVATE
 
@@ -141,8 +142,8 @@ CONTAINS
       n_tot(1:3) = spline_g%pw_grid%npts(1:3)
       gbo = spline_g%pw_grid%bounds
 
-      CPASSERT(.NOT. spline_g%pw_grid%spherical)
-      CPASSERT(spline_g%pw_grid%grid_span == FULLSPACE)
+      CPASSERT(.NOT. fft_grid_get_spherical(spline_g%pw_grid%fft_grid))
+      CPASSERT(fft_grid_get_grid_span(spline_g%pw_grid%fft_grid) == FULLSPACE)
 
       ALLOCATE (cosIVals(gbo(1, 1):gbo(2, 1)), cosJVals(gbo(1, 2):gbo(2, 2)), &
                 cosKVals(gbo(1, 3):gbo(2, 3)))
@@ -212,8 +213,8 @@ CONTAINS
       n_tot(1:3) = spline_g%pw_grid%npts(1:3)
       gbo = spline_g%pw_grid%bounds
 
-      CPASSERT(.NOT. spline_g%pw_grid%spherical)
-      CPASSERT(spline_g%pw_grid%grid_span == FULLSPACE)
+      CPASSERT(.NOT. fft_grid_get_spherical(spline_g%pw_grid%fft_grid))
+      CPASSERT(fft_grid_get_grid_span(spline_g%pw_grid%fft_grid) == FULLSPACE)
 
       ALLOCATE (cosIVals(gbo(1, 1):gbo(2, 1)), &
                 cosJVals(gbo(1, 2):gbo(2, 2)), &
@@ -382,8 +383,8 @@ CONTAINS
       bo = spline_g%pw_grid%bounds_local
       gbo = spline_g%pw_grid%bounds
 
-      CPASSERT(.NOT. spline_g%pw_grid%spherical)
-      CPASSERT(spline_g%pw_grid%grid_span == FULLSPACE)
+      CPASSERT(.NOT. fft_grid_get_spherical(spline_g%pw_grid%fft_grid))
+      CPASSERT(fft_grid_get_grid_span(spline_g%pw_grid%fft_grid) == FULLSPACE)
 
       ALLOCATE (csIVals(gbo(1, 1):gbo(2, 1)), &
                 csJVals(gbo(1, 2):gbo(2, 2)), &
@@ -516,8 +517,8 @@ CONTAINS
       n_tot(1:3) = spline_g%pw_grid%npts(1:3)
       bo = spline_g%pw_grid%bounds
 
-      CPASSERT(.NOT. spline_g%pw_grid%spherical)
-      CPASSERT(spline_g%pw_grid%grid_span == FULLSPACE)
+      CPASSERT(.NOT. fft_grid_get_spherical(spline_g%pw_grid%fft_grid))
+      CPASSERT(fft_grid_get_grid_span(spline_g%pw_grid%fft_grid) == FULLSPACE)
 
       ALLOCATE (csIVals(bo(1, 1):bo(2, 1)), csJVals(bo(1, 2):bo(2, 2)), &
                 csKVals(bo(1, 3):bo(2, 3)))
