@@ -75,6 +75,7 @@ MODULE xc
    USE xc_util, ONLY: xc_pw_smooth, xc_pw_laplace, xc_pw_divergence, xc_requires_tmp_g
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
    PRIVATE
    PUBLIC :: xc_vxc_pw_create, xc_exc_pw_create, &
@@ -605,9 +606,9 @@ CONTAINS
 
       END IF
 
-      IF ((has_gradient .AND. xc_requires_tmp_g(xc_deriv_method_id)) .OR. pw_grid%spherical) THEN
+      IF ((has_gradient .AND. xc_requires_tmp_g(xc_deriv_method_id)) .OR. fft_grid_get_spherical(pw_grid%fft_grid)) THEN
          CALL pw_pool%create_pw(vxc_g)
-         IF (.NOT. pw_grid%spherical) THEN
+         IF (.NOT. fft_grid_get_spherical(pw_grid%fft_grid)) THEN
             CALL pw_pool%create_pw(tmp_g)
          END IF
       END IF
@@ -715,7 +716,7 @@ CONTAINS
             CALL pw_pool%give_back_pw(pw_to_deriv(1))
          END IF
 
-         IF (pw_grid%spherical) THEN
+         IF (fft_grid_get_spherical(pw_grid%fft_grid)) THEN
             ! filter vxc
             CALL pw_transfer(vxc_rho(ispin), vxc_g)
             CALL pw_transfer(vxc_g, vxc_rho(ispin))

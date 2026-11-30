@@ -37,6 +37,7 @@ MODULE rs_pw_interface
                                               transfer_rs2pw
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE
@@ -94,7 +95,7 @@ CONTAINS
       IF (gridlevel_info%ngrid_levels == 1) THEN
          CALL transfer_rs2pw(rs_rho(1), rho)
          CALL pw_transfer(rho, rho_gspace)
-         IF (rho%pw_grid%spherical) THEN ! rho_gspace = rho
+         IF (fft_grid_get_spherical(rho%pw_grid%fft_grid)) THEN ! rho_gspace = rho
             CALL pw_transfer(rho_gspace, rho)
          END IF
       ELSE
@@ -184,7 +185,7 @@ CONTAINS
                CALL pw_copy(mgrid_gspace(auxbas_grid), mgrid_gspace(igrid_level))
                CALL pw_transfer(mgrid_gspace(igrid_level), mgrid_rspace(igrid_level))
             ELSE
-               IF (mgrid_gspace(auxbas_grid)%pw_grid%spherical) THEN
+               IF (fft_grid_get_spherical(mgrid_gspace(auxbas_grid)%pw_grid%fft_grid)) THEN
                   CALL pw_transfer(mgrid_gspace(auxbas_grid), mgrid_rspace(auxbas_grid))
                ELSE ! fft forward + backward should be identical
                   CALL pw_copy(v_rspace, mgrid_rspace(auxbas_grid))

@@ -72,6 +72,7 @@ MODULE skala_gpw_functional
                                               xc_requires_tmp_g
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE
@@ -2947,9 +2948,9 @@ CONTAINS
          CALL pw_zero(vxc_tau(ispin))
       END DO
 
-      IF (xc_requires_tmp_g(xc_deriv_method_id) .OR. rho_r(1)%pw_grid%spherical) THEN
+      IF (xc_requires_tmp_g(xc_deriv_method_id) .OR. fft_grid_get_spherical(rho_r(1)%pw_grid%fft_grid)) THEN
          CALL pw_pool%create_pw(vxc_g)
-         IF (.NOT. rho_r(1)%pw_grid%spherical) CALL pw_pool%create_pw(tmp_g)
+         IF (.NOT. fft_grid_get_spherical(rho_r(1)%pw_grid%fft_grid)) CALL pw_pool%create_pw(tmp_g)
       END IF
 
       DO ispin = 1, nspins

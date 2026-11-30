@@ -1603,6 +1603,67 @@ void grid_create_local_layout(fft_grid_layout **fft_grid,
   *fft_grid = g;
 }
 
+void grid_create_extended_copy(fft_grid_layout **fft_grid,
+                               const fft_grid_layout *fft_grid_ref) {
+  cp_assert(fft_grid != NULL && fft_grid_ref != NULL);
+  fft_grid_layout *g = calloc(1, sizeof(fft_grid_layout));
+  cp_assert(g != NULL);
+  g->grid_id = current_grid_id;
+  g->ref_grid_id = fft_grid_ref->grid_id;
+  current_grid_id++;
+  g->ref_counter = 1;
+  g->ray_distribution = false;
+  g->use_halfspace = fft_grid_ref->use_halfspace;
+  g->spherical = false;
+  g->cutoff = fft_grid_ref->cutoff;
+  for (int d = 0; d < 3; d++) {
+    g->npts_global[d] = fft_grid_ref->npts_global[d] + 1;
+    g->npts_global_gspace[d] = g->npts_global[d];
+  }
+  if (g->use_halfspace)
+    g->npts_global_gspace[0] = g->npts_global[0] / 2 + 1;
+
+  g->proc_grid[0] = fft_grid_ref->proc_grid[0];
+  g->proc_grid[1] = fft_grid_ref->proc_grid[1];
+  int periodic[2] = {1, 1};
+  g->comm = cp_mpi_cart_create(fft_grid_ref->comm, 2, g->proc_grid, periodic, false);
+  cp_mpi_cart_get(g->comm, 2, g->proc_grid, periodic, g->proc_coords);
+  g->sub_comm[0] = cp_mpi_cart_sub(g->comm, (const int[2]){1, 0});
+  g->sub_comm[1] = cp_mpi_cart_sub(g->comm, (const int[2]){0, 1});
+
+  // Extend the local range of this process; the extra point goes to the
+  // process that owned the previous upper boundary.
+  const int me = cp_mpi_comm_rank(g->comm);
+  int lb[6];
+  int64_t local_points = 1;
+  for (int d = 0; d < 3; d++) {
+    int start = fft_grid_ref->proc2local_rs[me][d][0];
+    int count = fft_grid_ref->proc2local_rs[me][d][1];
+    if (start + count == fft_grid_ref->npts_global[d])
+      count += 1;
+    lb[2 * d] = start;
+    lb[2 * d + 1] = start + count - 1;
+    local_points *= count;
+  }
+  setup_proc2local(g, lb);
+
+  // Copy cell metrics (verbatim, except volume which scales with point count).
+  g->cell_info = fft_grid_ref->cell_info;
+  int64_t np_in = (int64_t)fft_grid_ref->npts_global[0] *
+                  (int64_t)fft_grid_ref->npts_global[1] *
+                  (int64_t)fft_grid_ref->npts_global[2];
+  int64_t np_out = (int64_t)g->npts_global[0] * (int64_t)g->npts_global[1] *
+                   (int64_t)g->npts_global[2];
+  g->cell_info.volume = fft_grid_ref->cell_info.volume *
+                        ((double)np_out / (double)np_in);
+
+  (void)local_points;
+  g->npts_gs_local = 0;
+  g->g_arrays_materialized = false;
+
+  *fft_grid = g;
+}
+
 void grid_create_fft_grid_layout(
     fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
     const int npts_global[3], const double hmat[3][3], const bool use_halfspace,

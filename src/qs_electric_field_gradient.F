@@ -67,6 +67,7 @@ MODULE qs_electric_field_gradient
                                               sort
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE
@@ -157,8 +158,8 @@ CONTAINS
          smoothing = .TRUE.
          CALL pw_env_get(pw_env, auxbas_pw_pool=auxbas_pw_pool)
          CALL auxbas_pw_pool%create_pw(dvr2rs)
-         ecut = 2._dp*dvr2rs%pw_grid%cutoff*0.875_dp
-         sigma = 2._dp*dvr2rs%pw_grid%cutoff*0.125_dp
+         ecut = 2._dp*fft_grid_get_cutoff(dvr2rs%pw_grid%fft_grid)*0.875_dp
+         sigma = 2._dp*fft_grid_get_cutoff(dvr2rs%pw_grid%fft_grid)*0.125_dp
          CALL auxbas_pw_pool%give_back_pw(dvr2rs)
       ELSE
          smoothing = .TRUE.

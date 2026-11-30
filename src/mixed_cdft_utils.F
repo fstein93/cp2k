@@ -111,6 +111,7 @@ MODULE mixed_cdft_utils
                                               rs_grid_print
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
    PRIVATE
 
@@ -221,13 +222,13 @@ CONTAINS
          ! Only the rank 0 process collects info about pw_grid and CDFT
          IF (force_env_qs%para_env%is_source()) THEN
             ! Grid settings
-            settings%grid_span(iforce_eval) = auxbas_pw_pool%pw_grid%grid_span
+            settings%grid_span(iforce_eval) = fft_grid_get_grid_span(auxbas_pw_pool%pw_grid%fft_grid)
             settings%npts(:, iforce_eval) = auxbas_pw_pool%pw_grid%npts
-            settings%cutoff(iforce_eval) = auxbas_pw_pool%pw_grid%cutoff
+            settings%cutoff(iforce_eval) = fft_grid_get_cutoff(auxbas_pw_pool%pw_grid%fft_grid)
             settings%rel_cutoff(iforce_eval) = dft_control%qs_control%relative_cutoff
-            IF (auxbas_pw_pool%pw_grid%spherical) settings%spherical(iforce_eval) = 1
+            IF (fft_grid_get_spherical(auxbas_pw_pool%pw_grid%fft_grid)) settings%spherical(iforce_eval) = 1
             settings%rs_dims(:, iforce_eval) = auxbas_pw_pool%pw_grid%para%group%num_pe_cart
-            IF (auxbas_pw_pool%pw_grid%grid_span == HALFSPACE) settings%odd(iforce_eval) = 1
+            IF (fft_grid_get_grid_span(auxbas_pw_pool%pw_grid%fft_grid) == HALFSPACE) settings%odd(iforce_eval) = 1
             ! Becke constraint atoms/coeffs
             IF (cdft_control%natoms > SIZE(settings%atoms, 1)) THEN
                CALL cp_abort(__LOCATION__, &

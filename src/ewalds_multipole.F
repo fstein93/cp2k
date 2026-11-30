@@ -58,6 +58,7 @@ MODULE ewalds_multipole
 
    #:include "ewalds_multipole_sr.fypp"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
    PRIVATE
 
@@ -846,7 +847,7 @@ CONTAINS
             CYCLE
          END IF
          gauss = (rho0(lp, mp, np)*pw_grid%vol)**2/pw_grid%gsq(gpt)
-         IF (pw_grid%grid_span == HALFSPACE) THEN
+         IF (fft_grid_get_grid_span(pw_grid%fft_grid) == HALFSPACE) THEN
             IF (pw_grid%g_hat(3, gpt) == 0) gauss = 0.5_dp*gauss
          END IF
          factor = gauss*REAL(summe_ef(gpt)*CONJG(summe_ef(gpt)), KIND=dp)

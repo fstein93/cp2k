@@ -44,6 +44,7 @@ MODULE ewalds
                                               structure_factor_evaluate
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
    LOGICAL, PRIVATE, PARAMETER :: debug_this_module = .TRUE.
    CHARACTER(len=*), PARAMETER, PRIVATE :: moduleN = 'ewalds'
@@ -212,7 +213,7 @@ CONTAINS
          ! The FFT backend stores the complete z=0 plane; reproduce the legacy
          ! half-space convention (half of the z=0 plane) used by this direct
          ! g-space sum so that results are unchanged.
-         IF (pw_grid%grid_span == HALFSPACE) THEN
+         IF (fft_grid_get_grid_span(pw_grid%fft_grid) == HALFSPACE) THEN
             IF (pw_grid%g_hat(3, gpt) == 0) gauss = 0.5_dp*gauss
          END IF
          factor = gauss*REAL(summe(gpt)*CONJG(summe(gpt)), KIND=dp)

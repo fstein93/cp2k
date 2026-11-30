@@ -55,6 +55,7 @@ MODULE qs_dispersion_nonloc
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE
@@ -752,7 +753,7 @@ CONTAINS
       vdW_xc_energy = 0._dp
       grid => thetas_g(1)%pw_grid
 
-      IF (grid%grid_span == HALFSPACE) THEN
+      IF (fft_grid_get_grid_span(grid%fft_grid) == HALFSPACE) THEN
          g_multiplier = 2._dp
       ELSE
          g_multiplier = 1._dp

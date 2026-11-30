@@ -45,6 +45,7 @@ MODULE realspace_grid_types
 
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE
@@ -658,7 +659,7 @@ CONTAINS
       INTEGER                                            :: handle, handle2, i
 
       CALL timeset(routineN, handle2)
-      CALL timeset(routineN//"_"//TRIM(ADJUSTL(cp_to_string(CEILING(pw%pw_grid%cutoff/10)*10))), handle)
+      CALL timeset(routineN//"_"//TRIM(ADJUSTL(cp_to_string(CEILING(fft_grid_get_cutoff(pw%pw_grid%fft_grid)/10)*10))), handle)
 
       IF (.NOT. ASSOCIATED(rs%desc%pw, pw%pw_grid)) THEN
          CPABORT("Different rs and pw indentifiers")
@@ -702,7 +703,7 @@ CONTAINS
       INTEGER                                            :: handle, handle2, i, im, j, jm, k, km
 
       CALL timeset(routineN, handle2)
-      CALL timeset(routineN//"_"//TRIM(ADJUSTL(cp_to_string(CEILING(pw%pw_grid%cutoff/10)*10))), handle)
+      CALL timeset(routineN//"_"//TRIM(ADJUSTL(cp_to_string(CEILING(fft_grid_get_cutoff(pw%pw_grid%fft_grid)/10)*10))), handle)
 
       IF (.NOT. ASSOCIATED(rs%desc%pw, pw%pw_grid)) THEN
          CPABORT("Different rs and pw indentifiers")
