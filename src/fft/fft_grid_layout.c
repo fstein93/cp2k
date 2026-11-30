@@ -2149,6 +2149,7 @@ void grid_create_fft_grid_layout(
       my_fft_grid->ray_to_xy, my_fft_grid->comm, my_fft_grid->sub_comm);
 
   fft_register_3d(my_fft_grid);
+  my_fft_grid->fft_ready = true;
 
   if (use_ray_distribution) {
     const int n0 = my_fft_grid->npts_global_gspace[0];
@@ -2582,6 +2583,7 @@ void grid_create_fft_grid_layout_from_reference(
       my_fft_grid->ray_to_xy, my_fft_grid->comm, my_fft_grid->sub_comm);
 
   fft_register_3d(my_fft_grid);
+  my_fft_grid->fft_ready = true;
 
   *fft_grid = my_fft_grid;
   fft_stop_timer(handle);
@@ -2851,6 +2853,7 @@ void fft_3d_fw_with_layout(const double complex *restrict grid_rs,
   cp_assert(grid_gs != NULL);
   cp_assert(grid_layout != NULL);
   cp_assert(grid_layout->ref_counter > 0);
+  cp_assert(grid_layout->fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
 
@@ -2905,6 +2908,7 @@ void fft_3d_fw_with_layout_to_cart(const double complex *restrict grid_rs,
   cp_assert(grid_gs != NULL);
   cp_assert(grid_layout != NULL);
   cp_assert(grid_layout->ref_counter > 0);
+  cp_assert(grid_layout->fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
 
@@ -2937,6 +2941,7 @@ void fft_3d_fw_r2c_with_layout_to_cart(const double *restrict grid_rs,
   cp_assert(grid_gs != NULL);
   cp_assert(grid_layout != NULL);
   cp_assert(grid_layout->ref_counter > 0);
+  cp_assert(grid_layout->fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
 
@@ -2992,6 +2997,7 @@ void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
   cp_assert(grid_gs != NULL);
   cp_assert(grid_layout != NULL);
   cp_assert(grid_layout->ref_counter > 0);
+  cp_assert(grid_layout->fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
 
@@ -3101,6 +3107,7 @@ void fft_3d_bw_with_layout(const double complex *restrict grid_gs,
   cp_assert(grid_rs != NULL);
   cp_assert(grid_layout != NULL);
   cp_assert(grid_layout->ref_counter > 0);
+  cp_assert(grid_layout->fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
 
@@ -3155,6 +3162,7 @@ void fft_3d_bw_with_layout_from_cart(const double complex *restrict grid_gs,
   cp_assert(grid_rs != NULL);
   cp_assert(grid_layout != NULL);
   cp_assert(grid_layout->ref_counter > 0);
+  cp_assert(grid_layout->fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
 
@@ -3188,6 +3196,7 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
   cp_assert(grid_rs != NULL);
   cp_assert(grid_layout != NULL);
   cp_assert(grid_layout->ref_counter > 0);
+  cp_assert(grid_layout->fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
 
@@ -3288,6 +3297,7 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
   cp_assert(grid_rs != NULL);
   cp_assert(grid_layout != NULL);
   cp_assert(grid_layout->ref_counter > 0);
+  cp_assert(grid_layout->fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
 

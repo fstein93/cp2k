@@ -116,6 +116,8 @@ typedef struct {
   double *g_flat;     // Cartesian g vectors (gx, gy, gz)
   int *g_hat_flat;    // shifted Miller indices (l, m, n)
   bool g_arrays_materialized;
+  // True only if FFT plans and execution maps were set up for this layout.
+  bool fft_ready;
   int g_arrays_ng;
   // Raw Fortran inverse cell matrix (column-major bytes) used to derive g.
   double h_inv_fortran[9];
