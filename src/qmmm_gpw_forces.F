@@ -78,6 +78,7 @@ MODULE qmmm_gpw_forces
                       fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
                       fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
                       fft_grid_get_orthorhombic
+   USE fft_api, ONLY: fft_grid_get_pos_of_x
    IMPLICIT NONE
 
    PRIVATE
@@ -429,7 +430,7 @@ CONTAINS
       INTEGER                                            :: handle, i, igrid, j, k, kind_interp, me, &
                                                             ngrids
       INTEGER, DIMENSION(3)                              :: glb, gub, lb, ub
-      INTEGER, DIMENSION(:), POINTER                     :: pos_of_x
+      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x
       LOGICAL                                            :: shells
       REAL(KIND=dp), DIMENSION(:, :), POINTER            :: tmp
       TYPE(mp_comm_type)                                 :: group
@@ -470,7 +471,9 @@ CONTAINS
             grids(auxbas_grid)%array(i, j, ub(3) + 1) = rho%array(i, j, lb(3))
          END DO
       END DO
-      pos_of_x => grids(auxbas_grid)%pw_grid%para%pos_of_x
+      IF (ALLOCATED(pos_of_x)) DEALLOCATE (pos_of_x)
+      ALLOCATE (pos_of_x(grids(auxbas_grid)%pw_grid%bounds(1, 1):grids(auxbas_grid)%pw_grid%bounds(2, 1)))
+      CALL fft_grid_get_pos_of_x(grids(auxbas_grid)%pw_grid%fft_grid, SIZE(pos_of_x), pos_of_x)
       group = grids(auxbas_grid)%pw_grid%para%group
       me = grids(auxbas_grid)%pw_grid%para%group%mepos
       glb = rho%pw_grid%bounds(1, :)

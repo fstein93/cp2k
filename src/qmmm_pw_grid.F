@@ -119,8 +119,6 @@ CONTAINS
       INTEGER, INTENT(IN), OPTIONAL                      :: pw_mode
 
       INTEGER                                            :: pw_mode_loc
-      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: pos_of_x
-
       CPASSERT(pw_grid_in%ngpts_cut > 0)
       CPASSERT(.NOT. ASSOCIATED(pw_grid_out))
       pw_mode_loc = pw_grid_in%para%mode
@@ -155,10 +153,6 @@ CONTAINS
 
       !para
       pw_grid_out%para%mode = pw_mode_loc
-      ALLOCATE (pos_of_x(pw_grid_out%bounds(1, 1):pw_grid_out%bounds(2, 1)))
-      pos_of_x(:pw_grid_out%bounds(2, 1) - 1) = pw_grid_in%para%pos_of_x
-      pos_of_x(pw_grid_out%bounds(2, 1)) = pos_of_x(pw_grid_out%bounds(2, 1) - 1)
-      CALL MOVE_ALLOC(pos_of_x, pw_grid_out%para%pos_of_x)
 
       NULLIFY (pw_grid_out%g, pw_grid_out%gsq)
       pw_grid_out%have_g0 = .FALSE.

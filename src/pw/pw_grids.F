@@ -712,10 +712,6 @@ CONTAINS
       pw_grid%bounds_local(2, :) = pw_grid%bounds_local(2, :) + pw_grid%bounds(1, :) - 1
       DEALLOCATE (rs_bounds)
       pw_grid%npts_local(:) = pw_grid%bounds_local(2, :) - pw_grid%bounds_local(1, :) + 1
-      IF (ALLOCATED(pw_grid%para%pos_of_x)) DEALLOCATE (pw_grid%para%pos_of_x)
-      ALLOCATE (pw_grid%para%pos_of_x(pw_grid%bounds(1, 1):pw_grid%bounds(2, 1)))
-      CALL fft_grid_get_pos_of_x(pw_grid%fft_grid, SIZE(pw_grid%para%pos_of_x), &
-                                 pw_grid%para%pos_of_x)
    END SUBROUTINE pw_grid_update_distribution
 
 ! **************************************************************************************************
@@ -918,9 +914,6 @@ CONTAINS
             END IF
             ! also release groups
             CALL pw_grid%para%group%free()
-            IF (ALLOCATED(pw_grid%para%pos_of_x)) THEN
-               DEALLOCATE (pw_grid%para%pos_of_x)
-            END IF
 
             CALL fft_free_grid(pw_grid%fft_grid)
 

@@ -39,6 +39,7 @@ MODULE pw_spline_utils
    USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
                       fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
                       fft_grid_get_dvolume
+   USE fft_api, ONLY: fft_grid_get_pos_of_x
    IMPLICIT NONE
    PRIVATE
 
@@ -752,6 +753,7 @@ CONTAINS
       INTEGER                                            :: i, j, jw, k, kw, myj, myk
       INTEGER, DIMENSION(2, 3)                           :: gbo
       INTEGER, DIMENSION(3)                              :: s
+      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x_local
       LOGICAL                                            :: has_boundary, yderiv, zderiv
       REAL(kind=dp)                                      :: in_val_f, in_val_l
       REAL(kind=dp), DIMENSION(:, :), POINTER            :: l_boundary, tmp, u_boundary
@@ -766,19 +768,21 @@ CONTAINS
       IF (ANY(s < 1)) RETURN
       has_boundary = ANY(pw_in%pw_grid%bounds_local(:, 1) /= &
                          pw_in%pw_grid%bounds(:, 1))
+      ALLOCATE (pos_of_x_local(pw_in%pw_grid%bounds(1, 1):pw_in%pw_grid%bounds(2, 1)))
+      CALL fft_grid_get_pos_of_x(pw_in%pw_grid%fft_grid, SIZE(pos_of_x_local), pos_of_x_local)
       IF (has_boundary) THEN
          ALLOCATE (l_boundary(bo(1, 2):bo(2, 2), bo(1, 3):bo(2, 3)), &
                    u_boundary(bo(1, 2):bo(2, 2), bo(1, 3):bo(2, 3)), &
                    tmp(bo(1, 2):bo(2, 2), bo(1, 3):bo(2, 3)))
          tmp(:, :) = pw_in%array(bo(2, 1), :, :)
-         CALL pw_in%pw_grid%para%group%sendrecv(tmp, pw_in%pw_grid%para%pos_of_x( &
+         CALL pw_in%pw_grid%para%group%sendrecv(tmp, pos_of_x_local( &
                                                 gbo(1, 1) + MODULO(bo(2, 1) + 1 - gbo(1, 1), gbo(2, 1) - gbo(1, 1) + 1)), &
-                                                l_boundary, pw_in%pw_grid%para%pos_of_x( &
+                                                l_boundary, pos_of_x_local( &
                                                 gbo(1, 1) + MODULO(bo(1, 1) - 1 - gbo(1, 1), gbo(2, 1) - gbo(1, 1) + 1)))
          tmp(:, :) = pw_in%array(bo(1, 1), :, :)
-         CALL pw_in%pw_grid%para%group%sendrecv(tmp, pw_in%pw_grid%para%pos_of_x( &
+         CALL pw_in%pw_grid%para%group%sendrecv(tmp, pos_of_x_local( &
                                                 gbo(1, 1) + MODULO(bo(1, 1) - 1 - gbo(1, 1), gbo(2, 1) - gbo(1, 1) + 1)), &
-                                                u_boundary, pw_in%pw_grid%para%pos_of_x( &
+                                                u_boundary, pos_of_x_local( &
                                                 gbo(1, 1) + MODULO(bo(2, 1) + 1 - gbo(1, 1), gbo(2, 1) - gbo(1, 1) + 1)))
          DEALLOCATE (tmp)
       END IF
@@ -994,7 +998,7 @@ CONTAINS
                                                             send_offset, send_size, sent_size
       INTEGER, DIMENSION(2, 3)                           :: coarse_bo, coarse_gbo, fine_bo, &
                                                             fine_gbo, my_coarse_bo
-      INTEGER, DIMENSION(:), POINTER                     :: pos_of_x
+      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x
       LOGICAL                                            :: has_i_lbound, has_i_ubound, is_split, &
                                                             safe_calc
       REAL(kind=dp)                                      :: v0, v1, v2, v3, wi, wj, wk
@@ -1059,7 +1063,9 @@ CONTAINS
 
          ! ** rcv size count
 
-         pos_of_x => coarse_coeffs_pw%pw_grid%para%pos_of_x
+         IF (ALLOCATED(pos_of_x)) DEALLOCATE (pos_of_x)
+         ALLOCATE (pos_of_x(coarse_coeffs_pw%pw_grid%bounds(1, 1):coarse_coeffs_pw%pw_grid%bounds(2, 1)))
+         CALL fft_grid_get_pos_of_x(coarse_coeffs_pw%pw_grid%fft_grid, SIZE(pos_of_x), pos_of_x)
          p_old = pos_of_x(coarse_gbo(1, 1) &
                           + MODULO(coarse_bo(1, 1) - coarse_gbo(1, 1), s(1)))
          rcv_size = 0
@@ -1070,7 +1076,9 @@ CONTAINS
 
          ! ** send size count
 
-         pos_of_x => fine_values_pw%pw_grid%para%pos_of_x
+         IF (ALLOCATED(pos_of_x)) DEALLOCATE (pos_of_x)
+         ALLOCATE (pos_of_x(fine_values_pw%pw_grid%bounds(1, 1):fine_values_pw%pw_grid%bounds(2, 1)))
+         CALL fft_grid_get_pos_of_x(fine_values_pw%pw_grid%fft_grid, SIZE(pos_of_x), pos_of_x)
          sf = fine_gbo(2, 1) - fine_gbo(1, 1) + 1
          fi_lb = 2*my_coarse_bo(1, 1) - 3 + f_shift(1)
          fi_ub = 2*my_coarse_bo(2, 1) + 3 + f_shift(1)
@@ -1258,7 +1266,9 @@ CONTAINS
 
          my_lb = MAX(coarse_gbo(1, 1), coarse_bo(1, 1))
          my_ub = MIN(coarse_gbo(2, 1), coarse_bo(2, 1))
-         pos_of_x => coarse_coeffs_pw%pw_grid%para%pos_of_x
+         IF (ALLOCATED(pos_of_x)) DEALLOCATE (pos_of_x)
+         ALLOCATE (pos_of_x(coarse_coeffs_pw%pw_grid%bounds(1, 1):coarse_coeffs_pw%pw_grid%bounds(2, 1)))
+         CALL fft_grid_get_pos_of_x(coarse_coeffs_pw%pw_grid%fft_grid, SIZE(pos_of_x), pos_of_x)
          sent_size(:) = rcv_offset
          ss = coarse_bo(2, 1) - coarse_bo(1, 1) + 1
          DO x = my_ub + 1, coarse_bo(2, 1)
@@ -1787,7 +1797,7 @@ CONTAINS
                                                             sent_size
       INTEGER, DIMENSION(2, 3)                           :: coarse_bo, coarse_gbo, fine_bo, &
                                                             fine_gbo, my_coarse_bo
-      INTEGER, DIMENSION(:), POINTER                     :: pos_of_x
+      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x
       LOGICAL                                            :: has_i_lbound, has_i_ubound, is_split, &
                                                             local_data, safe_calc
       REAL(kind=dp)                                      :: vv0, vv1, vv2, vv3, vv4, vv5, vv6, vv7, &
@@ -2288,7 +2298,9 @@ CONTAINS
 
          ! ** send size count
 
-         pos_of_x => coarse_coeffs_pw%pw_grid%para%pos_of_x
+         IF (ALLOCATED(pos_of_x)) DEALLOCATE (pos_of_x)
+         ALLOCATE (pos_of_x(coarse_coeffs_pw%pw_grid%bounds(1, 1):coarse_coeffs_pw%pw_grid%bounds(2, 1)))
+         CALL fft_grid_get_pos_of_x(coarse_coeffs_pw%pw_grid%fft_grid, SIZE(pos_of_x), pos_of_x)
          send_size = 0
          DO x = coarse_bo(1, 1), coarse_bo(2, 1)
             p = pos_of_x(coarse_gbo(1, 1) + MODULO(x - coarse_gbo(1, 1), s(1)))
@@ -2297,7 +2309,9 @@ CONTAINS
 
          ! ** rcv size count
 
-         pos_of_x => fine_values_pw%pw_grid%para%pos_of_x
+         IF (ALLOCATED(pos_of_x)) DEALLOCATE (pos_of_x)
+         ALLOCATE (pos_of_x(fine_values_pw%pw_grid%bounds(1, 1):fine_values_pw%pw_grid%bounds(2, 1)))
+         CALL fft_grid_get_pos_of_x(fine_values_pw%pw_grid%fft_grid, SIZE(pos_of_x), pos_of_x)
          p_old = pos_of_x(fine_gbo(1, 1))
          pp_lb = fine_gbo(2, 1)
          pp_ub = fine_gbo(2, 1) - 1
@@ -2366,7 +2380,9 @@ CONTAINS
 
          ! ** fill send buffer
 
-         pos_of_x => coarse_coeffs_pw%pw_grid%para%pos_of_x
+         IF (ALLOCATED(pos_of_x)) DEALLOCATE (pos_of_x)
+         ALLOCATE (pos_of_x(coarse_coeffs_pw%pw_grid%bounds(1, 1):coarse_coeffs_pw%pw_grid%bounds(2, 1)))
+         CALL fft_grid_get_pos_of_x(coarse_coeffs_pw%pw_grid%fft_grid, SIZE(pos_of_x), pos_of_x)
          p_old = pos_of_x(coarse_gbo(1, 1) &
                           + MODULO(coarse_bo(1, 1) - coarse_gbo(1, 1), s(1)))
          sent_size(:) = send_offset
@@ -2771,6 +2787,7 @@ CONTAINS
                                                             last_index, myj, myk, n_els
       INTEGER, DIMENSION(2, 3)                           :: bo, gbo
       INTEGER, DIMENSION(3)                              :: s
+      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x_local
       LOGICAL                                            :: has_l_boundary, has_u_boundary, &
                                                             is_split, my_normalize, my_sharpen, &
                                                             my_smooth_boundary, my_transpose
@@ -2799,6 +2816,8 @@ CONTAINS
       IF (ANY(s < 1)) RETURN
       is_split = ANY(pw_in%pw_grid%bounds_local(:, 1) /= &
                      pw_in%pw_grid%bounds(:, 1))
+      ALLOCATE (pos_of_x_local(pw_in%pw_grid%bounds(1, 1):pw_in%pw_grid%bounds(2, 1)))
+      CALL fft_grid_get_pos_of_x(pw_in%pw_grid%fft_grid, SIZE(pos_of_x_local), pos_of_x_local)
       has_l_boundary = (gbo(1, 1) == bo(1, 1))
       has_u_boundary = (gbo(2, 1) == bo(2, 1))
       IF (is_split) THEN
@@ -2806,14 +2825,14 @@ CONTAINS
                    u_boundary(bo(1, 2):bo(2, 2), bo(1, 3):bo(2, 3)), &
                    tmp(bo(1, 2):bo(2, 2), bo(1, 3):bo(2, 3)))
          tmp(:, :) = pw_in%array(bo(2, 1), :, :)
-         CALL pw_in%pw_grid%para%group%sendrecv(tmp, pw_in%pw_grid%para%pos_of_x( &
+         CALL pw_in%pw_grid%para%group%sendrecv(tmp, pos_of_x_local( &
                                                 gbo(1, 1) + MODULO(bo(2, 1) + 1 - gbo(1, 1), gbo(2, 1) - gbo(1, 1) + 1)), &
-                                                l_boundary, pw_in%pw_grid%para%pos_of_x( &
+                                                l_boundary, pos_of_x_local( &
                                                 gbo(1, 1) + MODULO(bo(1, 1) - 1 - gbo(1, 1), gbo(2, 1) - gbo(1, 1) + 1)))
          tmp(:, :) = pw_in%array(bo(1, 1), :, :)
-         CALL pw_in%pw_grid%para%group%sendrecv(tmp, pw_in%pw_grid%para%pos_of_x( &
+         CALL pw_in%pw_grid%para%group%sendrecv(tmp, pos_of_x_local( &
                                                 gbo(1, 1) + MODULO(bo(1, 1) - 1 - gbo(1, 1), gbo(2, 1) - gbo(1, 1) + 1)), &
-                                                u_boundary, pw_in%pw_grid%para%pos_of_x( &
+                                                u_boundary, pos_of_x_local( &
                                                 gbo(1, 1) + MODULO(bo(2, 1) + 1 - gbo(1, 1), gbo(2, 1) - gbo(1, 1) + 1)))
          DEALLOCATE (tmp)
       END IF
