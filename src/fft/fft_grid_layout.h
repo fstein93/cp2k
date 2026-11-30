@@ -170,6 +170,14 @@ void fft_choose_proc_grid(const int number_of_processes,
                           const int npts_global[3], const int *pgrid_guess,
                           int proc_grid[2]);
 
+/*******************************************************************************
+ * \brief Create a bookkeeping-only layout for a single-process local grid.
+ *        No FFT plans or g-space are created.
+ ******************************************************************************/
+void grid_create_local_layout(fft_grid_layout **fft_grid,
+                              const cp_mpi_comm_t comm,
+                              const int npts_global[3]);
+
 void grid_create_fft_grid_layout(
     fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
     const int npts_global[3], const double dh_inv[3][3],
