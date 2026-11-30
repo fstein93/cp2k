@@ -36,6 +36,9 @@ MODULE pw_spline_utils
 #include "../base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
+                      fft_grid_get_dvolume
    IMPLICIT NONE
    PRIVATE
 
@@ -295,7 +298,7 @@ CONTAINS
       IF (PRESENT(scale)) my_scale = scale
       n_tot(1:3) = deriv_vals_r(1)%pw_grid%npts(1:3)
       bo = deriv_vals_r(1)%pw_grid%bounds_local
-      dh_inv = deriv_vals_r(1)%pw_grid%dh_inv
+      dh_inv = fft_grid_get_dh_inv(deriv_vals_r(1)%pw_grid%fft_grid)
 
       ! map grid to real derivative
       diag = .TRUE.
@@ -3169,10 +3172,10 @@ CONTAINS
       NULLIFY (grid)
       my_mpsum = (pw%pw_grid%para%mode /= PW_MODE_LOCAL)
       npts = pw%pw_grid%npts
-      ivec = FLOOR(vec/pw%pw_grid%dr)
-      dr1 = pw%pw_grid%dr(1)
-      dr2 = pw%pw_grid%dr(2)
-      dr3 = pw%pw_grid%dr(3)
+      ivec = FLOOR(vec/fft_grid_get_dr(pw%pw_grid%fft_grid))
+      dr1 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 1)
+      dr2 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 2)
+      dr3 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 3)
 
       xd1 = (vec(1)/dr1) - REAL(ivec(1), KIND=dp)
       xd2 = (vec(2)/dr2) - REAL(ivec(2), KIND=dp)
@@ -3320,10 +3323,10 @@ CONTAINS
       NULLIFY (grid)
       my_mpsum = (pw%pw_grid%para%mode /= PW_MODE_LOCAL)
       npts = pw%pw_grid%npts
-      ivec = FLOOR(vec/pw%pw_grid%dr)
-      dr1 = pw%pw_grid%dr(1)
-      dr2 = pw%pw_grid%dr(2)
-      dr3 = pw%pw_grid%dr(3)
+      ivec = FLOOR(vec/fft_grid_get_dr(pw%pw_grid%fft_grid))
+      dr1 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 1)
+      dr2 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 2)
+      dr3 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 3)
       dr1i = 1.0_dp/dr1
       dr2i = 1.0_dp/dr2
       dr3i = 1.0_dp/dr3

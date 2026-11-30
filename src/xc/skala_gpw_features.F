@@ -44,6 +44,7 @@ MODULE skala_gpw_features
                                               xc_rho_set_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dvolume, fft_grid_get_dh, fft_grid_get_dh_col
    IMPLICIT NONE
 
    PRIVATE
@@ -742,8 +743,8 @@ CONTAINS
                   local_row = i - bo(1, 1) + 1 + &
                               nx*(j - bo(1, 2) + ny*(k - bo(1, 3)))
                   grid_point = grid_coordinate(pw_grid, [i, j, k])
-                  atomic_base_weight = pw_grid%dvol
-                  base_weight = pw_grid%dvol
+                  atomic_base_weight = fft_grid_get_dvolume(pw_grid%fft_grid)
+                  base_weight = fft_grid_get_dvolume(pw_grid%fft_grid)
                   IF (PRESENT(weights)) THEN
                      IF (ASSOCIATED(weights)) base_weight = base_weight*weights%array(i, j, k)
                   END IF
@@ -2810,9 +2811,9 @@ CONTAINS
       INTEGER, DIMENSION(3)                              :: relative_index
 
       relative_index = index - pw_grid%bounds(1, :)
-      coord = REAL(relative_index(1), KIND=dp)*pw_grid%dh(:, 1) + &
-              REAL(relative_index(2), KIND=dp)*pw_grid%dh(:, 2) + &
-              REAL(relative_index(3), KIND=dp)*pw_grid%dh(:, 3)
+      coord = REAL(relative_index(1), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 1) + &
+              REAL(relative_index(2), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 2) + &
+              REAL(relative_index(3), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 3)
 
    END FUNCTION grid_coordinate
 

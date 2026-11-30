@@ -25,6 +25,9 @@ MODULE gce_methods
                                               pw_r3d_rs_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
+                      fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE
@@ -240,7 +243,7 @@ CONTAINS
 
       pcc_env%charge = tot_charge
 
-      dz = pcc_density_r%pw_grid%dr(c)
+      dz = fft_grid_get_dr_i(pcc_density_r%pw_grid%fft_grid, c)
 
       ucenter = pcc_density_r%pw_grid%bounds(2, c) - INT(pcc_env%dist_edge/dz)
       lcenter = pcc_density_r%pw_grid%bounds(1, c) + INT(pcc_env%dist_edge/dz)

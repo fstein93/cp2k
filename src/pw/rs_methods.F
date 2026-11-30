@@ -31,6 +31,9 @@ MODULE rs_methods
                                               transfer_rs2pw
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
+                      fft_grid_get_dvolume
    IMPLICIT NONE
    PRIVATE
    CHARACTER(LEN=*), PARAMETER, PRIVATE :: moduleN = 'rs_methods'
@@ -89,7 +92,7 @@ CONTAINS
       drdz => drs_grid(3)%r
 
       ! 3-point stencil central differences
-      h(1:3) = 2.0_dp*f%pw_grid%dr(1:3)
+      h(1:3) = 2.0_dp*fft_grid_get_dr(f%pw_grid%fft_grid)
 !$OMP     PARALLEL DO DEFAULT(NONE) &
 !$OMP                 PRIVATE(i,j,k) &
 !$OMP                 SHARED(drdx,drdy,drdz,h,lb,r,ub)
@@ -158,7 +161,7 @@ CONTAINS
       drdz => drs_grid(3)%r
 
       ! 5-point stencil central differences
-      h(1:3) = 12.0_dp*f%pw_grid%dr(1:3)
+      h(1:3) = 12.0_dp*fft_grid_get_dr(f%pw_grid%fft_grid)
 !$OMP     PARALLEL DO DEFAULT(NONE) &
 !$OMP                 PRIVATE(i,j,k) &
 !$OMP                 SHARED(drdx,drdy,drdz,h,lb,r,ub)
@@ -227,7 +230,7 @@ CONTAINS
       drdz => drs_grid(3)%r
 
       ! 7-point stencil central differences
-      h(1:3) = 60.0_dp*f%pw_grid%dr(1:3)
+      h(1:3) = 60.0_dp*fft_grid_get_dr(f%pw_grid%fft_grid)
 !$OMP     PARALLEL DO DEFAULT(NONE) &
 !$OMP                 PRIVATE(i,j,k) &
 !$OMP                 SHARED(drdx,drdy,drdz,h,lb,r,ub)
@@ -287,7 +290,7 @@ CONTAINS
 
       CALL timeset(routineN, handle)
 
-      dr = pw_grid%dr
+      dr = fft_grid_get_dr(pw_grid%fft_grid)
       bounds = pw_grid%bounds
       bounds_local = pw_grid%bounds_local
       npts = pw_grid%npts
@@ -385,7 +388,7 @@ CONTAINS
       CALL timeset(routineN, handle)
 
       pw_grid => pw_in%pw_grid
-      dh = pw_grid%dh
+      dh = fft_grid_get_dh(pw_grid%fft_grid)
       bounds_local = pw_grid%bounds_local
       bounds = pw_grid%bounds
 
@@ -439,7 +442,7 @@ CONTAINS
       ! multiply by the reciprocal of the forward Fourier transform normalization prefactor (here 1/N, by convention)
       CALL pw_scale(pw_out, REAL(pw_grid%ngpts, KIND=dp))
       ! from discrete convolution to continuous convolution
-      CALL pw_scale(pw_out, pw_grid%dvol)
+      CALL pw_scale(pw_out, fft_grid_get_dvolume(pw_grid%fft_grid))
 
       DO k = lb3, ub3
          DO j = lb2, ub2

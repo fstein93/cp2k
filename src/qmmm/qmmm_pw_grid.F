@@ -149,8 +149,6 @@ CONTAINS
       pw_grid_out%ngpts = PRODUCT(INT(pw_grid_out%npts, KIND=int_8))
       pw_grid_out%ngpts_cut = 0
       pw_grid_out%npts_local = pw_grid_out%bounds_local(2, :) - pw_grid_out%bounds_local(1, :) + 1
-      pw_grid_out%ngpts_local = PRODUCT(pw_grid_out%npts_local)
-      pw_grid_out%ngpts_cut_local = 0
       pw_grid_out%dr = pw_grid_in%dr
       pw_grid_out%dh = pw_grid_in%dh
       pw_grid_out%dh_inv = pw_grid_in%dh_inv
@@ -158,6 +156,8 @@ CONTAINS
       pw_grid_out%dvol = pw_grid_in%dvol
       pw_grid_out%vol = pw_grid_in%vol*REAL(pw_grid_out%ngpts, dp) &
                         /REAL(pw_grid_in%ngpts, dp) !FM do not modify?
+      pw_grid_out%ngpts_local = PRODUCT(pw_grid_out%npts_local)
+      pw_grid_out%ngpts_cut_local = 0
 
       !para
       pw_grid_out%para%mode = pw_mode_loc
