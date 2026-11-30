@@ -25,6 +25,7 @@ MODULE dct
    USE pw_types,                        ONLY: pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_is_blocked_state, fft_grid_is_ray_distributed
    IMPLICIT NONE
    PRIVATE
    CHARACTER(len=*), PARAMETER, PRIVATE :: moduleN = 'dct'
@@ -222,9 +223,9 @@ CONTAINS
       ! uses bounds_local_new that is 2*n-2 in size....this is only rarely fft-able by fftsg, and needs fftw3,
       ! where it might use sizes that are not declared available in fft_get_radix.
 
-      IF (pw_grid%para%blocked) THEN
+      IF (fft_grid_is_blocked_state(pw_grid%fft_grid)) THEN
          blocked = 1
-      ELSE IF (pw_grid%para%ray_distribution) THEN
+      ELSE IF (fft_grid_is_ray_distributed(pw_grid%fft_grid)) THEN
          blocked = 0
       END IF
 

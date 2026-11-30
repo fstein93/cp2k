@@ -2760,6 +2760,11 @@ void grid_get_g_arrays(fft_grid_layout *fft_grid, double **g, double **gsq,
  * \brief Print some information on a grid.
  * \author Frederick Stein
  ******************************************************************************/
+int grid_get_num_pe(const fft_grid_layout *fft_grid) {
+  cp_assert(fft_grid != NULL);
+  return cp_mpi_comm_size(fft_grid->comm);
+}
+
 void grid_print_grid_layout_info(const fft_grid_layout *layout,
                                  bool print_distribution) {
   if (cp_mpi_comm_rank(layout->comm) == 0) {

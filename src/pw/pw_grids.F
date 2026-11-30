@@ -38,7 +38,7 @@ MODULE pw_grids
         fft_free_grid, fft_grid_get_comm, fft_grid_create_distributed, fft_grid_create_local, &
         fft_grid_get_ghatmap, fft_grid_get_local_index_to_ref_grid, &
         fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
-        fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_get_cell_info, &
+        fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_is_blocked_state, fft_grid_get_cell_info, &
         fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell, &
         fft_grid_is_associated, fft_grid_set_cell_info, fft_grid_get_grid_span, &
         fft_grid_get_spherical, fft_grid_get_cutoff
@@ -433,8 +433,6 @@ CONTAINS
       pw_grid%ngpts_cut_local = n_gs_local
       pw_grid%ngpts_cut = n_gs_global
       pw_grid%ngpts_local = INT(n_local)
-      pw_grid%para%ray_distribution = use_ray
-      pw_grid%para%blocked = blocked_used
 
       CALL fft_grid_get_info(pw_grid%fft_grid, info_npts, info_npts_gspace, info_half, &
                              info_sph, info_cutoff, info_pgrid, info_ray, n_gs_local, &
@@ -457,7 +455,7 @@ CONTAINS
       CALL pw_grid_sort(pw_grid, ref_grid)
       CALL pw_grid_check_distribution(pw_grid)
       CPASSERT(use_ray .EQV. fft_grid_is_ray_distributed(pw_grid%fft_grid))
-      CPASSERT(use_ray .EQV. pw_grid%para%ray_distribution)
+      CPASSERT(use_ray .EQV. fft_grid_is_ray_distributed(pw_grid%fft_grid))
       IF (PRESENT(iounit)) CALL pw_grid_print(pw_grid, iounit)
       CALL pw_grid_create_ghatmap(pw_grid)
 
@@ -528,7 +526,7 @@ CONTAINS
       INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: yzp
 
       np = pw_grid%para%group%num_pe
-      IF (pw_grid%para%ray_distribution) THEN
+      IF (fft_grid_is_ray_distributed(pw_grid%fft_grid)) THEN
          CALL fft_grid_get_yzp(pw_grid%fft_grid, yzp)
          ALLOCATE (nyzray(0:SIZE(yzp, 3) - 1))
          DO ip = 0, SIZE(nyzray) - 1
@@ -658,7 +656,7 @@ CONTAINS
                " processors"
             WRITE (info, '(A,T71,2I5)') &
                " PW_GRID| Real space group dimensions ", pw_grid%para%group%num_pe_cart
-            IF (pw_grid%para%blocked) THEN
+            IF (fft_grid_is_blocked_state(pw_grid%fft_grid)) THEN
                WRITE (info, '(A,T78,A)') " PW_GRID| the grid is blocked: ", "YES"
             ELSE
                WRITE (info, '(A,T78,A)') " PW_GRID| the grid is blocked: ", " NO"

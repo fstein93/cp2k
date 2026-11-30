@@ -58,7 +58,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_get_xy_to_process
    PUBLIC :: fft_choose_proc_grid
    PUBLIC :: fft_grid_get_proc_grid
-   PUBLIC :: fft_grid_is_ray_distributed
+   PUBLIC :: fft_grid_is_ray_distributed, fft_grid_get_num_pe, fft_grid_is_blocked_state
    PUBLIC :: fft_grid_prepare_ray_mapping
    PUBLIC :: fft_grid_generate_g_space
    PUBLIC :: fft_grid_generate_local_g_space
@@ -2361,6 +2361,23 @@ CONTAINS
       status = fft_grid_is_ray_distributed_c(fft_grid%fft_grid)
       fft_grid_is_ray_distributed = status /= 0
    END FUNCTION fft_grid_is_ray_distributed
+
+   INTEGER FUNCTION fft_grid_get_num_pe(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      INTERFACE
+         INTEGER(C_INT) FUNCTION fft_grid_get_num_pe_c(layout) &
+            BIND(C, name="fft_grid_get_num_pe_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), VALUE :: layout
+         END FUNCTION fft_grid_get_num_pe_c
+      END INTERFACE
+      res = INT(fft_grid_get_num_pe_c(fft_grid%fft_grid))
+   END FUNCTION fft_grid_get_num_pe
+
+   LOGICAL FUNCTION fft_grid_is_blocked_state(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      res = (.NOT. fft_grid_is_ray_distributed(fft_grid)) .AND. (fft_grid_get_num_pe(fft_grid) > 1)
+   END FUNCTION fft_grid_is_blocked_state
 
 ! **************************************************************************************************
 !> \brief Maximum number of rays per process in the finalized C layout.

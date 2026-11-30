@@ -358,6 +358,7 @@ void grid_change_cell(fft_grid_layout *fft_grid, const double dh_inv[3][3]);
  ******************************************************************************/
 void grid_get_g_arrays(fft_grid_layout *fft_grid, double **g, double **gsq,
                        int **g_hat, int *ng);
+int grid_get_num_pe(const fft_grid_layout *fft_grid);
 
 
 /*******************************************************************************
