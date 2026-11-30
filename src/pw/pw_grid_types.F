@@ -41,8 +41,6 @@ MODULE pw_grid_types
 ! **************************************************************************************************
    TYPE pw_para_type
       INTEGER :: mode = PW_MODE_LOCAL ! 0 = local = PW_MODE_LOCAL ; 1 = distributed = PW_MODE_DISTRIBUTED
-      LOGICAL :: ray_distribution = .FALSE. ! block or pencil distribution
-      LOGICAL :: blocked = .FALSE. ! block or pencil distribution
       TYPE(mp_cart_type) :: group = mp_cart_type() ! real space group (2-dim cart)
       INTEGER, DIMENSION(:), ALLOCATABLE :: pos_of_x ! what my_pos holds a given x plane
       ! Compact real-space axis -> cartesian-part lookups (layout xyZ of bo)
