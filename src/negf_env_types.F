@@ -82,6 +82,10 @@ MODULE negf_env_types
                                               qs_subsys_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -1471,7 +1475,7 @@ CONTAINS
       dy = v_hartree%pw_grid%npts(2)/2
       dz = v_hartree%pw_grid%npts(3)/2
 
-      dvol = v_hartree%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(v_hartree%pw_grid%fft_grid)
 
       DO iz = lz, uz
          point_indices(3) = REAL(iz + dz, KIND=dp)

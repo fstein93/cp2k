@@ -68,6 +68,10 @@ MODULE qmmm_gpw_energy
                                               qs_subsys_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -563,9 +567,9 @@ CONTAINS
 
       CALL timeset(routineN, handle)
       NULLIFY (grid, pw)
-      dr1c = cgrid%pw_grid%dr(1)
-      dr2c = cgrid%pw_grid%dr(2)
-      dr3c = cgrid%pw_grid%dr(3)
+      dr1c = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 1)
+      dr2c = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 2)
+      dr3c = fft_grid_get_dr_i(cgrid%pw_grid%fft_grid, 3)
       gbo = cgrid%pw_grid%bounds
       bo = cgrid%pw_grid%bounds_local
       grid2 => cgrid%array
@@ -574,9 +578,9 @@ CONTAINS
          per_pot => per_potentials(IRadTyp)%pot
          pw => per_pot%TabLR
          npts = pw%pw_grid%npts
-         dr1 = pw%pw_grid%dr(1)
-         dr2 = pw%pw_grid%dr(2)
-         dr3 = pw%pw_grid%dr(3)
+         dr1 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 1)
+         dr2 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 2)
+         dr3 = fft_grid_get_dr_i(pw%pw_grid%fft_grid, 3)
          grid => pw%array(:, :, :)
          !$OMP PARALLEL DO DEFAULT(NONE) &
          !$OMP SHARED(bo, gbo, grid, grid2, pw, npts, per_pot, mm_atom_index) &
@@ -787,9 +791,9 @@ CONTAINS
       n1 = grid%pw_grid%npts(1)
       n2 = grid%pw_grid%npts(2)
       n3 = grid%pw_grid%npts(3)
-      dr1 = grid%pw_grid%dr(1)
-      dr2 = grid%pw_grid%dr(2)
-      dr3 = grid%pw_grid%dr(3)
+      dr1 = fft_grid_get_dr_i(grid%pw_grid%fft_grid, 1)
+      dr2 = fft_grid_get_dr_i(grid%pw_grid%fft_grid, 2)
+      dr3 = fft_grid_get_dr_i(grid%pw_grid%fft_grid, 3)
       gbo = grid%pw_grid%bounds
       bo = grid%pw_grid%bounds_local
       grid2 => grid%array

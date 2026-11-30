@@ -102,6 +102,10 @@ MODULE xc_pot_saop
                                               xb88_lsd_info
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -444,7 +448,7 @@ CONTAINS
          ELSE IF (oe_corr == oe_gllb) THEN
             CALL pw_copy(vxc_GLLB(ispin), vxc_SAOP(ispin))
          END IF
-         CALL pw_scale(vxc_SAOP(ispin), vxc_SAOP(ispin)%pw_grid%dvol)
+         CALL pw_scale(vxc_SAOP(ispin), fft_grid_get_dvolume(vxc_SAOP(ispin)%pw_grid%fft_grid))
 
          CALL integrate_v_rspace(v_rspace=vxc_SAOP(ispin), pmat=rho_struct_ao(ispin), &
                                  hmat=ks_matrix(ispin), qs_env=qs_env, &

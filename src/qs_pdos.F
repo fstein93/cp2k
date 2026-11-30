@@ -86,6 +86,10 @@ MODULE qs_pdos
    USE qs_scf_types,                    ONLY: qs_scf_env_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -466,8 +470,8 @@ CONTAINS
             END IF
 
             bo => wf_r%pw_grid%bounds_local
-            dh = wf_r%pw_grid%dh
-            dvol = wf_r%pw_grid%dvol
+            dh = fft_grid_get_dh(wf_r%pw_grid%fft_grid)
+            dvol = fft_grid_get_dvolume(wf_r%pw_grid%fft_grid)
             np_tot = wf_r%pw_grid%npts(1)*wf_r%pw_grid%npts(2)*wf_r%pw_grid%npts(3)
             ALLOCATE (r_ldos_p(ildos)%ldos%index_grid_local(3, np_tot))
 

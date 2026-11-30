@@ -73,6 +73,10 @@ MODULE ec_orth_solver
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -1220,9 +1224,9 @@ CONTAINS
                          dispersion_env=qs_env%dispersion_env)
 
       DO ispin = 1, nspins
-         CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
          IF (ASSOCIATED(v_xc_tau)) THEN
-            CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
          END IF
       END DO
 
@@ -1249,7 +1253,7 @@ CONTAINS
       CALL pw_poisson_solve(poisson_env, rho_tot_gspace, &
                             vhartree=v_hartree_gspace)
       CALL pw_transfer(v_hartree_gspace, v_hartree_rspace)
-      CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+      CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
 
       ! Add v_xc + v_H
       DO ispin = 1, nspins

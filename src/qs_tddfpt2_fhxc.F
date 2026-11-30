@@ -59,6 +59,10 @@ MODULE qs_tddfpt2_fhxc
    USE task_list_types,                 ONLY: task_list_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -275,7 +279,7 @@ CONTAINS
                   END IF
                   DO ispin = 1, nspins
                      CALL pw_scale(work_matrices%A_ia_rspace_sub(ispin), &
-                                   work_matrices%A_ia_rspace_sub(ispin)%pw_grid%dvol)
+                                   fft_grid_get_dvolume(work_matrices%A_ia_rspace_sub(ispin)%pw_grid%fft_grid))
                      CALL integrate_v_rspace(v_rspace=work_matrices%A_ia_rspace_sub(ispin), &
                                              hmat=work_matrices%A_ia_munu_sub(ispin), &
                                              qs_env=qs_env, calculate_forces=.FALSE., gapw=gapw_xc, &
@@ -312,7 +316,7 @@ CONTAINS
             task_list => sub_env%task_list_orb
             IF (do_onecenter) task_list => sub_env%task_list_orb_soft
             DO ispin = 1, nspins
-               CALL pw_scale(fxc_tau(ispin), kernel_env%alpha*fxc_tau(ispin)%pw_grid%dvol)
+               CALL pw_scale(fxc_tau(ispin), kernel_env%alpha*fft_grid_get_dvolume(fxc_tau(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(v_rspace=fxc_tau(ispin), hmat=work_matrices%A_ia_munu_sub(ispin), &
                                        qs_env=qs_env, calculate_forces=.FALSE., compute_tau=.TRUE., gapw=do_onecenter, &
                                        pw_env_external=sub_env%pw_env, task_list_external=task_list)
@@ -367,7 +371,8 @@ CONTAINS
                                     para_env_external=sub_env%para_env)
                   DO ispin = 1, nspins
                      CALL pw_scale(work_matrices%wpw_rspace_sub(ispin), &
-                                   kernel_env_admm_aux%alpha*work_matrices%wpw_rspace_sub(ispin)%pw_grid%dvol)
+                                   kernel_env_admm_aux%alpha* &
+                                  fft_grid_get_dvolume(work_matrices%wpw_rspace_sub(ispin)%pw_grid%fft_grid))
                      CALL integrate_v_rspace(v_rspace=work_matrices%wpw_rspace_sub(ispin), &
                                              hmat=A_xc_munu_sub(ispin), &
                                              qs_env=qs_env, calculate_forces=.FALSE., &
@@ -453,7 +458,7 @@ CONTAINS
          DO ispin = 1, nspins
             IF (.NOT. do_lrigpw) THEN
                CALL pw_scale(work_matrices%A_ia_rspace_sub(ispin), &
-                             work_matrices%A_ia_rspace_sub(ispin)%pw_grid%dvol)
+                             fft_grid_get_dvolume(work_matrices%A_ia_rspace_sub(ispin)%pw_grid%fft_grid))
 
                IF (gapw) THEN
                   CALL integrate_v_rspace(v_rspace=work_matrices%A_ia_rspace_sub(ispin), &
@@ -476,7 +481,7 @@ CONTAINS
                END IF
             ELSE ! for full kernel using lri
                CALL pw_scale(work_matrices%A_ia_rspace_sub(ispin), &
-                             work_matrices%A_ia_rspace_sub(ispin)%pw_grid%dvol)
+                             fft_grid_get_dvolume(work_matrices%A_ia_rspace_sub(ispin)%pw_grid%fft_grid))
                lri_v_int => kernel_env%lri_density%lri_coefs(ispin)%lri_kinds
                CALL get_qs_env(qs_env, nkind=nkind, para_env=para_env)
                DO ikind = 1, nkind

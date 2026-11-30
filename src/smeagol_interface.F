@@ -80,6 +80,7 @@ MODULE smeagol_interface
                                    siesta_struct_release
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dh_ij, fft_grid_get_dvolume
    IMPLICIT NONE
    PRIVATE
 
@@ -585,7 +586,8 @@ CONTAINS
 
       ! align electrostatic potential of leads' regions with ones from bulk transport calculation
       IF (isexplicit_bottom) THEN
-         v_hartree_z_average(:) = HartreeLeadsBottom*pw_grid%dvol - 0.5_dp*(v_average_left + v_average_right)
+         v_hartree_z_average(:) = HartreeLeadsBottom*fft_grid_get_dvolume(pw_grid%fft_grid) - &
+                                              0.5_dp*(v_average_left + v_average_right)
       ELSE
          ! do not align electrostatic potential
          v_hartree_z_average(:) = 0.0_dp
@@ -605,7 +607,7 @@ CONTAINS
          ELSE
             v_bias_iz = Vbias*(0.5_dp - (r(3) - zleft)/(zright_explicit - zleft))
          END IF
-         v_hartree_z_average(iz) = v_hartree_z_average(iz) + v_bias_iz*pw_grid%dvol
+         v_hartree_z_average(iz) = v_hartree_z_average(iz) + v_bias_iz*fft_grid_get_dvolume(pw_grid%fft_grid)
       END DO
 
       DO iz = lz, uz

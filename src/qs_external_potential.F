@@ -45,6 +45,10 @@ MODULE qs_external_potential
    USE string_utilities,                ONLY: compress
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -100,8 +104,8 @@ CONTAINS
                CALL get_qs_env(qs_env, input=input)
                ext_pot_section => section_vals_get_subs_vals(input, "DFT%EXTERNAL_POTENTIAL")
 
-               dr = v_ee%pw_grid%dr
-               dvol = v_ee%pw_grid%dvol
+               dr = fft_grid_get_dr(v_ee%pw_grid%fft_grid)
+               dvol = fft_grid_get_dvolume(v_ee%pw_grid%fft_grid)
                CALL pw_zero(v_ee)
 
                bo_local = v_ee%pw_grid%bounds_local
@@ -416,7 +420,7 @@ CONTAINS
       num_pe = grid%pw_grid%para%group%num_pe
       tag = 1
 
-      dr = grid%pw_grid%dr
+      dr = fft_grid_get_dr(grid%pw_grid%fft_grid)
       lbounds = grid%pw_grid%bounds(1, :)
       ubounds = grid%pw_grid%bounds(2, :)
       lbounds_local = grid%pw_grid%bounds_local(1, :)

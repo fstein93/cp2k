@@ -42,6 +42,10 @@ MODULE rs_pw_interface
 #include "../base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -397,8 +401,8 @@ CONTAINS
             END IF
             ! *** Multiply by the grid volume element ratio ***
             IF (igrid_level /= auxbas_grid) THEN
-               scale = mgrid_rspace(igrid_level)%pw_grid%dvol/ &
-                       mgrid_rspace(auxbas_grid)%pw_grid%dvol
+               scale = fft_grid_get_dvolume(mgrid_rspace(igrid_level)%pw_grid%fft_grid)/ &
+                       fft_grid_get_dvolume(mgrid_rspace(auxbas_grid)%pw_grid%fft_grid)
                mgrid_rspace(igrid_level)%array = &
                   scale*mgrid_rspace(igrid_level)%array
             END IF

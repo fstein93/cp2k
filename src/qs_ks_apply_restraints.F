@@ -36,6 +36,7 @@ MODULE qs_ks_apply_restraints
    USE s_square_methods,                ONLY: s2_restraint
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE
@@ -104,7 +105,7 @@ CONTAINS
                END IF
             ELSE
                DO igroup = 1, SIZE(cdft_control%group)
-                  inv_vol = 1.0_dp/cdft_control%group(igroup)%weight%pw_grid%dvol
+                  inv_vol = 1.0_dp/fft_grid_get_dvolume(cdft_control%group(igroup)%weight%pw_grid%fft_grid)
                   CALL pw_scale(cdft_control%group(igroup)%weight, inv_vol)
                END DO
             END IF
@@ -115,7 +116,8 @@ CONTAINS
                CALL hirshfeld_constraint(qs_env, calc_pot=cdft_control%need_pot, calculate_forces=calculate_forces)
             END IF
             DO igroup = 1, SIZE(cdft_control%group)
-               CALL pw_scale(cdft_control%group(igroup)%weight, cdft_control%group(igroup)%weight%pw_grid%dvol)
+               CALL pw_scale(cdft_control%group(igroup)%weight, &
+                    fft_grid_get_dvolume(cdft_control%group(igroup)%weight%pw_grid%fft_grid))
             END DO
             IF (cdft_control%need_pot) cdft_control%need_pot = .FALSE.
          CASE DEFAULT

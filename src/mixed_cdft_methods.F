@@ -115,6 +115,10 @@ MODULE mixed_cdft_methods
    USE util,                            ONLY: sort
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -850,7 +854,7 @@ CONTAINS
          cdft_control_target%becke_control%confine_bounds(1) = lb_min
       END IF
       CALL pw_scale(cdft_control_target%group(1)%weight, &
-                    cdft_control_target%group(1)%weight%pw_grid%dvol)
+                    fft_grid_get_dvolume(cdft_control_target%group(1)%weight%pw_grid%fft_grid))
       ! Set flags for ET coupling calculation
       IF (mixed_env%do_mixed_et) THEN
          IF (MODULO(mixed_cdft%sim_step, mixed_env%et_freq) == 0) THEN
@@ -2434,7 +2438,7 @@ CONTAINS
       CALL pw_env_get(pw_env=mixed_cdft%pw_env, auxbas_pw_pool=auxbas_pw_pool)
       bo = auxbas_pw_pool%pw_grid%bounds_local
       np = auxbas_pw_pool%pw_grid%npts
-      dr = auxbas_pw_pool%pw_grid%dr
+      dr = fft_grid_get_dr(auxbas_pw_pool%pw_grid%fft_grid)
       shift = -REAL(MODULO(np, 2), dp)*dr/2.0_dp
       IF (store_vectors) THEN
          IF (in_memory) ALLOCATE (pair_dist_vecs(3, natom, natom))
@@ -3623,7 +3627,7 @@ CONTAINS
       cdft_control => mixed_cdft%cdft_control
       CALL pw_env_get(pw_env=mixed_cdft%pw_env, auxbas_pw_pool=auxbas_pw_pool)
       np = auxbas_pw_pool%pw_grid%npts
-      dr = auxbas_pw_pool%pw_grid%dr
+      dr = fft_grid_get_dr(auxbas_pw_pool%pw_grid%fft_grid)
       shift = -REAL(MODULO(np, 2), dp)*dr/2.0_dp
       ALLOCATE (cell_functions(natom), skip_me(natom))
       IF (store_vectors) THEN

@@ -35,6 +35,10 @@ MODULE surface_dipole
    USE qs_subsys_types,                 ONLY: qs_subsys_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -137,7 +141,7 @@ CONTAINS
 
       DO i = 1, 3
          IF (i /= idir_surfdip) THEN
-            IF (ABS(wf_r%pw_grid%dh(idir_surfdip, i)) > 1.E-7_dp) THEN
+            IF (ABS(fft_grid_get_dh_ij(wf_r%pw_grid%fft_grid, idir_surfdip, i)) > 1.E-7_dp) THEN
                ! stop surface dipole defined only for slab perpendigular to one of the Cartesian axis
                CALL cp_abort(__LOCATION__, &
                              "Dipole correction only for surface perpendicular to one Cartesian axis")
@@ -155,9 +159,9 @@ CONTAINS
       rhoavsurf = 0.0_dp
 
       bo => wf_r%pw_grid%bounds_local
-      dh = wf_r%pw_grid%dh
+      dh = fft_grid_get_dh(wf_r%pw_grid%fft_grid)
 
-      CALL pw_scale(wf_r, wf_r%pw_grid%vol)
+      CALL pw_scale(wf_r, fft_grid_get_volume(wf_r%pw_grid%fft_grid))
       IF (idir_surfdip == 3) THEN
          isurf = 1
          jsurf = 2
@@ -181,8 +185,8 @@ CONTAINS
             rhoavsurf(i) = accurate_sum(wf_r%array(i, bo(1, 2):bo(2, 2), bo(1, 3):bo(2, 3)))
          END DO
       END IF
-      CALL pw_scale(wf_r, 1.0_dp/wf_r%pw_grid%vol)
-      rhoavsurf = rhoavsurf/wf_r%pw_grid%vol
+      CALL pw_scale(wf_r, 1.0_dp/fft_grid_get_volume(wf_r%pw_grid%fft_grid))
+      rhoavsurf = rhoavsurf/fft_grid_get_volume(wf_r%pw_grid%fft_grid)
 
       surfarea = cell%hmat(isurf, isurf)*cell%hmat(jsurf, jsurf) - &
                  cell%hmat(isurf, jsurf)*cell%hmat(jsurf, isurf)
@@ -212,7 +216,7 @@ CONTAINS
 !   surface dipole form average rhoavsurf
 !   \sum_i NjdjNkdkdi rhoav_i (i-imin)di
       dip_hh = 0.0_dp
-      dip_fac = wf_r%pw_grid%vol*dh(idir_surfdip, idir_surfdip)/REAL(ngrid(idir_surfdip), dp)
+      dip_fac = fft_grid_get_volume(wf_r%pw_grid%fft_grid)*dh(idir_surfdip, idir_surfdip)/REAL(ngrid(idir_surfdip), dp)
 
       DO i = ilayer_min + 1, ilayer_min + ngrid(idir_surfdip)
          hh = REAL((i - ilayer_min), dp)
@@ -242,7 +246,7 @@ CONTAINS
       DO i = ilayer_min + 1, ilayer_min + ngrid(idir_surfdip)
          hh = REAL((i - ilayer_min), dp)*dh(idir_surfdip, idir_surfdip)
          vdip = vdip_fac*(-0.5_dp + (hh/cell%hmat(idir_surfdip, idir_surfdip)))* &
-                v_hartree_rspace%pw_grid%dvol/surfarea
+                fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid)/surfarea
          IF (i > iup) THEN
             irho = i - ngrid(idir_surfdip)
          ELSE

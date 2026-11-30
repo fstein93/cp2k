@@ -83,6 +83,10 @@ MODULE qs_dcdr_ao
 
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -255,9 +259,9 @@ CONTAINS
       !-------------------------------!
       ! Add both hartree and xc terms !
       !-------------------------------!
-      CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+      CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
       DO ispin = 1, dcdr_env%nspins
-         CALL pw_scale(v_rspace_new(ispin), v_rspace_new(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_rspace_new(ispin), fft_grid_get_dvolume(v_rspace_new(ispin)%pw_grid%fft_grid))
       END DO
 
       DO ispin = 1, dcdr_env%nspins
@@ -281,7 +285,7 @@ CONTAINS
       DEALLOCATE (v_rspace_new)
 
       IF (ASSOCIATED(v_xc_tau)) THEN
-         CALL pw_scale(v_xc_tau(1), 2._dp*v_xc_tau(1)%pw_grid%dvol)
+         CALL pw_scale(v_xc_tau(1), 2._dp*fft_grid_get_dvolume(v_xc_tau(1)%pw_grid%fft_grid))
          CALL integrate_v_rspace(v_rspace=v_xc_tau(1), &
                                  hmat=dcdr_env%matrix_apply_op_constant(1), &
                                  qs_env=qs_env, &
@@ -355,7 +359,7 @@ CONTAINS
          CALL pw_poisson_solve(poisson_env, drho_g, &
                                vhartree=v_hartree_gspace)
          CALL pw_transfer(v_hartree_gspace, v_hartree_rspace)
-         CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+         CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
 
          ! Calculate the integrals
          CALL integrate_v_rspace(v_rspace=v_hartree_rspace, &
@@ -516,8 +520,8 @@ CONTAINS
          !-------------------------------!
          DO ispin = 1, dcdr_env%nspins
             ! Can the dvol be different?
-            CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
-            CALL pw_axpy(v_hartree_rspace, v_xc(ispin), v_hartree_rspace%pw_grid%dvol)
+            CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
+            CALL pw_axpy(v_hartree_rspace, v_xc(ispin), fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
 
             CALL integrate_v_rspace(v_rspace=v_xc(ispin), &
                                     hmat=dcdr_env%matrix_d_vhxc_dR(idir, ispin), &
@@ -598,7 +602,7 @@ CONTAINS
                          edisp=edisp, dispersion_env=qs_env%dispersion_env)
 
       DO ispin = 1, dcdr_env%nspins
-         CALL pw_scale(v_hxc_r(ispin), v_hxc_r(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_hxc_r(ispin), fft_grid_get_dvolume(v_hxc_r(ispin)%pw_grid%fft_grid))
 
          ! sum up potentials and integrate
          CALL pw_axpy(v_hartree_r, v_hxc_r(ispin), 1._dp)

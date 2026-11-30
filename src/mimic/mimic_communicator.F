@@ -54,6 +54,10 @@ MODULE mimic_communicator
                                               qs_rho_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -422,7 +426,7 @@ CONTAINS
          origin = 0.0_dp
          CALL mcl_send(origin, 3, MCL_DATA, this%mcl_server)
       CASE ("box_vectors")
-         box_vectors = [(this%pw_info%pw_grid%dh(:, i)*REAL(npts_glob(i), dp), i=1, 3)]
+         box_vectors = [(fft_grid_get_dh_col(this%pw_info%pw_grid%fft_grid, i)*REAL(npts_glob(i), dp), i=1, 3)]
          CALL mcl_send(box_vectors, 9, MCL_DATA, this%mcl_server)
       CASE DEFAULT
          CPABORT("The value chosen in "//routineN//" is not implemented.")
@@ -487,7 +491,7 @@ CONTAINS
       CALL timeset(routineN, handle)
 
       origin = 0.0_dp
-      box_vectors = this%pw_info%pw_grid%dh
+      box_vectors = fft_grid_get_dh(this%pw_info%pw_grid%fft_grid)
       ! number of grid points
       npts_glob = this%pw_info%pw_grid%npts
       npts = this%pw_info%pw_grid%npts_local

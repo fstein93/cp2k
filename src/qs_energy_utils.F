@@ -71,6 +71,10 @@ MODULE qs_energy_utils
    USE xc_rho_cflags_types,             ONLY: xc_rho_cflags_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -395,11 +399,11 @@ CONTAINS
             CALL dbcsr_set(xcmat(ispin)%matrix, 0.0_dp)
             CALL pw_scale(vxc(ispin), -0.5_dp)
             CALL pw_axpy(xc_den, vxc(ispin))
-            CALL pw_scale(vxc(ispin), vxc(ispin)%pw_grid%dvol)
+            CALL pw_scale(vxc(ispin), fft_grid_get_dvolume(vxc(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(qs_env=qs_env, v_rspace=vxc(ispin), hmat=xcmat(ispin), &
                                     calculate_forces=.FALSE., gapw=(gapw .OR. gapw_xc))
             IF (needs%tau .OR. needs%tau_spin) THEN
-               CALL pw_scale(vtau(ispin), -0.5_dp*vtau(ispin)%pw_grid%dvol)
+               CALL pw_scale(vtau(ispin), -0.5_dp*fft_grid_get_dvolume(vtau(ispin)%pw_grid%fft_grid))
                CALL integrate_v_rspace(qs_env=qs_env, v_rspace=vtau(ispin), &
                                        hmat=xcmat(ispin), calculate_forces=.FALSE., &
                                        gapw=(gapw .OR. gapw_xc), compute_tau=.TRUE.)

@@ -68,6 +68,10 @@ MODULE qs_electric_field_gradient
 #include "./base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -292,7 +296,7 @@ CONTAINS
                      efg_tensor(j, i, iatom) = efg_tensor(i, j, iatom)
                   END DO
                END DO
-               efg_tensor(:, :, iatom) = efg_tensor(:, :, iatom)/structure_factor%pw_grid%vol
+               efg_tensor(:, :, iatom) = efg_tensor(:, :, iatom)/fft_grid_get_volume(structure_factor%pw_grid%fft_grid)
             END IF
             IF (efg_debug) THEN
                efg_pw(:, :, iatom) = efg_tensor(:, :, iatom)

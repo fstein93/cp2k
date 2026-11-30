@@ -97,6 +97,10 @@ MODULE optimize_embedding_potential
                                               xc_rho_set_update
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -994,7 +998,7 @@ CONTAINS
       ! Calculate potential
       CALL pw_poisson_solve(poisson_env, rho_resp, &
                             vhartree=v_resp_rspace)
-      dvol = v_resp_rspace%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(v_resp_rspace%pw_grid%fft_grid)
       CALL pw_scale(v_resp_rspace, dvol)
       normalize_factor = SQRT((eta/pi)**3)
       !normalize_factor = -2.0_dp
@@ -1297,7 +1301,7 @@ CONTAINS
       END IF
 
       ! Scale by the cell volume
-      pot_grad = pot_grad*rho_r%pw_grid%dvol
+      pot_grad = pot_grad*fft_grid_get_dvolume(rho_r%pw_grid%fft_grid)
 
       ! Information about full matrix gradient
       CALL cp_fm_get_info(matrix=embed_pot_grad, &

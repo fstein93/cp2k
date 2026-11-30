@@ -531,7 +531,7 @@ CONTAINS
 !> \brief ...
 !> \param gf ...
 ! **************************************************************************************************
-   PURE SUBROUTINE calc_p3m_charge(gf)
+   SUBROUTINE calc_p3m_charge(gf)
 
       TYPE(greens_fn_type), INTENT(INOUT)                :: gf
 
@@ -542,7 +542,7 @@ CONTAINS
 
       ASSOCIATE (grid => gf%influence_fn%pw_grid, bm2 => gf%p3m_bm2)
          arg = 1.0_dp/(8.0_dp*gf%p3m_alpha**2)
-         novol = REAL(grid%ngpts, KIND=dp)/grid%vol
+         novol = REAL(grid%ngpts, KIND=dp)/fft_grid_get_volume(grid%fft_grid)
          DO ig = 1, grid%ngpts_cut_local
             l = grid%g_hat(1, ig)
             m = grid%g_hat(2, ig)

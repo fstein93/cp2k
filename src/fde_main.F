@@ -37,6 +37,10 @@ MODULE fde_main
    USE qs_external_potential,           ONLY: interpolate_external_potential
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -213,7 +217,7 @@ CONTAINS
       TYPE(mp_para_env_type), INTENT(IN)                 :: para_env
       REAL(KIND=dp)                                      :: drho
 
-      drho = SUM(ABS(rho_b%array - rho_a%array))*rho_b%pw_grid%dvol
+      drho = SUM(ABS(rho_b%array - rho_a%array))*fft_grid_get_dvolume(rho_b%pw_grid%fft_grid)
       CALL para_env%sum(drho)
 
    END FUNCTION fde_drho

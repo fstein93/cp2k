@@ -60,6 +60,10 @@ MODULE hirshfeld_methods
                                               transfer_rs2pw
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -571,7 +575,7 @@ CONTAINS
 
       do_force = PRESENT(fderiv)
       fval = 0.0_dp
-      dvol = rfun%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(rfun%pw_grid%fft_grid)
 
       NULLIFY (pw_env, auxbas_rs_desc)
       CALL get_qs_env(qs_env=qs_env, pw_env=pw_env)

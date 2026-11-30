@@ -62,6 +62,10 @@ MODULE qs_tddfpt2_operators
                                               realspace_grid_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -248,7 +252,7 @@ CONTAINS
                                  hartree_local%ecoul_1c, &
                                  local_rho_set, &
                                  sub_env%para_env, tddft=.TRUE., core_2nd=.TRUE.)
-         CALL pw_scale(work_v_rspace, work_v_rspace%pw_grid%dvol)
+         CALL pw_scale(work_v_rspace, fft_grid_get_dvolume(work_v_rspace%pw_grid%fft_grid))
          IF (tddfpt_mgrid) THEN
             CALL integrate_vhg0_rspace(qs_env, work_v_rspace, sub_env%para_env, &
                                        calculate_forces=.FALSE., &

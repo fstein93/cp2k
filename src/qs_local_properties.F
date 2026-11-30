@@ -56,6 +56,10 @@ MODULE qs_local_properties
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -181,7 +185,7 @@ CONTAINS
          CALL pw_axpy(rho_r(ispin), rho_tot_rspace, alpha=-1.0_dp)
       END DO
       CALL pw_zero(hartree_density)
-      ovol = 0.5_dp/hartree_density%pw_grid%dvol
+      ovol = 0.5_dp/fft_grid_get_dvolume(hartree_density%pw_grid%fft_grid)
       CALL pw_multiply(hartree_density, v_hartree_rspace, rho_tot_rspace, alpha=ovol)
       CALL auxbas_pw_pool%give_back_pw(rho_tot_gspace)
       CALL auxbas_pw_pool%give_back_pw(rho_tot_rspace)
