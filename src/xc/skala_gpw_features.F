@@ -31,6 +31,7 @@ MODULE skala_gpw_features
                                               xc_rho_set_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dvolume, fft_grid_get_dh, fft_grid_get_dh_col
    IMPLICIT NONE
 
    PRIVATE
@@ -547,8 +548,8 @@ CONTAINS
       IF (ANY(cached_layout%bo /= pw_grid%bounds_local)) RETURN
       IF (ANY(cached_layout%bounds /= pw_grid%bounds)) RETURN
       IF (ANY(cached_layout%npts /= pw_grid%npts)) RETURN
-      IF (ABS(cached_layout%dvol - pw_grid%dvol) > layout_tol) RETURN
-      IF (ANY(ABS(cached_layout%dh - pw_grid%dh) > layout_tol)) RETURN
+      IF (ABS(cached_layout%dvol - fft_grid_get_dvolume(pw_grid%fft_grid)) > layout_tol) RETURN
+      IF (ANY(ABS(cached_layout%dh - fft_grid_get_dh(pw_grid%fft_grid)) > layout_tol)) RETURN
       IF (ANY(ABS(cached_layout%cell_hmat - cell%hmat) > layout_tol)) RETURN
       IF (.NOT. ALLOCATED(cached_layout%atom_coords)) RETURN
 
@@ -702,8 +703,8 @@ CONTAINS
                   local_row = i - bo(1, 1) + 1 + &
                               nx*(j - bo(1, 2) + ny*(k - bo(1, 3)))
                   grid_point = grid_coordinate(pw_grid, [i, j, k])
-                  atomic_base_weight = pw_grid%dvol
-                  base_weight = pw_grid%dvol
+                  atomic_base_weight = fft_grid_get_dvolume(pw_grid%fft_grid)
+                  base_weight = fft_grid_get_dvolume(pw_grid%fft_grid)
                   IF (PRESENT(weights)) THEN
                      IF (ASSOCIATED(weights)) base_weight = base_weight*weights%array(i, j, k)
                   END IF
@@ -737,8 +738,8 @@ CONTAINS
                   local_row = i - bo(1, 1) + 1 + &
                               nx*(j - bo(1, 2) + ny*(k - bo(1, 3)))
                   grid_point = grid_coordinate(pw_grid, [i, j, k])
-                  atomic_base_weight = pw_grid%dvol
-                  base_weight = pw_grid%dvol
+                  atomic_base_weight = fft_grid_get_dvolume(pw_grid%fft_grid)
+                  base_weight = fft_grid_get_dvolume(pw_grid%fft_grid)
                   IF (PRESENT(weights)) THEN
                      IF (ASSOCIATED(weights)) base_weight = base_weight*weights%array(i, j, k)
                   END IF
@@ -956,8 +957,8 @@ CONTAINS
       cached_layout%bo = bo
       cached_layout%bounds = pw_grid%bounds
       cached_layout%npts = pw_grid%npts
-      cached_layout%dvol = pw_grid%dvol
-      cached_layout%dh = pw_grid%dh
+      cached_layout%dvol = fft_grid_get_dvolume(pw_grid%fft_grid)
+      cached_layout%dh = fft_grid_get_dh(pw_grid%fft_grid)
       cached_layout%cell_hmat = cell%hmat
       cached_layout%weight_sum = weight_sum
       cached_layout%weight_sumsq = weight_sumsq
@@ -2401,9 +2402,9 @@ CONTAINS
       INTEGER, DIMENSION(3)                              :: relative_index
 
       relative_index = index - pw_grid%bounds(1, :)
-      coord = REAL(relative_index(1), KIND=dp)*pw_grid%dh(:, 1) + &
-              REAL(relative_index(2), KIND=dp)*pw_grid%dh(:, 2) + &
-              REAL(relative_index(3), KIND=dp)*pw_grid%dh(:, 3)
+      coord = REAL(relative_index(1), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 1) + &
+              REAL(relative_index(2), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 2) + &
+              REAL(relative_index(3), KIND=dp)*fft_grid_get_dh_col(pw_grid%fft_grid, 3)
 
    END FUNCTION grid_coordinate
 

@@ -24,6 +24,9 @@ MODULE mt_util
                                               pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
+                      fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE
@@ -208,13 +211,13 @@ CONTAINS
       bo => grid%bounds_local
       glb => grid%bounds(1, :)
       Vloc%array = 0.0_dp
-      box = REAL(grid%npts, kind=dp)*grid%dr
+      box = REAL(grid%npts, kind=dp)*fft_grid_get_dr(grid%fft_grid)
       box2 = box/2.0_dp
       omega = PRODUCT(box)
       fact = omega
-      dx = grid%dr(1)
-      dy = grid%dr(2)
-      dz = grid%dr(3)
+      dx = fft_grid_get_dr_i(grid%fft_grid, 1)
+      dy = fft_grid_get_dr_i(grid%fft_grid, 2)
+      dz = fft_grid_get_dr_i(grid%fft_grid, 3)
       kk = bo(1, 3)
       DO k = bo(1, 3), bo(2, 3)
          z = REAL(k - glb(3), dp)*dz; IF (z > box2(3)) z = box(3) - z
@@ -261,12 +264,12 @@ CONTAINS
 
       CALL timeset(routineN, handle)
       grid => screen_function%pw_grid
-      box = REAL(grid%npts, kind=dp)*grid%dr
+      box = REAL(grid%npts, kind=dp)*fft_grid_get_dr(grid%fft_grid)
       box2 = box/2.0_dp
       omega = PRODUCT(box)
-      dx = grid%dr(1)
-      dy = grid%dr(2)
-      dz = grid%dr(3)
+      dx = fft_grid_get_dr_i(grid%fft_grid, 1)
+      dy = fft_grid_get_dr_i(grid%fft_grid, 2)
+      dz = fft_grid_get_dr_i(grid%fft_grid, 3)
 
       CALL timestop(handle)
    END SUBROUTINE mt1din

@@ -22,6 +22,7 @@ MODULE realspace_grid_cube
    USE pw_types,                        ONLY: pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dh_ij, fft_grid_get_dh
    IMPLICIT NONE
 
    PRIVATE
@@ -177,14 +178,17 @@ CONTAINS
             WRITE (unit_nr, '(I5,3f12.6)') np, 0.0_dp, 0._dp, 0._dp !start of cube
 
             WRITE (unit_nr, '(I5,3f12.6)') (pw%pw_grid%npts(1) + my_stride(1) - 1)/my_stride(1), &
-               pw%pw_grid%dh(1, 1)*REAL(my_stride(1), dp), pw%pw_grid%dh(2, 1)*REAL(my_stride(1), dp), &
-               pw%pw_grid%dh(3, 1)*REAL(my_stride(1), dp)
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 1)*REAL(my_stride(1), dp), &
+                    fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 1)*REAL(my_stride(1), dp), &
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 1)*REAL(my_stride(1), dp)
             WRITE (unit_nr, '(I5,3f12.6)') (pw%pw_grid%npts(2) + my_stride(2) - 1)/my_stride(2), &
-               pw%pw_grid%dh(1, 2)*REAL(my_stride(2), dp), pw%pw_grid%dh(2, 2)*REAL(my_stride(2), dp), &
-               pw%pw_grid%dh(3, 2)*REAL(my_stride(2), dp)
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 2)*REAL(my_stride(2), dp), &
+                    fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 2)*REAL(my_stride(2), dp), &
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 2)*REAL(my_stride(2), dp)
             WRITE (unit_nr, '(I5,3f12.6)') (pw%pw_grid%npts(3) + my_stride(3) - 1)/my_stride(3), &
-               pw%pw_grid%dh(1, 3)*REAL(my_stride(3), dp), pw%pw_grid%dh(2, 3)*REAL(my_stride(3), dp), &
-               pw%pw_grid%dh(3, 3)*REAL(my_stride(3), dp)
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 3)*REAL(my_stride(3), dp), &
+                    fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 3)*REAL(my_stride(3), dp), &
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 3)*REAL(my_stride(3), dp)
 
             IF (PRESENT(particles_z)) THEN
                IF (PRESENT(particles_zeff)) THEN
@@ -355,7 +359,7 @@ CONTAINS
          ubounds = grid%pw_grid%bounds(2, :)
 
          DO i = 1, 3
-            dr(i) = grid%pw_grid%dh(i, i)
+            dr(i) = fft_grid_get_dh_ij(grid%pw_grid%fft_grid, i, i)
          END DO
 
          npoints_local = grid%pw_grid%npts_local
@@ -488,7 +492,7 @@ CONTAINS
       tag = 1
 
       DO i = 1, 3
-         dr(i) = grid%pw_grid%dh(i, i)
+         dr(i) = fft_grid_get_dh_ij(grid%pw_grid%fft_grid, i, i)
       END DO
 
       npoints = grid%pw_grid%npts
@@ -779,20 +783,23 @@ CONTAINS
          BOF = BOF + LEN(header//NEW_LINE("C"))*mpi_character_size
 
          WRITE (header, '(I5,3f12.6)') (grid%pw_grid%npts(1) + stride(1) - 1)/stride(1), &
-            grid%pw_grid%dh(1, 1)*REAL(stride(1), dp), grid%pw_grid%dh(2, 1)*REAL(stride(1), dp), &
-            grid%pw_grid%dh(3, 1)*REAL(stride(1), dp)
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 1, 1)*REAL(stride(1), dp), &
+                 fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 1)*REAL(stride(1), dp), &
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 3, 1)*REAL(stride(1), dp)
          CALL unit_nr%write_at(BOF, header//NEW_LINE("C"))
          BOF = BOF + LEN(header//NEW_LINE("C"))*mpi_character_size
 
          WRITE (header, '(I5,3f12.6)') (grid%pw_grid%npts(2) + stride(2) - 1)/stride(2), &
-            grid%pw_grid%dh(1, 2)*REAL(stride(2), dp), grid%pw_grid%dh(2, 2)*REAL(stride(2), dp), &
-            grid%pw_grid%dh(3, 2)*REAL(stride(2), dp)
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 1, 2)*REAL(stride(2), dp), &
+                 fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 2)*REAL(stride(2), dp), &
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 3, 2)*REAL(stride(2), dp)
          CALL unit_nr%write_at(BOF, header//NEW_LINE("C"))
          BOF = BOF + LEN(header//NEW_LINE("C"))*mpi_character_size
 
          WRITE (header, '(I5,3f12.6)') (grid%pw_grid%npts(3) + stride(3) - 1)/stride(3), &
-            grid%pw_grid%dh(1, 3)*REAL(stride(3), dp), grid%pw_grid%dh(2, 3)*REAL(stride(3), dp), &
-            grid%pw_grid%dh(3, 3)*REAL(stride(3), dp)
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 1, 3)*REAL(stride(3), dp), &
+                 fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 3)*REAL(stride(3), dp), &
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 3, 3)*REAL(stride(3), dp)
          CALL unit_nr%write_at(BOF, header//NEW_LINE("C"))
          BOF = BOF + LEN(header//NEW_LINE("C"))*mpi_character_size
 
@@ -1006,17 +1013,17 @@ CONTAINS
 
             IF (.NOT. DOUBLE) THEN
                DO I3 = L3, U3, my_stride(3)
-                  x = pw%pw_grid%dh(1, 1)*I1 + &
-                      pw%pw_grid%dh(2, 1)*I2 + &
-                      pw%pw_grid%dh(3, 1)*I3
+                  x = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 1)*I1 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 1)*I2 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 1)*I3
 
-                  y = pw%pw_grid%dh(1, 2)*I1 + &
-                      pw%pw_grid%dh(2, 2)*I2 + &
-                      pw%pw_grid%dh(3, 2)*I3
+                  y = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 2)*I1 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 2)*I2 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 2)*I3
 
-                  z = pw%pw_grid%dh(1, 3)*I1 + &
-                      pw%pw_grid%dh(2, 3)*I2 + &
-                      pw%pw_grid%dh(3, 3)*I3
+                  z = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 3)*I1 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 3)*I2 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 3)*I3
 
                   IF (unit_nr > 0) THEN
                      WRITE (unit_nr, '(6(1X,ES12.4E3), 6(1X,ES12.4E3), 6(1X,ES12.4E3), 6(1X,ES12.4E3))') x, y, z, buf(I3)
@@ -1026,17 +1033,17 @@ CONTAINS
             ELSE
 
                DO I3 = L3, U3, my_stride(3)
-                  x = pw%pw_grid%dh(1, 1)*I1 + &
-                      pw%pw_grid%dh(2, 1)*I2 + &
-                      pw%pw_grid%dh(3, 1)*I3
+                  x = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 1)*I1 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 1)*I2 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 1)*I3
 
-                  y = pw%pw_grid%dh(1, 2)*I1 + &
-                      pw%pw_grid%dh(2, 2)*I2 + &
-                      pw%pw_grid%dh(3, 2)*I3
+                  y = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 2)*I1 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 2)*I2 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 2)*I3
 
-                  z = pw%pw_grid%dh(1, 3)*I1 + &
-                      pw%pw_grid%dh(2, 3)*I2 + &
-                      pw%pw_grid%dh(3, 3)*I3
+                  z = fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 3)*I1 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 3)*I2 + &
+                      fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 3)*I3
 
                   IF (unit_nr > 0) THEN
                      WRITE (unit_nr, '(6(1X,ES12.4E3), 6(1X,ES12.4E3), 6(1X,ES12.4E3), 6(1X,ES12.4E3))') x, y, z, buf(I3), buf2(I3)

@@ -213,8 +213,8 @@ CONTAINS
 
       IF (PRESENT(id_nr)) id_nr = pw_grid%id_nr
       IF (PRESENT(mode)) mode = pw_grid%para%mode
-      IF (PRESENT(vol)) vol = MERGE(c_vol, pw_grid%vol, has_c)
-      IF (PRESENT(dvol)) dvol = MERGE(c_dvol, pw_grid%dvol, has_c)
+      IF (PRESENT(vol)) vol = c_vol
+      IF (PRESENT(dvol)) dvol = c_dvol
       IF (PRESENT(npts)) npts(1:3) = MERGE(c_npts, pw_grid%npts, has_c)
       IF (PRESENT(ngpts)) THEN
          IF (has_c) THEN
@@ -224,9 +224,9 @@ CONTAINS
          END IF
       END IF
       IF (PRESENT(ngpts_cut)) ngpts_cut = pw_grid%ngpts_cut
-      IF (PRESENT(dr)) dr = MERGE(c_dr, pw_grid%dr, has_c)
+      IF (PRESENT(dr)) dr = c_dr
       IF (PRESENT(cutoff)) cutoff = c_cutoff
-      IF (PRESENT(orthorhombic)) orthorhombic = MERGE(c_ortho, pw_grid%orthorhombic, has_c)
+      IF (PRESENT(orthorhombic)) orthorhombic = c_ortho
       IF (PRESENT(gvectors)) gvectors => pw_grid%g
       IF (PRESENT(gsquare)) gsquare => pw_grid%gsq
 

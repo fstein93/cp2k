@@ -53,6 +53,7 @@ MODULE pw_methods
 #include "../base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_dvolume, fft_grid_get_volume
    IMPLICIT NONE
 
    PRIVATE
@@ -350,15 +351,15 @@ CONTAINS
             #:if space == "rs"
                ! do reduction using maximum accuracy
                IF (iop == 1) THEN
-                  total_fun = fun%pw_grid%dvol*accurate_sum(ABS(fun%array))
+                  total_fun = fft_grid_get_dvolume(fun%pw_grid%fft_grid)*accurate_sum(ABS(fun%array))
                ELSE
-                  total_fun = fun%pw_grid%dvol*accurate_sum(${type2type("fun%array", kind, "r1d")}$)
+                  total_fun = fft_grid_get_dvolume(fun%pw_grid%fft_grid)*accurate_sum(${type2type("fun%array", kind, "r1d")}$)
                END IF
             #:elif space == "gs"
                IF (iop == 1) &
                   CPABORT("Operator ABS not implemented")
                #:if kind[1:]=="1d"
-                  IF (fun%pw_grid%have_g0) total_fun = fun%pw_grid%vol*${type2type("fun%array(1)", kind, "r1d")}$
+                  IF (fun%pw_grid%have_g0) total_fun = fft_grid_get_volume(fun%pw_grid%fft_grid)*${type2type("fun%array(1)", kind, "r1d")}$
                #:else
                   CPABORT("Reciprocal space integration for 3D grids not implemented!")
                #:endif
@@ -1097,9 +1098,9 @@ CONTAINS
 
                         IF (.NOT. my_just_sum) THEN
                            #:if space == "rs"
-                              integral_value = integral_value*pw1%pw_grid%dvol
+                              integral_value = integral_value*fft_grid_get_dvolume(pw1%pw_grid%fft_grid)
                            #:elif space == "gs"
-                              integral_value = integral_value*pw1%pw_grid%vol
+                              integral_value = integral_value*fft_grid_get_volume(pw1%pw_grid%fft_grid)
                            #:else
                               #:stop "Unknown space: "+space
                            #:endif
@@ -1176,7 +1177,7 @@ CONTAINS
                               integral_value = 2.0_dp*integral_value - boundary_sum
                            END IF
 
-                           integral_value = integral_value*pw1%pw_grid%vol
+                           integral_value = integral_value*fft_grid_get_volume(pw1%pw_grid%fft_grid)
 
                            IF (pw1%pw_grid%para%mode == PW_MODE_DISTRIBUTED) &
                               CALL pw1%pw_grid%para%group%sum(integral_value)

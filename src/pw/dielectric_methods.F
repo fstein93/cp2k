@@ -40,6 +40,7 @@ MODULE dielectric_methods
                          setup_grid_axes
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr_i
    IMPLICIT NONE
    PRIVATE
    CHARACTER(len=*), PARAMETER, PRIVATE :: moduleN = 'dielectric_methods'
@@ -572,7 +573,9 @@ CONTAINS
 
       pw_grid => eps%pw_grid
 
-      dx = pw_grid%dr(1); dy = pw_grid%dr(2); dz = pw_grid%dr(3)
+      dx = fft_grid_get_dr_i(pw_grid%fft_grid, 1)
+      dy = fft_grid_get_dr_i(pw_grid%fft_grid, 2)
+      dz = fft_grid_get_dr_i(pw_grid%fft_grid, 3)
 
       forb_xtnt1 = x_xtnt(1) < x_glbl(LBOUND(x_glbl, 1))
       forb_xtnt2 = x_xtnt(2) > x_glbl(UBOUND(x_glbl, 1)) + dx
@@ -668,7 +671,9 @@ CONTAINS
       pw_grid => eps%pw_grid
 
       bctry = base_center(1); bctrz = base_center(2)
-      dx = pw_grid%dr(1); dy = pw_grid%dr(2); dz = pw_grid%dr(3)
+      dx = fft_grid_get_dr_i(pw_grid%fft_grid, 1)
+      dy = fft_grid_get_dr_i(pw_grid%fft_grid, 2)
+      dz = fft_grid_get_dr_i(pw_grid%fft_grid, 3)
 
       forb_xtnt1 = x_xtnt(1) < x_glbl(LBOUND(x_glbl, 1))
       forb_xtnt2 = x_xtnt(2) > x_glbl(UBOUND(x_glbl, 1)) + dx

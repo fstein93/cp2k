@@ -11,6 +11,7 @@ MODULE qs_native_grid_cache
                                               int_8
    USE pw_grid_types,                   ONLY: pw_grid_type
 
+   USE fft_api, ONLY: fft_grid_get_dh_inv
    IMPLICIT NONE
    PRIVATE
 
@@ -79,11 +80,11 @@ CONTAINS
          IF (ierr /= 0) RETURN
       END IF
       unchanged = unchanged .AND. cache%prepared .AND. cache%nrows == nrows
-      unchanged = unchanged .AND. ALL(cache%dh_inv == grid%dh_inv) .AND. ALL(cache%npts == grid%npts)
+      unchanged = unchanged .AND. ALL(cache%dh_inv == fft_grid_get_dh_inv(grid%fft_grid)) .AND. ALL(cache%npts == grid%npts)
       unchanged = unchanged .AND. ALL(cache%hmat == cell%hmat) .AND. ALL(cache%periodic == cell%perd)
       unchanged = unchanged .AND. (cache%wrap .EQV. wrap)
       IF (.NOT. unchanged) cache%entries%ready = .FALSE.
-      cache%dh_inv = grid%dh_inv
+      cache%dh_inv = fft_grid_get_dh_inv(grid%fft_grid)
       cache%npts = grid%npts
       cache%hmat = cell%hmat
       cache%periodic = cell%perd

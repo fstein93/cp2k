@@ -46,6 +46,9 @@ MODULE fft_api
    PUBLIC :: fft_grid_is_associated
    PUBLIC :: fft_grid_create_distributed, fft_grid_create_local, fft_grid_create_extended_copy
    PUBLIC :: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   PUBLIC :: fft_grid_get_volume, fft_grid_get_dvolume, fft_grid_get_dr, fft_grid_get_dr_i
+   PUBLIC :: fft_grid_get_dh, fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij
+   PUBLIC :: fft_grid_get_orthorhombic
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
    PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info, fft_grid_set_cell_info
@@ -1998,6 +2001,62 @@ CONTAINS
       LOGICAL :: half, sph, ray, hg
       CALL fft_grid_get_info(fft_grid, npts, npts_g, half, sph, res, pgrid, ray, ngl, hg, fg)
    END FUNCTION fft_grid_get_cutoff
+
+   REAL(KIND=dp) FUNCTION fft_grid_get_volume(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      REAL(KIND=dp) :: dv, dr(3), dh(3, 3), dhi(3, 3); LOGICAL :: o
+      CALL fft_grid_get_cell_info(fft_grid, res, dv, dr, dh, dhi, o)
+   END FUNCTION fft_grid_get_volume
+   REAL(KIND=dp) FUNCTION fft_grid_get_dvolume(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      REAL(KIND=dp) :: v, dr(3), dh(3, 3), dhi(3, 3); LOGICAL :: o
+      CALL fft_grid_get_cell_info(fft_grid, v, res, dr, dh, dhi, o)
+   END FUNCTION fft_grid_get_dvolume
+   FUNCTION fft_grid_get_dr(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      REAL(KIND=dp) :: res(3), v, dv, dh(3, 3), dhi(3, 3); LOGICAL :: o
+      CALL fft_grid_get_cell_info(fft_grid, v, dv, res, dh, dhi, o)
+   END FUNCTION fft_grid_get_dr
+   REAL(KIND=dp) FUNCTION fft_grid_get_dr_i(fft_grid, i) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      INTEGER, INTENT(IN) :: i
+      REAL(KIND=dp) :: r(3)
+      r = fft_grid_get_dr(fft_grid); res = r(i)
+   END FUNCTION fft_grid_get_dr_i
+   FUNCTION fft_grid_get_dh(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      REAL(KIND=dp) :: res(3, 3), v, dv, dr(3), dhi(3, 3); LOGICAL :: o
+      CALL fft_grid_get_cell_info(fft_grid, v, dv, dr, res, dhi, o)
+   END FUNCTION fft_grid_get_dh
+   REAL(KIND=dp) FUNCTION fft_grid_get_dh_ij(fft_grid, i, j) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      INTEGER, INTENT(IN) :: i, j
+      REAL(KIND=dp) :: m(3, 3)
+      m = fft_grid_get_dh(fft_grid); res = m(i, j)
+   END FUNCTION fft_grid_get_dh_ij
+
+   FUNCTION fft_grid_get_dh_col(fft_grid, i) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      INTEGER, INTENT(IN) :: i
+      REAL(KIND=dp) :: res(3), m(3, 3)
+      m = fft_grid_get_dh(fft_grid); res = m(:, i)
+   END FUNCTION fft_grid_get_dh_col
+   FUNCTION fft_grid_get_dh_inv(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      REAL(KIND=dp) :: res(3, 3), v, dv, dr(3), dh(3, 3); LOGICAL :: o
+      CALL fft_grid_get_cell_info(fft_grid, v, dv, dr, dh, res, o)
+   END FUNCTION fft_grid_get_dh_inv
+   REAL(KIND=dp) FUNCTION fft_grid_get_dh_inv_ij(fft_grid, i, j) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      INTEGER, INTENT(IN) :: i, j
+      REAL(KIND=dp) :: m(3, 3)
+      m = fft_grid_get_dh_inv(fft_grid); res = m(i, j)
+   END FUNCTION fft_grid_get_dh_inv_ij
+   LOGICAL FUNCTION fft_grid_get_orthorhombic(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      REAL(KIND=dp) :: v, dv, dr(3), dh(3, 3), dhi(3, 3)
+      CALL fft_grid_get_cell_info(fft_grid, v, dv, dr, dh, dhi, res)
+   END FUNCTION fft_grid_get_orthorhombic
 
 ! **************************************************************************************************
 !> \brief Materialize the C-owned g-space arrays and return pointers to them

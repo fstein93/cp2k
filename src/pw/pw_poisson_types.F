@@ -53,6 +53,7 @@ MODULE pw_poisson_types
                                               rs_grid_release
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
    PRIVATE
 
