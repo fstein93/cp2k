@@ -924,6 +924,13 @@ void fft_create_grid_from_reference_F(fft_grid_layout **fft_grid,
  *        ray/blocked decision, creation, ray preparation, g-space distribution,
  *        cell update and g-array materialization.
  ******************************************************************************/
+void fft_grid_create_local_F(fft_grid_layout **fft_grid, const int comm_F,
+                             const int npts[3]) {
+  grid_create_local_layout(
+      fft_grid, cp_mpi_comm_f2c(comm_F),
+      (const int[3]){npts[2], npts[1], npts[0]});
+}
+
 void fft_grid_create_distributed_F(
     fft_grid_layout **fft_grid, const int comm_F, const int npts[3],
     const double dh_inv[3][3], const bool use_halfspace, const bool spherical,

@@ -255,8 +255,10 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
       cp_mpi_comm_free(&fft_grid->comm);
       cp_mpi_comm_free(&fft_grid->sub_comm[0]);
       cp_mpi_comm_free(&fft_grid->sub_comm[1]);
-      cleanup_redistribution(fft_grid->redistribution);
-      free(fft_grid->redistribution);
+      if (fft_grid->redistribution != NULL) {
+        cleanup_redistribution(fft_grid->redistribution);
+        free(fft_grid->redistribution);
+      }
       free(fft_grid->proc2local_rs);
       free(fft_grid->proc2local_ms);
       free(fft_grid->proc2local_gs);
@@ -1566,6 +1568,39 @@ int grid_finalize_distribution(fft_grid_layout *g, const bool use_ray,
             "The layout must be blocked before ray finalization");
   return grid_enable_ray_distribution(g, xy_to_process, nlocal, index_to_g,
                                       gsquared);
+}
+
+void grid_create_local_layout(fft_grid_layout **fft_grid,
+                              const cp_mpi_comm_t comm,
+                              const int npts_global[3]) {
+  cp_assert(fft_grid != NULL);
+  fft_grid_layout *g = calloc(1, sizeof(fft_grid_layout));
+  cp_assert(g != NULL);
+  g->grid_id = current_grid_id;
+  g->ref_grid_id = current_grid_id;
+  current_grid_id++;
+  g->ref_counter = 1;
+  memcpy(g->npts_global, npts_global, 3 * sizeof(int));
+  memcpy(g->npts_global_gspace, npts_global, 3 * sizeof(int));
+  g->use_halfspace = false;
+  g->spherical = false;
+  g->cutoff = 0.0;
+  g->ray_distribution = false;
+  g->npts_gs_local = 0;
+  g->g_arrays_materialized = false;
+  // Match the historical local-grid defaults: zero cell metrics, orthorhombic.
+  g->cell_info.orthorhombic = true;
+
+  int dims[2] = {1, 1};
+  int periodic[2] = {1, 1};
+  g->proc_grid[0] = 1;
+  g->proc_grid[1] = 1;
+  g->comm = cp_mpi_cart_create(comm, 2, dims, periodic, false);
+  cp_mpi_cart_get(g->comm, 2, g->proc_grid, periodic, g->proc_coords);
+  g->sub_comm[0] = cp_mpi_cart_sub(g->comm, (const int[2]){1, 0});
+  g->sub_comm[1] = cp_mpi_cart_sub(g->comm, (const int[2]){0, 1});
+
+  *fft_grid = g;
 }
 
 void grid_create_fft_grid_layout(

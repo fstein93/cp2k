@@ -35,7 +35,7 @@
 ! **************************************************************************************************
 MODULE pw_grids
    USE fft_api,                         ONLY: &
-        fft_free_grid, fft_grid_get_comm, fft_grid_create_distributed, &
+        fft_free_grid, fft_grid_get_comm, fft_grid_create_distributed, fft_grid_create_local, &
         fft_grid_get_ghatmap, fft_grid_get_local_index_to_ref_grid, &
         fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_get_cell_info, &
@@ -117,6 +117,11 @@ CONTAINS
       ! assign a unique tag to this grid
       grid_tag = grid_tag + 1
       pw_grid%id_nr = grid_tag
+
+      ! bookkeeping-only C layout (no FFT plans); cell metrics stay zero.
+      CALL fft_grid_create_local(pw_grid%fft_grid, mp_comm_self, pw_grid%npts)
+      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
+                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
 
       ! parallel info
       rs_dims = 1

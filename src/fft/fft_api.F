@@ -45,7 +45,7 @@ MODULE fft_api
    PUBLIC :: fft_1d_c2r_local_inplace, fft_2d_c2r_local_inplace, fft_3d_c2r_local_inplace
    PUBLIC :: fft_grid_type, fft_create_grid, fft_create_grid_from_reference
    PUBLIC :: fft_grid_is_associated
-   PUBLIC :: fft_grid_create_distributed
+   PUBLIC :: fft_grid_create_distributed, fft_grid_create_local
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
    PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info, fft_grid_set_cell_info
@@ -1764,6 +1764,37 @@ CONTAINS
       n_local = INT(n_local_c, KIND=int_8)
 
    END SUBROUTINE fft_grid_create_distributed
+
+! **************************************************************************************************
+!> \brief Create a bookkeeping-only local grid layout
+!> \param fft_grid ...
+!> \param comm ...
+!> \param npts ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_create_local(fft_grid, comm, npts)
+      TYPE(fft_grid_type), INTENT(INOUT)                 :: fft_grid
+      CLASS(mp_comm_type), INTENT(IN)                    :: comm
+      INTEGER, DIMENSION(3), INTENT(IN)                  :: npts
+
+      INTERFACE
+         SUBROUTINE fft_grid_create_local_c(layout, comm, npts) &
+            BIND(C, name="fft_grid_create_local_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), INTENT(INOUT) :: layout
+            INTEGER(C_INT), VALUE :: comm
+            INTEGER(C_INT), DIMENSION(3), INTENT(IN) :: npts
+         END SUBROUTINE fft_grid_create_local_c
+      END INTERFACE
+
+      IF (C_ASSOCIATED(fft_grid%fft_grid)) &
+         CPABORT("The grid layout must be unassociated before creation")
+
+      CALL fft_grid_create_local_c(fft_grid%fft_grid, INT(comm%get_handle(), C_INT), &
+                                   INT(npts, C_INT))
+
+      IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("Local grid creation failed")
+
+   END SUBROUTINE fft_grid_create_local
 
 ! **************************************************************************************************
 !> \brief Create a FFT grid layout from a reference grid layout
