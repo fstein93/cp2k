@@ -283,6 +283,7 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
       free(fft_grid->index_to_gsquared);
       free(fft_grid->g_flat);
       free(fft_grid->g_hat_flat);
+      free(fft_grid->ghatmap);
       free(fft_grid);
     }
   }
@@ -2768,6 +2769,29 @@ void grid_get_g_arrays(fft_grid_layout *fft_grid, double **g, double **gsq,
  * \brief Print some information on a grid.
  * \author Frederick Stein
  ******************************************************************************/
+void grid_materialize_ghatmap(fft_grid_layout *fft_grid, const int npts[3]) {
+  cp_assert(fft_grid != NULL);
+  if (!fft_grid->g_arrays_materialized)
+    grid_materialize_g_arrays(fft_grid);
+  const int nmaps = fft_grid->use_halfspace ? 2 : 1;
+  const int ng = fft_grid->npts_gs_local;
+  free(fft_grid->ghatmap);
+  fft_grid->ghatmap = malloc((size_t)imax(ng, 1) * (size_t)nmaps * sizeof(int));
+  cp_assert(fft_grid->ghatmap != NULL);
+  fft_grid->ghatmap_ng = ng;
+  fft_grid->ghatmap_nmaps = nmaps;
+  if (ng > 0)
+    grid_get_ghatmap(fft_grid, fft_grid->g_hat_flat, npts, nmaps,
+                     fft_grid->ghatmap);
+}
+void grid_get_ghatmap_arrays(fft_grid_layout *fft_grid, int **ghatmap, int *ng,
+                             int *nmaps) {
+  cp_assert(fft_grid != NULL && fft_grid->ghatmap != NULL);
+  *ghatmap = fft_grid->ghatmap;
+  *ng = fft_grid->ghatmap_ng;
+  *nmaps = fft_grid->ghatmap_nmaps;
+}
+
 int grid_get_num_pe(const fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return cp_mpi_comm_size(fft_grid->comm);

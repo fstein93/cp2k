@@ -122,6 +122,10 @@ typedef struct {
   // Raw Fortran inverse cell matrix (column-major bytes) used to derive g.
   double h_inv_fortran[9];
   bool h_inv_fortran_set;
+  // C-owned g_hatmap (mapped FFT indices), filled on demand.
+  int *ghatmap;
+  int ghatmap_ng;
+  int ghatmap_nmaps;
 } fft_grid_layout;
 
 /*******************************************************************************
@@ -360,6 +364,10 @@ void grid_change_cell(fft_grid_layout *fft_grid, const double dh_inv[3][3]);
  ******************************************************************************/
 void grid_get_g_arrays(fft_grid_layout *fft_grid, double **g, double **gsq,
                        int **g_hat, int *ng);
+
+void grid_materialize_ghatmap(fft_grid_layout *fft_grid, const int npts[3]);
+void grid_get_ghatmap_arrays(fft_grid_layout *fft_grid, int **ghatmap, int *ng,
+                             int *nmaps);
 int grid_get_num_pe(const fft_grid_layout *fft_grid);
 
 
