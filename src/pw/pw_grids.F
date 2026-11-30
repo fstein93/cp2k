@@ -36,7 +36,7 @@
 MODULE pw_grids
    USE fft_api,                         ONLY: &
         fft_free_grid, fft_grid_get_comm, fft_grid_create_distributed, fft_grid_create_local, &
-        fft_grid_get_ghatmap, fft_grid_get_local_index_to_ref_grid, &
+        fft_grid_get_ghatmap, fft_grid_materialize_ghatmap, fft_grid_get_local_index_to_ref_grid, &
         fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_is_blocked_state, fft_grid_get_cell_info, &
         fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell, &
@@ -449,7 +449,6 @@ CONTAINS
       CALL pw_grid_update_distribution(pw_grid)
       CALL fft_grid_set_cell_info(pw_grid%fft_grid, cell_hmat, cell_h_inv, cell_deth)
 
-      CALL pw_grid_allocate(pw_grid, pw_grid%ngpts_cut_local)
       CALL fft_grid_materialize_g_arrays(pw_grid%fft_grid, pw_grid%g, pw_grid%gsq, pw_grid%g_hat)
       CPASSERT(SIZE(pw_grid%gsq) == pw_grid%ngpts_cut_local)
       CALL pw_grid_sort(pw_grid, ref_grid)
@@ -457,36 +456,12 @@ CONTAINS
       CPASSERT(use_ray .EQV. fft_grid_is_ray_distributed(pw_grid%fft_grid))
       CPASSERT(use_ray .EQV. fft_grid_is_ray_distributed(pw_grid%fft_grid))
       IF (PRESENT(iounit)) CALL pw_grid_print(pw_grid, iounit)
-      CALL pw_grid_create_ghatmap(pw_grid)
+      CALL fft_grid_materialize_ghatmap(pw_grid%fft_grid, pw_grid%npts, pw_grid%g_hatmap)
 
       CALL timestop(handle)
 
    END SUBROUTINE pw_grid_create_extended
 
-! **************************************************************************************************
-!> \brief sets up a combined index for gather and scatter
-!> \param pw_grid ...
-!> \author Gloess Andreas (xx-Dec-2012)
-! **************************************************************************************************
-   SUBROUTINE pw_grid_create_ghatmap(pw_grid)
-
-      TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
-
-      CHARACTER(len=*), PARAMETER :: routineN = 'pw_grid_create_ghatmap'
-
-      INTEGER                                            :: handle, nmaps
-
-      CALL timeset(routineN, handle)
-
-      CPASSERT(pw_grid%ref_count > 0)
-      nmaps = SIZE(pw_grid%g_hatmap, 2)
-
-      CALL fft_grid_get_ghatmap(pw_grid%fft_grid, pw_grid%g_hat, pw_grid%npts, &
-                                nmaps, pw_grid%g_hatmap)
-
-      CALL timestop(handle)
-
-   END SUBROUTINE pw_grid_create_ghatmap
 
 ! **************************************************************************************************
 !> \brief sets up a pw_grid, needs valid bounds as input, it is up to you to
@@ -740,40 +715,6 @@ CONTAINS
 !> \param blocked ...
 !> \param use_ray_distribution ...
 
-! **************************************************************************************************
-!> \brief Allocate all (Pointer) Arrays in pw_grid
-!> \param pw_grid ...
-!> \param ng ...
-!> \par History
-!>      JGH (20-12-2000) : Added status variable
-!>                         Bounds of arrays now from calling routine, this
-!>                         makes it independent from parallel setup
-!> \author apsi
-!>      Christopher Mundy
-! **************************************************************************************************
-   SUBROUTINE pw_grid_allocate(pw_grid, ng)
-
-      ! Argument
-      TYPE(pw_grid_type), INTENT(INOUT)        :: pw_grid
-      INTEGER, INTENT(IN)                      :: ng
-
-      CHARACTER(len=*), PARAMETER :: routineN = 'pw_grid_allocate'
-
-      INTEGER                                    :: nmaps
-
-      INTEGER                                  :: handle
-
-      CALL timeset(routineN, handle)
-
-      nmaps = 1
-      IF (fft_grid_get_grid_span(pw_grid%fft_grid) == HALFSPACE) nmaps = 2
-      ! g_hatmap is only consumed by host code, so ordinary memory suffices.
-      ALLOCATE (pw_grid%g_hatmap(MAX(ng, 1), MAX(nmaps, 1)))
-
-
-      CALL timestop(handle)
-
-   END SUBROUTINE pw_grid_allocate
 
 ! **************************************************************************************************
 !> \brief ...
@@ -907,9 +848,7 @@ CONTAINS
             NULLIFY (pw_grid%g)
             NULLIFY (pw_grid%gsq)
             NULLIFY (pw_grid%g_hat)
-            IF (ASSOCIATED(pw_grid%g_hatmap)) THEN
-               DEALLOCATE (pw_grid%g_hatmap)
-            END IF
+            NULLIFY (pw_grid%g_hatmap)
             IF (pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
             END IF
             ! also release groups

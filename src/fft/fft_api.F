@@ -68,7 +68,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_get_index_to_g
    PUBLIC :: fft_grid_get_index_to_fft
    PUBLIC :: fft_grid_get_gsquared
-   PUBLIC :: fft_grid_get_g_hat
+   PUBLIC :: fft_grid_get_g_hat, fft_grid_materialize_ghatmap
    PUBLIC :: fft_grid_compute_g_vectors
    PUBLIC :: fft_grid_get_local_ghatmap
    PUBLIC :: fft_plan_type, fft_create_plan_1d, fft_1d, fft_destroy_plan
@@ -3282,5 +3282,38 @@ CONTAINS
       CALL fft_grid_get_ghatmap_c(fft_grid%fft_grid, C_LOC(g_hat), C_LOC(npts), &
                                   INT(nmaps, C_INT), C_LOC(ghatmap))
    END SUBROUTINE fft_grid_get_ghatmap
+
+! **************************************************************************************************
+!> \brief Materialize the C-owned g_hatmap and expose it as a Fortran view
+!> \param fft_grid ...
+!> \param npts ...
+!> \param g_hatmap ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_materialize_ghatmap(fft_grid, npts, g_hatmap)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+      INTEGER, DIMENSION(3), INTENT(IN)                  :: npts
+      INTEGER, DIMENSION(:, :), POINTER                  :: g_hatmap
+
+      INTEGER(C_INT)                                     :: ng, nmaps
+      TYPE(C_PTR)                                        :: ptr
+
+      INTERFACE
+         SUBROUTINE fft_grid_materialize_ghatmap_c(layout, npts, ghatmap, ng, nmaps) &
+            BIND(C, name="fft_grid_materialize_ghatmap_F")
+            IMPORT :: C_PTR, C_INT
+            TYPE(C_PTR), VALUE :: layout
+            INTEGER(C_INT), DIMENSION(3), INTENT(IN) :: npts
+            TYPE(C_PTR) :: ghatmap
+            INTEGER(C_INT) :: ng, nmaps
+         END SUBROUTINE fft_grid_materialize_ghatmap_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+
+      CALL fft_grid_materialize_ghatmap_c(fft_grid%fft_grid, INT(npts, C_INT), ptr, ng, nmaps)
+
+      CALL c_f_pointer(ptr, g_hatmap, [MAX(INT(ng), 1), MAX(INT(nmaps), 1)])
+
+   END SUBROUTINE fft_grid_materialize_ghatmap
 
 END MODULE fft_api
