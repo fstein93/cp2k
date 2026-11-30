@@ -1037,6 +1037,10 @@ void fft_grid_get_cell_info_F(const fft_grid_layout *fft_grid, double *volume,
 /*******************************************************************************
  * \brief Read the global bookkeeping of a grid layout in one go.
  ******************************************************************************/
+int fft_grid_get_num_pe_F(const fft_grid_layout *fft_grid) {
+  return grid_get_num_pe(fft_grid);
+}
+
 void fft_grid_get_info_F(const fft_grid_layout *fft_grid, int *npts,
                          int *npts_gspace, int *use_halfspace, int *spherical,
                          double *cutoff, int *proc_grid, int *ray_distribution,

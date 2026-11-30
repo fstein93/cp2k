@@ -58,6 +58,7 @@ MODULE ps_implicit_methods
                       fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
                       fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
                       fft_grid_get_orthorhombic
+   USE fft_api, ONLY: fft_grid_is_blocked_state, fft_grid_is_ray_distributed
    IMPLICIT NONE
    PRIVATE
    CHARACTER(LEN=*), PARAMETER, PRIVATE :: moduleN = 'ps_implicit_methods'
@@ -553,9 +554,9 @@ CONTAINS
          n_tiles_tot = n_tiles_tot + ps_implicit_env%contacts(j)%dirichlet_bc%n_tiles
       END DO
 
-      IF (pw_grid%para%blocked) THEN
+      IF (fft_grid_is_blocked_state(pw_grid%fft_grid)) THEN
          data_size = PRODUCT(npts_local)
-      ELSE IF (pw_grid%para%ray_distribution) THEN
+      ELSE IF (fft_grid_is_ray_distributed(pw_grid%fft_grid)) THEN
          data_size = ngpts_local
       ELSE ! parallel run with np = 1
          data_size = PRODUCT(npts_local)
@@ -829,9 +830,9 @@ CONTAINS
          n_tiles_tot = n_tiles_tot + ps_implicit_env%contacts(j)%dirichlet_bc%n_tiles
       END DO
 
-      IF (dct_pw_grid%para%blocked) THEN
+      IF (fft_grid_is_blocked_state(dct_pw_grid%fft_grid)) THEN
          data_size = PRODUCT(npts_local)
-      ELSE IF (dct_pw_grid%para%ray_distribution) THEN
+      ELSE IF (fft_grid_is_ray_distributed(dct_pw_grid%fft_grid)) THEN
          data_size = ngpts_local
       ELSE ! parallel run with np = 1
          data_size = PRODUCT(npts_local)
@@ -1142,9 +1143,9 @@ CONTAINS
             vol_scfac = 2.0_dp
          END SELECT
 
-         IF (dct_pw_grid%para%blocked) THEN
+         IF (fft_grid_is_blocked_state(dct_pw_grid%fft_grid)) THEN
             data_size = PRODUCT(npts_local)
-         ELSE IF (dct_pw_grid%para%ray_distribution) THEN
+         ELSE IF (fft_grid_is_ray_distributed(dct_pw_grid%fft_grid)) THEN
             data_size = ngpts_local
          ELSE ! parallel run with np = 1
             data_size = PRODUCT(npts_local)
@@ -1258,9 +1259,9 @@ CONTAINS
          npts_local = pw_grid_orig%npts_local
          dct_env => ps_implicit_env%dct_env
 
-         IF (pw_grid_orig%para%blocked) THEN
+         IF (fft_grid_is_blocked_state(pw_grid_orig%fft_grid)) THEN
             data_size = PRODUCT(npts_local)
-         ELSE IF (pw_grid_orig%para%ray_distribution) THEN
+         ELSE IF (fft_grid_is_ray_distributed(pw_grid_orig%fft_grid)) THEN
             data_size = ngpts_local
          ELSE ! parallel run with np = 1
             data_size = PRODUCT(npts_local)
