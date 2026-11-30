@@ -1004,6 +1004,14 @@ void fft_grid_update_cell_F(fft_grid_layout *fft_grid,
 }
 
 /*******************************************************************************
+ * \brief Set cell metrics directly from the cell matrix and its inverse.
+ ******************************************************************************/
+void fft_grid_set_cell_info_F(fft_grid_layout *fft_grid, const double hmat[3][3],
+                              const double h_inv[3][3], const double cell_deth) {
+  grid_set_cell_info_from_hmat(fft_grid, hmat, h_inv, cell_deth);
+}
+
+/*******************************************************************************
  * \brief Get cell metrics in Fortran (column-major) convention.
  ******************************************************************************/
 void fft_grid_get_cell_info_F(const fft_grid_layout *fft_grid, double *volume,
