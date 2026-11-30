@@ -1041,6 +1041,13 @@ int fft_grid_get_num_pe_F(const fft_grid_layout *fft_grid) {
   return grid_get_num_pe(fft_grid);
 }
 
+void fft_grid_materialize_ghatmap_F(fft_grid_layout *fft_grid,
+                                    const int npts[3], int **ghatmap,
+                                    int *ng, int *nmaps) {
+  grid_materialize_ghatmap(fft_grid, npts);
+  grid_get_ghatmap_arrays(fft_grid, ghatmap, ng, nmaps);
+}
+
 void fft_grid_get_info_F(const fft_grid_layout *fft_grid, int *npts,
                          int *npts_gspace, int *use_halfspace, int *spherical,
                          double *cutoff, int *proc_grid, int *ray_distribution,
