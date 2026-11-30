@@ -2528,6 +2528,46 @@ void grid_update_cell_info(fft_grid_layout *fft_grid,
 }
 
 /*******************************************************************************
+ * \brief Set the Fortran-convention cell metrics directly from the cell matrix
+ *        and its inverse (legacy cell2grid arithmetic, bit-compatible).
+ ******************************************************************************/
+void grid_set_cell_info_from_hmat(fft_grid_layout *fft_grid,
+                                  const double hmat[3][3],
+                                  const double h_inv[3][3], double cell_deth) {
+  cp_assert(fft_grid != NULL);
+  fft_cell_info *ci = &fft_grid->cell_info;
+  // C reads the Fortran (column-major) buffers transposed; undo that here.
+  double Hf[3][3], If[3][3];
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) {
+      Hf[i][j] = hmat[j][i];
+      If[i][j] = h_inv[j][i];
+    }
+  const int npts_f[3] = {fft_grid->npts_global[2], fft_grid->npts_global[1],
+                         fft_grid->npts_global[0]};
+  ci->volume = fabs(cell_deth);
+  double ngpts = (double)npts_f[0];
+  ngpts *= (double)npts_f[1];
+  ngpts *= (double)npts_f[2];
+  ci->dvolume = ci->volume / ngpts;
+  for (int i = 0; i < 3; i++) {
+    double sq = Hf[0][i] * Hf[0][i];
+    sq += Hf[1][i] * Hf[1][i];
+    sq += Hf[2][i] * Hf[2][i];
+    ci->dr[i] = sqrt(sq) / (double)npts_f[i];
+    for (int j = 0; j < 3; j++) {
+      ci->dh[j][i] = Hf[j][i] / (double)npts_f[i];
+      ci->dh_inv[i][j] = If[i][j] * (double)npts_f[i];
+    }
+  }
+  ci->orthorhombic = true;
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++)
+      if (i != j && Hf[i][j] != 0.0)
+        ci->orthorhombic = false;
+}
+
+/*******************************************************************************
  * \brief Read cell metrics in Fortran (column-major) convention.
  ******************************************************************************/
 void grid_get_cell_info(const fft_grid_layout *fft_grid, double *volume,

@@ -40,7 +40,7 @@ MODULE pw_grids
         fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_get_cell_info, &
         fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell, &
-        fft_grid_is_associated
+        fft_grid_is_associated, fft_grid_set_cell_info
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE mathconstants,                   ONLY: twopi
@@ -451,6 +451,7 @@ CONTAINS
       pw_grid%first_gne0 = info_first_gne0
 
       CALL pw_grid_update_distribution(pw_grid)
+      CALL fft_grid_set_cell_info(pw_grid%fft_grid, cell_hmat, cell_h_inv, cell_deth)
       CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
                                   pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
 
@@ -872,6 +873,7 @@ CONTAINS
       ! C-owned g-space arrays, then refresh the Fortran views.
       CALL fft_grid_change_cell(pw_grid%fft_grid, cell_h_inv, pw_grid%g, pw_grid%gsq, pw_grid%g_hat)
       CPASSERT(SIZE(pw_grid%gsq) == pw_grid%ngpts_cut_local)
+      CALL fft_grid_set_cell_info(pw_grid%fft_grid, cell_hmat, cell_h_inv, cell_deth)
       CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
                                   pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
 
