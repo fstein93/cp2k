@@ -105,6 +105,10 @@ MODULE ed_analysis
    USE xc_rho_cflags_types,             ONLY: xc_rho_cflags_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -868,18 +872,18 @@ CONTAINS
       DO ispin = 1, nspins
          CALL pw_scale(vxc(ispin), -0.5_dp)
          CALL pw_axpy(xc_den, vxc(ispin))
-         CALL pw_scale(vxc(ispin), vxc(ispin)%pw_grid%dvol)
+         CALL pw_scale(vxc(ispin), fft_grid_get_dvolume(vxc(ispin)%pw_grid%fft_grid))
          CALL integrate_v_rspace(qs_env=qs_env, v_rspace=vxc(ispin), &
                                  hmat=vhxc_mat(ispin), calculate_forces=.FALSE., &
                                  gapw=(gapw .OR. gapw_xc))
          IF (needs%tau .OR. needs%tau_spin) THEN
-            CALL pw_scale(vtau(ispin), -0.5_dp*vtau(ispin)%pw_grid%dvol)
+            CALL pw_scale(vtau(ispin), -0.5_dp*fft_grid_get_dvolume(vtau(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(qs_env=qs_env, v_rspace=vtau(ispin), &
                                     hmat=vhxc_mat(ispin), calculate_forces=.FALSE., &
                                     compute_tau=.TRUE., gapw=(gapw .OR. gapw_xc))
          END IF
       END DO
-      CALL pw_scale(xc_den, xc_den%pw_grid%dvol)
+      CALL pw_scale(xc_den, fft_grid_get_dvolume(xc_den%pw_grid%fft_grid))
       CALL integrate_v_rspace(qs_env=qs_env, v_rspace=xc_den, &
                               hmat=exc_mat(1), calculate_forces=.FALSE., &
                               gapw=(gapw .OR. gapw_xc))
@@ -984,7 +988,7 @@ CONTAINS
       !
       CALL pw_poisson_solve(poisson_env, density=rho_tot_ewd_g, vhartree=v_hewd_gspace)
       CALL pw_transfer(v_hewd_gspace, v_hewd_rspace)
-      CALL pw_scale(v_hewd_rspace, v_hewd_rspace%pw_grid%dvol)
+      CALL pw_scale(v_hewd_rspace, fft_grid_get_dvolume(v_hewd_rspace%pw_grid%fft_grid))
       atecc = 0.0_dp
       CALL integrate_v_gaussian_rspace(v_hewd_rspace, qs_env, alpha, ccore, atecc)
       atewd(1:natom) = atewd(1:natom) + atecc(1:natom)

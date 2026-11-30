@@ -76,6 +76,10 @@ MODULE xc
 #include "../base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
    PUBLIC :: xc_vxc_pw_create, xc_exc_pw_create, xc_exc_calc, xc_calc_2nd_deriv_analytical, &
@@ -587,7 +591,7 @@ CONTAINS
                virial_pw%array(:, :, :) = pw_to_deriv_rho(idir)%array(:, :, :)*deriv_data(:, :, :)
 !$OMP END PARALLEL WORKSHARE
                DO jdir = 1, idir
-                  virial_xc(idir, jdir) = -pw_grid%dvol* &
+                  virial_xc(idir, jdir) = -fft_grid_get_dvolume(pw_grid%fft_grid)* &
                                           accurate_dot_product(virial_pw%array(:, :, :), &
                                                                pw_to_deriv_rho(jdir)%array(:, :, :))
                   virial_xc(jdir, idir) = virial_xc(idir, jdir)
@@ -642,7 +646,7 @@ CONTAINS
                      virial_pw%array(:, :, :) = pw_to_deriv(idir)%array(:, :, :)*deriv_data(:, :, :)
 !$OMP END PARALLEL WORKSHARE
                      DO jdir = 1, idir
-                        virial_xc(idir, jdir) = virial_xc(idir, jdir) - pw_grid%dvol* &
+                        virial_xc(idir, jdir) = virial_xc(idir, jdir) - fft_grid_get_dvolume(pw_grid%fft_grid)* &
                                                 accurate_dot_product(virial_pw%array(:, :, :), &
                                                                      pw_to_deriv(jdir)%array(:, :, :))
                         virial_xc(jdir, idir) = virial_xc(idir, jdir)
@@ -838,7 +842,7 @@ CONTAINS
                             rho_cutoff=rho_cutoff, &
                             rho_smooth_cutoff_range=density_smooth_cut_range)
 
-         exc = accurate_sum(e_0)*rho_r(1)%pw_grid%dvol
+         exc = accurate_sum(e_0)*fft_grid_get_dvolume(rho_r(1)%pw_grid%fft_grid)
          IF (rho_r(1)%pw_grid%para%mode == PW_MODE_DISTRIBUTED) THEN
             CALL rho_r(1)%pw_grid%para%group%sum(exc)
          END IF
@@ -2347,7 +2351,8 @@ CONTAINS
                      virial_pw%array(:, :, :) = drho(idir)%array(:, :, :)*(v_drho(1)%array(:, :, :) + v_drho(2)%array(:, :, :))
 !$OMP                END PARALLEL WORKSHARE
                      DO jdir = 1, idir
-                        tmp = -0.5_dp*virial_pw%pw_grid%dvol*accurate_dot_product(virial_pw%array(:, :, :), &
+                        tmp = -0.5_dp*fft_grid_get_dvolume(virial_pw%pw_grid%fft_grid)* &
+                           accurate_dot_product(virial_pw%array(:, :, :), &
                                                                                   drho(jdir)%array(:, :, :))
                         virial_xc(jdir, idir) = virial_xc(jdir, idir) + tmp
                         virial_xc(idir, jdir) = virial_xc(jdir, idir)
@@ -3874,7 +3879,8 @@ CONTAINS
          virial_pw%array(:, :, :) = drho(idir)%array(:, :, :)*deriv_data(:, :, :)
 !$OMP END PARALLEL WORKSHARE
          DO jdir = 1, 3
-            tmp = virial_pw%pw_grid%dvol*accurate_dot_product(virial_pw%array(:, :, :), &
+            tmp = fft_grid_get_dvolume(virial_pw%pw_grid%fft_grid)* &
+                           accurate_dot_product(virial_pw%array(:, :, :), &
                                                               drho1(jdir)%array(:, :, :))
             virial_xc(jdir, idir) = virial_xc(jdir, idir) + tmp
             virial_xc(idir, jdir) = virial_xc(idir, jdir) + tmp
@@ -3904,7 +3910,8 @@ CONTAINS
          virial_pw%array(:, :, :) = drho(idir)%array(:, :, :)*v_drho%array(:, :, :)
 !$OMP END PARALLEL WORKSHARE
          DO jdir = 1, idir
-            tmp = -virial_pw%pw_grid%dvol*accurate_dot_product(virial_pw%array(:, :, :), &
+            tmp = -fft_grid_get_dvolume(virial_pw%pw_grid%fft_grid)* &
+                           accurate_dot_product(virial_pw%array(:, :, :), &
                                                                drho(jdir)%array(:, :, :))
             virial_xc(jdir, idir) = virial_xc(jdir, idir) + tmp
             virial_xc(idir, jdir) = virial_xc(jdir, idir)
@@ -3952,7 +3959,7 @@ CONTAINS
 
             CALL pw_derive(tmp_g, my_deriv)
             CALL pw_transfer(tmp_g, virial_pw)
-            virial_xc(idir, jdir) = virial_xc(idir, jdir) - 2.0_dp*virial_pw%pw_grid%dvol* &
+            virial_xc(idir, jdir) = virial_xc(idir, jdir) - 2.0_dp*fft_grid_get_dvolume(virial_pw%pw_grid%fft_grid)* &
                                     accurate_dot_product(virial_pw%array(:, :, :), &
                                                          deriv_data(:, :, :))
             virial_xc(jdir, idir) = virial_xc(idir, jdir)

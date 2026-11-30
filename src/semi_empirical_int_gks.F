@@ -37,6 +37,7 @@ MODULE semi_empirical_int_gks
                                               setup_se_int_control_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
    PRIVATE
 
@@ -685,7 +686,7 @@ CONTAINS
 
          IF (pw_grid%gsq(gpt) == 0.0_dp) CYCLE
          kk(:) = pw_grid%g(:, gpt)
-         ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*pw_grid%vol/pw_grid%gsq(gpt)
+         ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*fft_grid_get_volume(pw_grid%fft_grid)/pw_grid%gsq(gpt)
 
          kr = DOT_PRODUCT(kk, v)
          cc = COS(kr)
@@ -756,7 +757,7 @@ CONTAINS
 
       DO imA = 1, (sepi%natorb*(sepi%natorb + 1))/2
          DO imB = 1, (sepj%natorb*(sepj%natorb + 1))/2
-            w = -M0A(imA)*M0B(imB)*0.25_dp*fourpi/(pw_grid%vol*alpha**2)
+            w = -M0A(imA)*M0B(imB)*0.25_dp*fourpi/(fft_grid_get_volume(pw_grid%fft_grid)*alpha**2)
             Coul(imA, imB) = Coul(imA, imB) + w
          END DO
       END DO
@@ -925,7 +926,7 @@ CONTAINS
 
          IF (pw_grid%gsq(gpt) == 0.0_dp) CYCLE
          kk(:) = pw_grid%g(:, gpt)
-         ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*pw_grid%vol/pw_grid%gsq(gpt)
+         ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*fft_grid_get_volume(pw_grid%fft_grid)/pw_grid%gsq(gpt)
 
          kr = DOT_PRODUCT(kk, v)
          cc = COS(kr)
@@ -1187,7 +1188,7 @@ CONTAINS
 
          IF (pw_grid%gsq(gpt) == 0.0_dp) CYCLE
          kk(:) = pw_grid%g(:, gpt)
-         ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*pw_grid%vol/pw_grid%gsq(gpt)
+         ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*fft_grid_get_volume(pw_grid%fft_grid)/pw_grid%gsq(gpt)
 
          f = f + ff
          DO k2 = 1, 3
@@ -1234,7 +1235,7 @@ CONTAINS
 
       DO imA = 1, (sepi%natorb*(sepi%natorb + 1))/2
          DO imB = 1, (sepi%natorb*(sepi%natorb + 1))/2
-            w = -M0A(imA)*M0A(imB)*0.25_dp*fourpi/(pw_grid%vol*alpha**2)
+            w = -M0A(imA)*M0A(imB)*0.25_dp*fourpi/(fft_grid_get_volume(pw_grid%fft_grid)*alpha**2)
             Coul(imA, imB) = Coul(imA, imB) + w
          END DO
       END DO

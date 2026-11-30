@@ -35,6 +35,10 @@ MODULE qs_ks_qmmm_methods
    USE qs_ks_qmmm_types,                ONLY: qs_ks_qmmm_env_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -115,10 +119,10 @@ CONTAINS
          ALLOCATE (cube_info(SIZE(pools)))
          DO igrid = 1, SIZE(pools)
             CALL init_cube_info(cube_info(igrid), &
-                                pools(igrid)%pool%pw_grid%dr(:), &
-                                pools(igrid)%pool%pw_grid%dh(:, :), &
-                                pools(igrid)%pool%pw_grid%dh_inv(:, :), &
-                                pools(igrid)%pool%pw_grid%orthorhombic, &
+                                fft_grid_get_dr(pools(igrid)%pool%pw_grid%fft_grid), &
+                                fft_grid_get_dh(pools(igrid)%pool%pw_grid%fft_grid), &
+                                fft_grid_get_dh_inv(pools(igrid)%pool%pw_grid%fft_grid), &
+                                fft_grid_get_orthorhombic(pools(igrid)%pool%pw_grid%fft_grid), &
                                 qmmm_env%maxRadius(igrid))
          END DO
          ks_qmmm_env%cube_info => cube_info
@@ -206,7 +210,7 @@ CONTAINS
       TYPE(pw_r3d_rs_type), INTENT(IN)                   :: v_qmmm
       REAL(KIND=dp), INTENT(IN)                          :: scale
 
-      CALL pw_axpy(v_qmmm, v_hartree, v_qmmm%pw_grid%dvol*scale)
+      CALL pw_axpy(v_qmmm, v_hartree, fft_grid_get_dvolume(v_qmmm%pw_grid%fft_grid)*scale)
 
    END SUBROUTINE qmmm_modify_hartree_pot
 

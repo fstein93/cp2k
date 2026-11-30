@@ -76,6 +76,10 @@ MODULE qs_cdft_methods
                                               transfer_rs2pw
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -247,8 +251,8 @@ CONTAINS
          END IF
       END DO
       bo = group(1)%weight%pw_grid%bounds_local
-      dvol = group(1)%weight%pw_grid%dvol
-      dr = group(1)%weight%pw_grid%dr
+      dvol = fft_grid_get_dvolume(group(1)%weight%pw_grid%fft_grid)
+      dr = fft_grid_get_dr(group(1)%weight%pw_grid%fft_grid)
       np = group(1)%weight%pw_grid%npts
       shift = -REAL(MODULO(np, 2), dp)*dr/2.0_dp
       DO i = 1, 3
@@ -1095,11 +1099,11 @@ CONTAINS
                                    cdft_control%hw_rho_total%array(i, j, k)
 
                         r2 = REAL(i - rho_r(1)%pw_grid%bounds(1, 1), dp)* &
-                             rho_r(1)%pw_grid%dh(:, 1) + &
+                             fft_grid_get_dh_col(rho_r(1)%pw_grid%fft_grid, 1) + &
                              REAL(j - rho_r(1)%pw_grid%bounds(1, 2), dp)* &
-                             rho_r(1)%pw_grid%dh(:, 2) + &
+                             fft_grid_get_dh_col(rho_r(1)%pw_grid%fft_grid, 2) + &
                              REAL(k - rho_r(1)%pw_grid%bounds(1, 3), dp)* &
-                             rho_r(1)%pw_grid%dh(:, 3)
+                             fft_grid_get_dh_col(rho_r(1)%pw_grid%fft_grid, 3)
                         r_pbc = pbc(ra, r2, cell)
 
                         ! Store gradient d/dR_x w, including term: (r_x - R_x)
@@ -1187,7 +1191,7 @@ CONTAINS
       strength(:) = cdft_control%strength(:)
       sign = 1.0_dp
       dE = 0.0_dp
-      dvol = group(1)%weight%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(group(1)%weight%pw_grid%fft_grid)
       IF (cdft_control%atomic_charges) THEN
          charge => cdft_control%charge
          ALLOCATE (electronic_charge(cdft_control%natoms, dft_control%nspins))
@@ -1326,7 +1330,7 @@ CONTAINS
       lb(1:3) = rho_r(1)%pw_grid%bounds_local(1, 1:3)
       ub(1:3) = rho_r(1)%pw_grid%bounds_local(2, 1:3)
       bo = cdft_control%group(1)%weight%pw_grid%bounds_local
-      dvol = cdft_control%group(1)%weight%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(cdft_control%group(1)%weight%pw_grid%fft_grid)
       sign = 1.0_dp
 
       IF (cdft_control%type == outer_scf_becke_constraint) THEN
@@ -1562,7 +1566,7 @@ CONTAINS
          CPABORT("Becke control has not been allocated.")
       END IF
       group => cdft_control%group
-      dvol = group(1)%weight%pw_grid%dvol
+      dvol = fft_grid_get_dvolume(group(1)%weight%pw_grid%fft_grid)
       ! Fragment densities are meaningful only for some calculation types
       IF (.NOT. qs_env%single_point_run) THEN
          CALL cp_abort(__LOCATION__, &

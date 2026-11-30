@@ -59,6 +59,10 @@ MODULE pme
                                               structure_factor_init
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -249,7 +253,7 @@ CONTAINS
 
       ! atomic energies
       IF (atprop%energy) THEN
-         dvols = rhos1%pw_grid%dvol
+         dvols = fft_grid_get_dvolume(rhos1%pw_grid%fft_grid)
          ALLOCATE (rpot)
          CALL rs_grid_create(rpot, rs_desc)
          CALL transfer_pw2rs(rpot, phi_r)
@@ -312,7 +316,7 @@ CONTAINS
       ! initialize the forces
       IF (PRESENT(fg_coulomb)) THEN
          fg_coulomb = 0.0_dp
-         dvols = rhos1%pw_grid%dvol
+         dvols = fft_grid_get_dvolume(rhos1%pw_grid%fft_grid)
 
          ipart = 0
          DO
@@ -369,7 +373,7 @@ CONTAINS
       END IF
       IF (PRESENT(fgshell_coulomb)) THEN
          fgshell_coulomb = 0.0_dp
-         dvols = rhos1%pw_grid%dvol
+         dvols = fft_grid_get_dvolume(rhos1%pw_grid%fft_grid)
 
          ipart = 0
          DO

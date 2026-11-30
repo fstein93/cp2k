@@ -56,6 +56,7 @@ MODULE qs_dispersion_nonloc
 #include "./base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_volume, fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE
@@ -265,7 +266,7 @@ CONTAINS
          CALL vdW_energy(thetas_g, dispersion_env, Ec_nl, energy_only, virial)
          SELECT CASE (nl_type)
          CASE (vdw_nl_RVV10)
-            Ec_nl = 0.5_dp*Ec_nl + beta*SUM(rho(:))*grid%vol/sumnp
+            Ec_nl = 0.5_dp*Ec_nl + beta*SUM(rho(:))*fft_grid_get_volume(grid%fft_grid)/sumnp
          END SELECT
          ! calculates energy contribution to stress
          ! potential contribution to stress is calculated together with other potentials (Hxc)
@@ -276,7 +277,7 @@ CONTAINS
          CALL vdW_energy(thetas_g, dispersion_env, Ec_nl, energy_only)
          SELECT CASE (nl_type)
          CASE (vdw_nl_RVV10)
-            Ec_nl = 0.5_dp*Ec_nl + beta*SUM(rho(:))*grid%vol/sumnp
+            Ec_nl = 0.5_dp*Ec_nl + beta*SUM(rho(:))*fft_grid_get_volume(grid%fft_grid)/sumnp
          END SELECT
       END IF
       CALL para_env%sum(Ec_nl)
@@ -310,7 +311,7 @@ CONTAINS
          IF (use_virial) THEN
             grid => tmp_g%pw_grid
             CALL get_potential(q0, dq0_drho, dq0_dgradrho, rho, q_low, u_contract, vxc_1d, hpot, &
-                               dispersion_env, drho, grid%dvol, virial)
+                               dispersion_env, drho, fft_grid_get_dvolume(grid%fft_grid), virial)
          ELSE
             CALL get_potential(q0, dq0_drho, dq0_dgradrho, rho, q_low, u_contract, vxc_1d, hpot, &
                                dispersion_env)
@@ -823,7 +824,7 @@ CONTAINS
                END DO
 !$OMP END SIMD
             END DO
-            gm = 0.5_dp*g_multiplier*grid%vol*gm
+            gm = 0.5_dp*g_multiplier*fft_grid_get_volume(grid%fft_grid)*gm
             IF (nl_type == vdw_nl_RVV10) gm = 0.5_dp*gm
             DO l = 1, 3
                DO m = 1, l
@@ -839,7 +840,7 @@ CONTAINS
 
 !$OMP END PARALLEL
 
-      vdW_xc_energy = vdW_xc_energy*grid%vol*0.5_dp
+      vdW_xc_energy = vdW_xc_energy*fft_grid_get_volume(grid%fft_grid)*0.5_dp
 
       IF (use_virial) THEN
          DO l = 1, 3

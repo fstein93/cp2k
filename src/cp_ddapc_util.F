@@ -57,6 +57,10 @@ MODULE cp_ddapc_util
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -134,7 +138,7 @@ CONTAINS
          END IF
          CALL pw_env_get(pw_env=pw_env, auxbas_pw_pool=auxbas_pool)
          CALL auxbas_pool%create_pw(rho_tot_g)
-         Vol = rho_tot_g%pw_grid%vol
+         Vol = fft_grid_get_volume(rho_tot_g%pw_grid%fft_grid)
          !
          ! Get Input Parameters
          !
@@ -311,7 +315,7 @@ CONTAINS
             type_of_density = "SPIN DENSITY"
          END SELECT
       END IF
-      Vol = rho_r(1)%pw_grid%vol
+      Vol = fft_grid_get_volume(rho_r(1)%pw_grid%fft_grid)
       ch_dens = 0.0_dp
       ! should use pw_integrate
       IF (rho_tot_g%pw_grid%have_g0) ch_dens = REAL(rho_tot_g%array(1), KIND=dp)
@@ -568,7 +572,7 @@ CONTAINS
       CALL section_vals_val_get(density_fit_section, "GCUT", r_val=gcut)
       gcut2 = gcut*gcut
       ASSOCIATE (pw_grid => v_hartree_gspace%pw_grid)
-         Vol = pw_grid%vol
+         Vol = fft_grid_get_volume(pw_grid%fft_grid)
          cv = 1.0_dp/Vol
          sfac = -1.0_dp/Vol
          fac = DOT_PRODUCT(cv, MATMUL(AmI, cv))
@@ -635,7 +639,7 @@ CONTAINS
       CALL section_vals_val_get(density_fit_section, "GCUT", r_val=gcut)
       gcut2 = gcut*gcut
       ASSOCIATE (pw_grid => v_hartree_gspace%pw_grid)
-         Vol = pw_grid%vol
+         Vol = fft_grid_get_volume(pw_grid%fft_grid)
          ALLOCATE (cv(SIZE(M, 1)))
          ALLOCATE (uv(SIZE(M, 1)))
          cv = 1.0_dp/Vol

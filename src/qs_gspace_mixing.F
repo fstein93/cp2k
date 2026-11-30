@@ -38,6 +38,10 @@ MODULE qs_gspace_mixing
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -147,10 +151,10 @@ CONTAINS
             CALL gmix_potential_only(qs_env, mixing_store, density)
             mixing_store%iter_method = "Kerker"
          ELSE IF (mixing_method == pulay_mixing_nr) THEN
-            CALL pulay_mixing(qs_env, mixing_store, density, para_env, rho_g(1)%pw_grid%vol)
+            CALL pulay_mixing(qs_env, mixing_store, density, para_env, fft_grid_get_volume(rho_g(1)%pw_grid%fft_grid))
             mixing_store%iter_method = "Pulay"
          ELSE IF (mixing_method == new_pulay_mixing_nr) THEN
-            CALL pulay_mixing(qs_env, mixing_store, density, para_env, rho_g(1)%pw_grid%vol)
+            CALL pulay_mixing(qs_env, mixing_store, density, para_env, fft_grid_get_volume(rho_g(1)%pw_grid%fft_grid))
             mixing_store%iter_method = "NPulay"
          ELSE IF (mixing_method == broyden_mixing_nr) THEN
             CALL cite_reference(Broyden1965)
@@ -184,7 +188,7 @@ CONTAINS
                ng = SIZE(rho_g(1)%array)
                DO ispin = 1, nspin
                   rho_g(ispin)%array = density(ispin)%cc(:ng)
-                  auxiliary(:, ispin) = REAL(density(ispin)%cc(ng + 1:), dp)*rho_g(ispin)%pw_grid%vol
+                  auxiliary(:, ispin) = REAL(density(ispin)%cc(ng + 1:), dp)*fft_grid_get_volume(rho_g(ispin)%pw_grid%fft_grid)
                END DO
             END IF
             CALL para_env%bcast(auxiliary, 0)

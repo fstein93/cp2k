@@ -124,6 +124,10 @@ MODULE mp2_cphf
 
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -1477,9 +1481,10 @@ CONTAINS
          e_xc = 0.0_dp
          DO ispin = 1, nspins
             ! The potentials have been scaled in ks_ref_potential, but for pw_integral_ab, we need the unscaled potentials
-            CALL pw_scale(vxc_rspace(ispin), 1.0_dp/vxc_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(vxc_rspace(ispin), 1.0_dp/fft_grid_get_dvolume(vxc_rspace(ispin)%pw_grid%fft_grid))
             e_xc = e_xc + pw_integral_ab(rho_mp2_r(ispin), vxc_rspace(ispin))
-            IF (ASSOCIATED(vtau_rspace)) CALL pw_scale(vtau_rspace(ispin), 1.0_dp/vtau_rspace(ispin)%pw_grid%dvol)
+            IF (ASSOCIATED(vtau_rspace)) CALL pw_scale(vtau_rspace(ispin), &
+                                                    1.0_dp/fft_grid_get_dvolume(vtau_rspace(ispin)%pw_grid%fft_grid))
             IF (ASSOCIATED(vtau_rspace)) e_xc = e_xc + pw_integral_ab(tau_mp2_r(ispin), vtau_rspace(ispin))
          END DO
          IF (debug_forces .AND. iounit > 0) WRITE (iounit, "(T3,A,T33,3F16.8)") "DEBUG VIRIAL:: vxc*d1   ", e_xc
@@ -1530,7 +1535,7 @@ CONTAINS
       END IF
 
       CALL pw_transfer(pot_g, pot_r)
-      CALL pw_scale(pot_r, pot_r%pw_grid%dvol)
+      CALL pw_scale(pot_r, fft_grid_get_dvolume(pot_r%pw_grid%fft_grid))
       CALL pw_axpy(pot_r, vh_rspace)
 
       ! calculate core forces
@@ -1755,7 +1760,7 @@ CONTAINS
                      e_xc = e_xc + pw_integral_ab(rho_mp2_r_aux(ispin), vadmm_rspace(ispin))
                   END DO
 
-                  e_xc = -e_xc/vadmm_rspace(1)%pw_grid%dvol/REAL(para_env%num_pe, dp)
+                  e_xc = -e_xc/fft_grid_get_dvolume(vadmm_rspace(1)%pw_grid%fft_grid)/REAL(para_env%num_pe, dp)
 
                   ! Update the virial
                   DO alpha = 1, 3

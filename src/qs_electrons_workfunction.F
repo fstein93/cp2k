@@ -29,6 +29,10 @@ MODULE qs_electrons_workfunction
                                               mo_set_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -74,7 +78,7 @@ CONTAINS
       IF (.NOT. ASSOCIATED(v_hartree_rspace%pw_grid)) THEN
          CPABORT("Planar-potential average found a Hartree potential grid without metadata.")
       END IF
-      IF (v_hartree_rspace%pw_grid%dvol <= 0.0_dp) THEN
+      IF (fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid) <= 0.0_dp) THEN
          CPABORT("Planar-potential average found an invalid Hartree potential grid volume.")
       END IF
 
@@ -87,11 +91,11 @@ CONTAINS
          CPABORT("Planar-potential average requires potential_average_max_A > min_A.")
       END IF
 
-      cell_hmat(:, 1) = v_hartree_rspace%pw_grid%dh(:, 1)* &
+      cell_hmat(:, 1) = fft_grid_get_dh_col(v_hartree_rspace%pw_grid%fft_grid, 1)* &
                         REAL(v_hartree_rspace%pw_grid%npts(1), KIND=dp)
-      cell_hmat(:, 2) = v_hartree_rspace%pw_grid%dh(:, 2)* &
+      cell_hmat(:, 2) = fft_grid_get_dh_col(v_hartree_rspace%pw_grid%fft_grid, 2)* &
                         REAL(v_hartree_rspace%pw_grid%npts(2), KIND=dp)
-      cell_hmat(:, 3) = v_hartree_rspace%pw_grid%dh(:, 3)* &
+      cell_hmat(:, 3) = fft_grid_get_dh_col(v_hartree_rspace%pw_grid%fft_grid, 3)* &
                         REAL(v_hartree_rspace%pw_grid%npts(3), KIND=dp)
       SELECT CASE (axis)
       CASE (1)
@@ -111,7 +115,7 @@ CONTAINS
       IF (.NOT. IEEE_IS_FINITE(face_norm) .OR. face_norm <= 0.0_dp) THEN
          CPABORT("Planar-potential average found a singular cell face.")
       END IF
-      height_bohr = v_hartree_rspace%pw_grid%vol/face_norm
+      height_bohr = fft_grid_get_volume(v_hartree_rspace%pw_grid%fft_grid)/face_norm
       IF (.NOT. IEEE_IS_FINITE(height_bohr) .OR. height_bohr <= 0.0_dp) THEN
          CPABORT("Planar-potential average found an invalid cell height.")
       END IF
@@ -119,7 +123,7 @@ CONTAINS
          CPABORT("CP2K potential_average_region lies outside the cell")
       END IF
 
-      udvol = 1.0_dp/v_hartree_rspace%pw_grid%dvol
+      udvol = 1.0_dp/fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid)
       local_sum = 0.0_dp
       local_count = 0.0_dp
 

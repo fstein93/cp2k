@@ -120,8 +120,6 @@ CONTAINS
 
       ! bookkeeping-only C layout (no FFT plans); cell metrics stay zero.
       CALL fft_grid_create_local(pw_grid%fft_grid, mp_comm_self, pw_grid%npts)
-      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
-                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
 
       ! parallel info
       rs_dims = 1
@@ -897,8 +895,6 @@ CONTAINS
       CALL fft_grid_change_cell(pw_grid%fft_grid, cell_h_inv, pw_grid%g, pw_grid%gsq, pw_grid%g_hat)
       CPASSERT(SIZE(pw_grid%gsq) == pw_grid%ngpts_cut_local)
       CALL fft_grid_set_cell_info(pw_grid%fft_grid, cell_hmat, cell_h_inv, cell_deth)
-      CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
-                                  pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
 
    END SUBROUTINE pw_grid_change
 

@@ -30,6 +30,7 @@ MODULE qmmm_pw_grid
    USE qmmm_types_low,                  ONLY: qmmm_env_qm_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr
    IMPLICIT NONE
 
    PRIVATE
@@ -87,10 +88,10 @@ CONTAINS
             CALL pw_pool_create(qmmm_env%aug_pools(Ilevel)%pool, &
                                 pw_grid=el_struct)
 
-            Maxdr = MAX(Maxdr, el_struct%dr)
-            Mindr = MIN(Mindr, el_struct%dr)
-            IF (ALL(Maxdr == el_struct%dr)) qmmm_env%gridlevel_info%coarser_grid = Ilevel
-            IF (ALL(Mindr == el_struct%dr)) qmmm_env%gridlevel_info%auxbas_grid = Ilevel
+            Maxdr = MAX(Maxdr, fft_grid_get_dr(el_struct%fft_grid))
+            Mindr = MIN(Mindr, fft_grid_get_dr(el_struct%fft_grid))
+            IF (ALL(Maxdr == fft_grid_get_dr(el_struct%fft_grid))) qmmm_env%gridlevel_info%coarser_grid = Ilevel
+            IF (ALL(Mindr == fft_grid_get_dr(el_struct%fft_grid))) qmmm_env%gridlevel_info%auxbas_grid = Ilevel
 
             CALL pw_grid_release(el_struct)
 
@@ -149,13 +150,6 @@ CONTAINS
       pw_grid_out%ngpts = PRODUCT(INT(pw_grid_out%npts, KIND=int_8))
       pw_grid_out%ngpts_cut = 0
       pw_grid_out%npts_local = pw_grid_out%bounds_local(2, :) - pw_grid_out%bounds_local(1, :) + 1
-      pw_grid_out%dr = pw_grid_in%dr
-      pw_grid_out%dh = pw_grid_in%dh
-      pw_grid_out%dh_inv = pw_grid_in%dh_inv
-      pw_grid_out%orthorhombic = pw_grid_in%orthorhombic
-      pw_grid_out%dvol = pw_grid_in%dvol
-      pw_grid_out%vol = pw_grid_in%vol*REAL(pw_grid_out%ngpts, dp) &
-                        /REAL(pw_grid_in%ngpts, dp) !FM do not modify?
       pw_grid_out%ngpts_local = PRODUCT(pw_grid_out%npts_local)
       pw_grid_out%ngpts_cut_local = 0
 

@@ -44,6 +44,10 @@ MODULE realspace_grid_openpmd
 
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -361,7 +365,7 @@ CONTAINS
          ! 1. This loses information on the rotation of the mesh, the mesh is stored
          !    without reference to a global coordinate system
          ! 2. This assumes that the coordinate system is not sheared
-         grid_spacing(i) = SQRT(SUM(pw%pw_grid%dh(:, i)**2))*REAL(my_stride(i), dp)
+         grid_spacing(i) = SQRT(SUM(fft_grid_get_dh_col(pw%pw_grid%fft_grid, i)**2))*REAL(my_stride(i), dp)
       END DO
 
       IF (PRESENT(particles_z)) THEN

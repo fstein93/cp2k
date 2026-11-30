@@ -130,6 +130,10 @@ MODULE qs_vxc_atom
    USE skala_env_types, ONLY: native_geometry_key_type, skala_gpw_state_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -3940,7 +3944,7 @@ CONTAINS
       IF (PRESENT(indices_only)) build_weights = .NOT. indices_only
       wrap_grid = ANY(cell%perd == 0)
       IF (PRESENT(wrap_auxiliary_cell)) wrap_grid = wrap_auxiliary_cell
-      relative = MATMUL(pw_grid%dh_inv, point)
+      relative = MATMUL(fft_grid_get_dh_inv(pw_grid%fft_grid), point)
       DO idir = 1, 3
          IF (cell%perd(idir) == 1 .OR. wrap_grid) THEN
             relative(idir) = MODULO(relative(idir), REAL(pw_grid%npts(idir), KIND=dp))

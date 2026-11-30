@@ -73,6 +73,7 @@ MODULE qmmm_create
                                               set_qs_env
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr
    IMPLICIT NONE
    PRIVATE
 
@@ -434,7 +435,7 @@ CONTAINS
       ! Preparing for PBC...
       !
       CALL setup_origin_mm_cell(qmmm_section, qmmm_env_qm, qm_cell_small, &
-                                dr=pw_env%pw_pools(pw_env%auxbas_grid)%pool%pw_grid%dr)
+                                dr=fft_grid_get_dr(pw_env%pw_pools(pw_env%auxbas_grid)%pool%pw_grid%fft_grid))
 
       CALL cell_release(qm_cell_small)
 

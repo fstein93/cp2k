@@ -236,6 +236,10 @@ MODULE qs_scf_post_gpw
    USE xray_diffraction,                ONLY: xray_diffraction_spectrum
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -3308,7 +3312,7 @@ CONTAINS
          CALL pw_env_get(pw_env)
          unit_nr = cp_print_key_unit_nr(logger, input, "DFT%PRINT%V_HARTREE_CUBE", &
                                         extension=".cube", middle_name="v_hartree", file_position=my_pos_cube, mpi_io=mpi_io)
-         udvol = 1.0_dp/v_hartree_rspace%pw_grid%dvol
+         udvol = 1.0_dp/fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid)
 
          CALL pw_copy(v_hartree_rspace, aux_r)
          CALL pw_scale(aux_r, udvol)
@@ -3371,7 +3375,7 @@ CONTAINS
          CALL get_qs_env(qs_env=qs_env, pw_env=pw_env, &
                          v_hartree_rspace=v_hartree_rspace)
          CALL pw_env_get(pw_env)
-         udvol = 1.0_dp/v_hartree_rspace%pw_grid%dvol
+         udvol = 1.0_dp/fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid)
          DO id = 1, 3
             mpi_io = .TRUE.
             unit_nr = cp_print_key_unit_nr(logger, input, "DFT%PRINT%EFIELD_CUBE", &
@@ -4420,7 +4424,7 @@ CONTAINS
                                v_hartree_gspace, rho_core=rho_core)
 
          CALL pw_transfer(v_hartree_gspace, v_hartree_rspace)
-         CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+         CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
 
          CALL auxbas_pw_pool%give_back_pw(v_hartree_gspace)
          CALL auxbas_pw_pool%give_back_pw(rho_tot_gspace)

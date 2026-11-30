@@ -71,6 +71,10 @@ MODULE mp2_eri_gpw
 !$ USE OMP_LIB, ONLY: omp_get_max_threads, omp_get_thread_num
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -1155,7 +1159,7 @@ CONTAINS
          IF (my_transfer) CALL pw_transfer(rho_g, pot_r)
       END IF
 
-      IF (my_transfer) CALL pw_scale(pot_r, pot_r%pw_grid%dvol)
+      IF (my_transfer) CALL pw_scale(pot_r, fft_grid_get_dvolume(pot_r%pw_grid%fft_grid))
       CALL timestop(handle)
 
    END SUBROUTINE calc_potential_gpw

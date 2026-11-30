@@ -107,6 +107,10 @@ MODULE qs_sccs
    USE string_utilities,                ONLY: uppercase
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -289,9 +293,9 @@ CONTAINS
 
          ! Retrieve grid parameters
          ngpts = rho_elec%pw_grid%ngpts
-         dvol = rho_elec%pw_grid%dvol
-         cell_volume = rho_elec%pw_grid%vol
-         abc(1:3) = REAL(rho_elec%pw_grid%npts(1:3), KIND=dp)*rho_elec%pw_grid%dr(1:3)
+         dvol = fft_grid_get_dvolume(rho_elec%pw_grid%fft_grid)
+         cell_volume = fft_grid_get_volume(rho_elec%pw_grid%fft_grid)
+         abc(1:3) = REAL(rho_elec%pw_grid%npts(1:3), KIND=dp)*fft_grid_get_dr(rho_elec%pw_grid%fft_grid)
          lb(1:3) = rho_elec%pw_grid%bounds_local(1, 1:3)
          ub(1:3) = rho_elec%pw_grid%bounds_local(2, 1:3)
 
@@ -560,12 +564,18 @@ CONTAINS
                            " encountered at grid point (", i, ",", j, ",", k, ")"
                         CPABORT(message)
                      END IF
-                     IF (i > -1) r = ((REAL(uxyz(1), dp) - REAL(i, dp) + 0.5_dp)*u%pw_grid%dr(1))**2.0_dp
-                     IF (i < 0) r = ((REAL(i, dp) - REAL(lxyz(1), dp) + 0.5_dp)*u%pw_grid%dr(1))**2.0_dp
-                     IF (j > -1) r = ((REAL(uxyz(2), dp) - REAL(j, dp) + 0.5_dp)*u%pw_grid%dr(2))**2.0_dp + r
-                     IF (j < 0) r = ((REAL(j, dp) - REAL(lxyz(2), dp) + 0.5_dp)*u%pw_grid%dr(2))**2.0_dp + r
-                     IF (k > -1) r = ((REAL(uxyz(3), dp) - REAL(k, dp) + 0.5_dp)*u%pw_grid%dr(3))**2.0_dp + r
-                     IF (k < 0) r = ((REAL(k, dp) - REAL(lxyz(3), dp) + 0.5_dp)*u%pw_grid%dr(3))**2.0_dp + r
+                     IF (i > -1) r = ((REAL(uxyz(1), dp) - REAL(i, dp) + 0.5_dp)* &
+                     fft_grid_get_dr_i(u%pw_grid%fft_grid, 1))**2.0_dp
+                     IF (i < 0) r = ((REAL(i, dp) - REAL(lxyz(1), dp) + 0.5_dp)* &
+                     fft_grid_get_dr_i(u%pw_grid%fft_grid, 1))**2.0_dp
+                     IF (j > -1) r = ((REAL(uxyz(2), dp) - REAL(j, dp) + 0.5_dp)* &
+                     fft_grid_get_dr_i(u%pw_grid%fft_grid, 2))**2.0_dp + r
+                     IF (j < 0) r = ((REAL(j, dp) - REAL(lxyz(2), dp) + 0.5_dp)* &
+                     fft_grid_get_dr_i(u%pw_grid%fft_grid, 2))**2.0_dp + r
+                     IF (k > -1) r = ((REAL(uxyz(3), dp) - REAL(k, dp) + 0.5_dp)* &
+                     fft_grid_get_dr_i(u%pw_grid%fft_grid, 3))**2.0_dp + r
+                     IF (k < 0) r = ((REAL(k, dp) - REAL(lxyz(3), dp) + 0.5_dp)* &
+                     fft_grid_get_dr_i(u%pw_grid%fft_grid, 3))**2.0_dp + r
                      r = SQRT(r)
                      u%array(i, j, k) = (1.0_dp/2.0_dp)*erfc((r - alpha_zeta*R_solv)/delta_zeta)
                      dtf%array(i, j, k) = 1.0_dp

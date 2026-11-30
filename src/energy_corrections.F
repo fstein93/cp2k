@@ -212,6 +212,10 @@ MODULE energy_corrections
    USE voronoi_interface,               ONLY: entry_voronoi_or_bqb
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -999,7 +1003,7 @@ CONTAINS
       END IF
 
       CALL pw_transfer(v_hartree_gspace, v_hartree_rspace)
-      CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+      CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
 
       ! Save density on real space grid for use in properties
       CALL qs_rho_get(rho, rho_r=rho_r)
@@ -1179,7 +1183,7 @@ CONTAINS
 
       DO ispin = 1, nspins
          ! Add v_H[n_in] + v_xc[n_in] = v_rspace
-         CALL pw_scale(v_rspace(ispin), v_rspace(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_rspace(ispin), fft_grid_get_dvolume(v_rspace(ispin)%pw_grid%fft_grid))
          IF (gapw_xc) THEN
             ! integrate over potential <a|Vxc|b>
             CALL integrate_v_rspace(v_rspace=v_rspace(ispin), &
@@ -1226,7 +1230,7 @@ CONTAINS
          IF (debug_forces) fodeb(1:3) = force(1)%rho_elec(1:3, 1)
          IF (debug_stress .AND. use_virial) stdeb = virial%pv_virial
          DO ispin = 1, nspins
-            CALL pw_scale(v_tau_rspace(ispin), v_tau_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_tau_rspace(ispin), fft_grid_get_dvolume(v_tau_rspace(ispin)%pw_grid%fft_grid))
             ! integrate over Tau-potential <nabla.a|V|nabla.b>
             CALL integrate_v_rspace(v_rspace=v_tau_rspace(ispin), &
                                     hmat=scrm(ispin), &
@@ -1815,7 +1819,7 @@ CONTAINS
       END IF
       DO ispin = 1, nspins
          ! Add v_hartree + v_xc = v_rspace
-         CALL pw_scale(v_rspace(ispin), v_rspace(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_rspace(ispin), fft_grid_get_dvolume(v_rspace(ispin)%pw_grid%fft_grid))
          CALL pw_axpy(ec_env%vh_rspace, v_rspace(ispin))
          ! integrate over potential <a|V|b>
          ks_mat => ec_env%matrix_ks(ispin, :)
@@ -1828,7 +1832,7 @@ CONTAINS
 
          IF (ASSOCIATED(v_tau_rspace)) THEN
             ! integrate over Tau-potential <nabla.a|V|nabla.b>
-            CALL pw_scale(v_tau_rspace(ispin), v_tau_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_tau_rspace(ispin), fft_grid_get_dvolume(v_tau_rspace(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(v_rspace=v_tau_rspace(ispin), &
                                     hmat_kp=ks_mat, &
                                     qs_env=qs_env, &
@@ -1840,10 +1844,10 @@ CONTAINS
 
          ! calclulate Int(vhxc*rho)dr and Int(vtau*tau)dr
          evhxc = evhxc + pw_integral_ab(rho_r(ispin), v_rspace(ispin))/ &
-                 v_rspace(1)%pw_grid%dvol
+                 fft_grid_get_dvolume(v_rspace(1)%pw_grid%fft_grid)
          IF (ASSOCIATED(v_tau_rspace)) THEN
             evhxc = evhxc + pw_integral_ab(tau_r(ispin), v_tau_rspace(ispin))/ &
-                    v_tau_rspace(ispin)%pw_grid%dvol
+                    fft_grid_get_dvolume(v_tau_rspace(ispin)%pw_grid%fft_grid)
          END IF
 
       END DO
@@ -2371,7 +2375,7 @@ CONTAINS
       END IF
 
       CALL pw_transfer(v_hartree_gspace, dv_hartree_rspace)
-      CALL pw_scale(dv_hartree_rspace, dv_hartree_rspace%pw_grid%dvol)
+      CALL pw_scale(dv_hartree_rspace, fft_grid_get_dvolume(dv_hartree_rspace%pw_grid%fft_grid))
       ! Getting nuclear force contribution from the core charge density
       ! Vh(rho_in + rho_c) + Vh(rho_out - rho_in)
       CALL pw_transfer(v_hartree_rspace, vtot_rspace)
@@ -2457,7 +2461,7 @@ CONTAINS
       END IF
 
       DO ispin = 1, nspins
-         CALL pw_scale(v_xc(ispin), v_xc(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_xc(ispin), fft_grid_get_dvolume(v_xc(ispin)%pw_grid%fft_grid))
          CALL pw_axpy(dv_hartree_rspace, v_xc(ispin))
          CALL integrate_v_rspace(v_rspace=v_xc(ispin), &
                                  hmat=ec_env%matrix_hz(ispin), &
@@ -2483,7 +2487,7 @@ CONTAINS
          IF (debug_stress .AND. use_virial) stdeb = virial%pv_virial
 
          DO ispin = 1, nspins
-            CALL pw_scale(v_xc_tau(ispin), v_xc_tau(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_xc_tau(ispin), fft_grid_get_dvolume(v_xc_tau(ispin)%pw_grid%fft_grid))
             CALL integrate_v_rspace(v_rspace=v_xc_tau(ispin), &
                                     hmat=ec_env%matrix_hz(ispin), &
                                     pmat=matrix_p(ispin, 1), &
@@ -2572,7 +2576,7 @@ CONTAINS
       IF (debug_stress .AND. use_virial) stdeb = virial%pv_virial
       DO ispin = 1, nspins
          ! Add v_hartree + v_xc = v_rspace
-         CALL pw_scale(v_rspace(ispin), v_rspace(ispin)%pw_grid%dvol)
+         CALL pw_scale(v_rspace(ispin), fft_grid_get_dvolume(v_rspace(ispin)%pw_grid%fft_grid))
          CALL pw_axpy(v_hartree_rspace, v_rspace(ispin))
          ! integrate over potential <a|V|b>
          rho_ao => ec_env%matrix_p(ispin, :)
@@ -2610,7 +2614,7 @@ CONTAINS
          IF (debug_forces) fodeb(1:3) = force(1)%rho_elec(1:3, 1)
          DO ispin = 1, nspins
             ! integrate over Tau-potential <nabla.a|V|nabla.b>
-            CALL pw_scale(v_tau_rspace(ispin), v_tau_rspace(ispin)%pw_grid%dvol)
+            CALL pw_scale(v_tau_rspace(ispin), fft_grid_get_dvolume(v_tau_rspace(ispin)%pw_grid%fft_grid))
             rho_ao => ec_env%matrix_p(ispin, :)
             scrmat => scrm(ispin, :)
             CALL integrate_v_rspace(v_rspace=v_tau_rspace(ispin), &

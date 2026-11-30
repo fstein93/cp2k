@@ -112,6 +112,8 @@ MODULE mixed_cdft_utils
 #include "./base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dh, fft_grid_get_dh_inv
+   USE fft_api, ONLY: fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -806,9 +808,9 @@ CONTAINS
             higher_grid_layout = [-1, -1, -1]
             CALL init_d3_poly_module()
             CALL init_cube_info(mixed_cdft%pw_env%cube_info(1), &
-                                pw_grid%dr(:), pw_grid%dh(:, :), &
-                                pw_grid%dh_inv(:, :), &
-                                pw_grid%orthorhombic, settings%radius)
+                                fft_grid_get_dr(pw_grid%fft_grid), fft_grid_get_dh(pw_grid%fft_grid), &
+                                fft_grid_get_dh_inv(pw_grid%fft_grid), &
+                                fft_grid_get_orthorhombic(pw_grid%fft_grid), settings%radius)
             NULLIFY (root_section, force_env_section, force_env_sections, rs_grid_section)
             CALL force_env_get(force_env, root_section=root_section)
             force_env_sections => section_vals_get_subs_vals(root_section, "FORCE_EVAL")

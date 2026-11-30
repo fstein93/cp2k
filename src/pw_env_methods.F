@@ -110,6 +110,7 @@ MODULE pw_env_methods
         xc_rho_nn10, xc_rho_nn50, xc_rho_no_smooth, xc_rho_spline2_smooth, xc_rho_spline3_smooth
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dh, fft_grid_get_dh_inv, fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -588,7 +589,8 @@ CONTAINS
 
          CALL init_d3_poly_module() ! a fairly arbitrary but sufficient spot to do this
          CALL init_cube_info(pw_env%cube_info(igrid_level), &
-                             pw_grid%dr(:), pw_grid%dh(:, :), pw_grid%dh_inv(:, :), pw_grid%orthorhombic, &
+                             fft_grid_get_dr(pw_grid%fft_grid), fft_grid_get_dh(pw_grid%fft_grid), &
+                                  fft_grid_get_dh_inv(pw_grid%fft_grid), fft_grid_get_orthorhombic(pw_grid%fft_grid), &
                              radius(igrid_level))
 
          rs_grid_section => section_vals_get_subs_vals(input, "DFT%MGRID%RS_GRID")

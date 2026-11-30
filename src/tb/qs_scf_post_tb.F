@@ -147,6 +147,10 @@ MODULE qs_scf_post_tb
                                               xtb_atom_type
 #include "../base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -1389,7 +1393,7 @@ CONTAINS
                BLOCK
                   TYPE(pw_c1d_gs_type) :: vhartree
                   CALL auxbas_pw_pool%create_pw(pw=vhartree)
-                  udvol = 1.0_dp/rho_tot_rspace%pw_grid%dvol
+                  udvol = 1.0_dp/fft_grid_get_dvolume(rho_tot_rspace%pw_grid%fft_grid)
                   DO id = 1, 3
                      CALL pw_transfer(rho_tot_gspace, vhartree)
                      nd = 0

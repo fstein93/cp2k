@@ -174,6 +174,10 @@ MODULE qs_ks_methods
    USE xtb_ks_matrix,                   ONLY: build_xtb_ks_matrix
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -526,7 +530,7 @@ CONTAINS
          dft_control%qs_control%ddapc_restraint_is_spin = .FALSE.
          IF (.NOT. just_energy) THEN
             CALL pw_transfer(v_hartree_gspace, v_hartree_rspace)
-            CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+            CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
          END IF
       END IF
       CALL auxbas_pw_pool%give_back_pw(v_hartree_gspace)
@@ -1072,7 +1076,7 @@ CONTAINS
             IF (ASSOCIATED(v_rspace_new)) THEN
                CALL pw_axpy(v_rspace_new(ispin), &
                             v_hxc_rspace(ispin), &
-                            v_rspace_new(ispin)%pw_grid%dvol)
+                            fft_grid_get_dvolume(v_rspace_new(ispin)%pw_grid%fft_grid))
             END IF
             CALL dbcsr_set(matrix_vhxc(ispin)%matrix, 0.0_dp)
             CALL integrate_v_rspace(v_hxc_rspace(ispin), &
@@ -1182,7 +1186,8 @@ CONTAINS
                   TYPE(pw_r3d_rs_type) :: v_minus_veps
                   CALL auxbas_pw_pool%create_pw(v_minus_veps)
                   CALL pw_copy(v_hartree_rspace, v_minus_veps)
-                  CALL pw_axpy(poisson_env%implicit_env%v_eps, v_minus_veps, -v_hartree_rspace%pw_grid%dvol)
+                  CALL pw_axpy(poisson_env%implicit_env%v_eps, v_minus_veps, &
+                       -fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
                   CALL integrate_v_core_rspace(v_minus_veps, qs_env)
                   CALL auxbas_pw_pool%give_back_pw(v_minus_veps)
                END BLOCK

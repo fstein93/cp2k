@@ -50,6 +50,10 @@ MODULE cp_ddapc
    USE qs_integrate_potential,          ONLY: integrate_v_rspace
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
+                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
+                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -162,10 +166,10 @@ CONTAINS
       ! CJM Copying the real-space Hartree potential to KS_ENV
       IF ((.NOT. just_energy) .OR. et_coupling_calc) THEN
          CALL pw_transfer(v_hartree_gspace, v_hartree_rspace)
-         CALL pw_scale(v_hartree_rspace, v_hartree_rspace%pw_grid%dvol)
+         CALL pw_scale(v_hartree_rspace, fft_grid_get_dvolume(v_hartree_rspace%pw_grid%fft_grid))
          IF (explicit_potential) THEN
             CALL pw_transfer(v_spin_ddapc_rest_g, v_spin_ddapc_rest_r)
-            CALL pw_scale(v_spin_ddapc_rest_r, v_spin_ddapc_rest_r%pw_grid%dvol)
+            CALL pw_scale(v_spin_ddapc_rest_r, fft_grid_get_dvolume(v_spin_ddapc_rest_r%pw_grid%fft_grid))
             IF (et_coupling_calc) THEN
                IF (qs_env%et_coupling%keep_matrix) THEN
                   IF (qs_env%et_coupling%first_run) THEN
