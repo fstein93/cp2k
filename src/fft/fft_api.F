@@ -45,7 +45,8 @@ MODULE fft_api
    PUBLIC :: fft_1d_c2r_local_inplace, fft_2d_c2r_local_inplace, fft_3d_c2r_local_inplace
    PUBLIC :: fft_grid_type, fft_create_grid, fft_create_grid_from_reference
    PUBLIC :: fft_grid_is_associated
-   PUBLIC :: fft_grid_create_distributed, fft_grid_create_local
+   PUBLIC :: fft_grid_create_distributed, fft_grid_create_local, fft_grid_create_extended_copy
+   PUBLIC :: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
    PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info, fft_grid_set_cell_info
@@ -1797,6 +1798,28 @@ CONTAINS
    END SUBROUTINE fft_grid_create_local
 
 ! **************************************************************************************************
+!> \brief Create an extended (each dim +1) bookkeeping-only copy of a grid
+!> \param fft_grid ...
+!> \param ref ...
+! **************************************************************************************************
+   SUBROUTINE fft_grid_create_extended_copy(fft_grid, ref)
+      TYPE(fft_grid_type), INTENT(INOUT)                 :: fft_grid
+      TYPE(fft_grid_type), INTENT(IN)                    :: ref
+      INTERFACE
+         SUBROUTINE fft_grid_create_extended_copy_c(layout, reflayout) &
+            BIND(C, name="fft_grid_create_extended_copy_F")
+            IMPORT :: C_PTR
+            TYPE(C_PTR), INTENT(INOUT) :: layout
+            TYPE(C_PTR), VALUE :: reflayout
+         END SUBROUTINE fft_grid_create_extended_copy_c
+      END INTERFACE
+      IF (C_ASSOCIATED(fft_grid%fft_grid)) &
+         CPABORT("The grid layout must be unassociated before creation")
+      CALL fft_grid_create_extended_copy_c(fft_grid%fft_grid, ref%fft_grid)
+      IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("Extended grid creation failed")
+   END SUBROUTINE fft_grid_create_extended_copy
+
+! **************************************************************************************************
 !> \brief Create a FFT grid layout from a reference grid layout
 !> \param fft_grid ...
 !> \param fft_size ...
@@ -2025,6 +2048,36 @@ CONTAINS
       first_gne0 = INT(fg)
 
    END SUBROUTINE fft_grid_get_info
+
+   INTEGER FUNCTION fft_grid_get_grid_span(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      INTEGER, DIMENSION(3) :: npts, npts_g
+      INTEGER, DIMENSION(2) :: pgrid
+      INTEGER :: fg, ngl
+      LOGICAL :: half, sph, ray, hg
+      REAL(KIND=dp) :: cut
+      CALL fft_grid_get_info(fft_grid, npts, npts_g, half, sph, cut, pgrid, ray, ngl, hg, fg)
+      res = MERGE(211, 212, half)
+   END FUNCTION fft_grid_get_grid_span
+
+   LOGICAL FUNCTION fft_grid_get_spherical(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      INTEGER, DIMENSION(3) :: npts, npts_g
+      INTEGER, DIMENSION(2) :: pgrid
+      INTEGER :: fg, ngl
+      LOGICAL :: half, ray, hg
+      REAL(KIND=dp) :: cut
+      CALL fft_grid_get_info(fft_grid, npts, npts_g, half, res, cut, pgrid, ray, ngl, hg, fg)
+   END FUNCTION fft_grid_get_spherical
+
+   REAL(KIND=dp) FUNCTION fft_grid_get_cutoff(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN) :: fft_grid
+      INTEGER, DIMENSION(3) :: npts, npts_g
+      INTEGER, DIMENSION(2) :: pgrid
+      INTEGER :: fg, ngl
+      LOGICAL :: half, sph, ray, hg
+      CALL fft_grid_get_info(fft_grid, npts, npts_g, half, sph, res, pgrid, ray, ngl, hg, fg)
+   END FUNCTION fft_grid_get_cutoff
 
 ! **************************************************************************************************
 !> \brief Materialize the C-owned g-space arrays and return pointers to them

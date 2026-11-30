@@ -22,6 +22,7 @@ MODULE qmmm_pw_grid
                                               PW_MODE_LOCAL,&
                                               pw_grid_type
    USE pw_grids,                        ONLY: pw_grid_release
+   USE fft_api,                         ONLY: fft_grid_create_extended_copy
    USE pw_pool_types,                   ONLY: pw_pool_create,&
                                               pw_pool_p_type,&
                                               pw_pool_type,&
@@ -130,6 +131,7 @@ CONTAINS
       pw_grid_out%id_nr = qmmm_grid_tag
       pw_grid_out%ref_count = 1
       pw_grid_out%reference = 0
+      CALL fft_grid_create_extended_copy(pw_grid_out%fft_grid, pw_grid_in%fft_grid)
       pw_grid_out%bounds = pw_grid_in%bounds
       pw_grid_out%bounds(2, :) = pw_grid_out%bounds(2, :) + 1
       IF (pw_mode_loc == PW_MODE_DISTRIBUTED) THEN
@@ -156,7 +158,6 @@ CONTAINS
       pw_grid_out%dvol = pw_grid_in%dvol
       pw_grid_out%vol = pw_grid_in%vol*REAL(pw_grid_out%ngpts, dp) &
                         /REAL(pw_grid_in%ngpts, dp) !FM do not modify?
-      pw_grid_out%cutoff = pw_grid_in%cutoff
 
       !para
       pw_grid_out%para%mode = pw_mode_loc
@@ -166,12 +167,9 @@ CONTAINS
       CALL MOVE_ALLOC(pos_of_x, pw_grid_out%para%pos_of_x)
 
       NULLIFY (pw_grid_out%g, pw_grid_out%gsq)
-      CPASSERT(pw_grid_in%grid_span == FULLSPACE)
-      pw_grid_out%grid_span = pw_grid_in%grid_span
       pw_grid_out%have_g0 = .FALSE.
       pw_grid_out%first_gne0 = HUGE(0)
       NULLIFY (pw_grid_out%gidx)
-      pw_grid_out%spherical = .FALSE.
       pw_grid_out%para%ray_distribution = .FALSE.
       pw_grid_out%para%blocked = .FALSE.
    END SUBROUTINE pw_grid_create_copy_no_pbc

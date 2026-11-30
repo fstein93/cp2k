@@ -53,6 +53,7 @@ MODULE gapw_gspace_reconstruction
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE
@@ -799,7 +800,7 @@ CONTAINS
          gvec = pw%pw_grid%g(:, i)
          CALL build_cubeaxis(gvec)
          reciprocal_weight = 1.0_dp
-         IF (pw%pw_grid%grid_span == HALFSPACE .AND. pw%pw_grid%gsq(i) > 0.0_dp) THEN
+         IF (fft_grid_get_grid_span(pw%pw_grid%fft_grid) == HALFSPACE .AND. pw%pw_grid%gsq(i) > 0.0_dp) THEN
             reciprocal_weight = 2.0_dp
          END IF
 
@@ -1419,7 +1420,7 @@ CONTAINS
             END DO
 
             IF (integrate_potential) THEN
-               IF (pw%pw_grid%grid_span == HALFSPACE) THEN
+               IF (fft_grid_get_grid_span(pw%pw_grid%fft_grid) == HALFSPACE) THEN
                   potential_product = 2.0_dp*potential_product - g0_contribution
                   force_product = 2.0_dp*force_product
                   strain_product = 2.0_dp*strain_product

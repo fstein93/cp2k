@@ -67,6 +67,7 @@ MODULE qs_rho0_ggrid
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
+   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE
@@ -468,11 +469,11 @@ CONTAINS
          pw_pool => pw_pools(igrid)%pool
       END IF
 
-      direct_transfer = igrid == auxbas_grid .AND. .NOT. pw_pool%pw_grid%spherical .AND. &
+      direct_transfer = igrid == auxbas_grid .AND. .NOT. fft_grid_get_spherical(pw_pool%pw_grid%fft_grid) .AND. &
                         ASSOCIATED(rs_desc%pw, v_rspace%pw_grid)
       IF (.NOT. direct_transfer) THEN
          CALL pw_pool%create_pw(coeff_rspace)
-         IF (igrid /= auxbas_grid .OR. pw_pool%pw_grid%spherical) THEN
+         IF (igrid /= auxbas_grid .OR. fft_grid_get_spherical(pw_pool%pw_grid%fft_grid)) THEN
             CALL pw_pool%create_pw(coeff_gspace)
             IF (igrid /= auxbas_grid) THEN
                pw_aux => pw_pools(auxbas_grid)%pool

@@ -178,6 +178,14 @@ void grid_create_local_layout(fft_grid_layout **fft_grid,
                               const cp_mpi_comm_t comm,
                               const int npts_global[3]);
 
+/*******************************************************************************
+ * \brief Create a bookkeeping-only copy of a reference layout with each
+ *        dimension extended by one point; the extra point is attached to the
+ *        process owning the previous upper boundary.  No FFT/g-space is built.
+ ******************************************************************************/
+void grid_create_extended_copy(fft_grid_layout **fft_grid,
+                               const fft_grid_layout *fft_grid_ref);
+
 void grid_create_fft_grid_layout(
     fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
     const int npts_global[3], const double dh_inv[3][3],
