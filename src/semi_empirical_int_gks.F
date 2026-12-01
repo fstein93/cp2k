@@ -26,8 +26,7 @@ MODULE semi_empirical_int_gks
    USE mathconstants,                   ONLY: fourpi,&
                                               oorootpi
    USE multipole_types,                 ONLY: do_multipole_none
-   USE pw_grid_types,                   ONLY: HALFSPACE,&
-                                              pw_grid_map_pos, pw_grid_type
+   USE pw_grid_types,                   ONLY: pw_grid_map_pos, pw_grid_type
    USE pw_pool_types,                   ONLY: pw_pool_type
    USE semi_empirical_int_arrays,       ONLY: indexb,&
                                               rij_threshold
@@ -37,7 +36,7 @@ MODULE semi_empirical_int_gks
                                               setup_se_int_control_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_volume
+   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
    PRIVATE
 
@@ -687,11 +686,6 @@ CONTAINS
          IF (pw_grid%gsq(gpt) == 0.0_dp) CYCLE
          kk(:) = pw_grid%g(:, gpt)
          ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*fft_grid_get_volume(pw_grid%fft_grid)/pw_grid%gsq(gpt)
-         ! The EWALD_GKS grid stores the complete z=0 plane; use the legacy
-         ! half-plane weight for the direct g-space sum.
-         IF (fft_grid_get_grid_span(pw_grid%fft_grid) == HALFSPACE) THEN
-            IF (pw_grid%g_hat(3, gpt) == 0) ff = 0.5_dp*ff
-         END IF
 
          kr = DOT_PRODUCT(kk, v)
          cc = COS(kr)
@@ -932,11 +926,6 @@ CONTAINS
          IF (pw_grid%gsq(gpt) == 0.0_dp) CYCLE
          kk(:) = pw_grid%g(:, gpt)
          ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*fft_grid_get_volume(pw_grid%fft_grid)/pw_grid%gsq(gpt)
-         ! The EWALD_GKS grid stores the complete z=0 plane; use the legacy
-         ! half-plane weight for the direct g-space sum.
-         IF (fft_grid_get_grid_span(pw_grid%fft_grid) == HALFSPACE) THEN
-            IF (pw_grid%g_hat(3, gpt) == 0) ff = 0.5_dp*ff
-         END IF
 
          kr = DOT_PRODUCT(kk, v)
          cc = COS(kr)
@@ -1199,11 +1188,6 @@ CONTAINS
          IF (pw_grid%gsq(gpt) == 0.0_dp) CYCLE
          kk(:) = pw_grid%g(:, gpt)
          ff = 2.0_dp*fourpi*rho0(lp, mp, np)**2*fft_grid_get_volume(pw_grid%fft_grid)/pw_grid%gsq(gpt)
-         ! The EWALD_GKS grid stores the complete z=0 plane; use the legacy
-         ! half-plane weight for the direct g-space sum.
-         IF (fft_grid_get_grid_span(pw_grid%fft_grid) == HALFSPACE) THEN
-            IF (pw_grid%g_hat(3, gpt) == 0) ff = 0.5_dp*ff
-         END IF
 
          f = f + ff
          DO k2 = 1, 3

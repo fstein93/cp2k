@@ -1617,7 +1617,7 @@ CONTAINS
    SUBROUTINE fft_grid_create_distributed(fft_grid, fft_size, comm, dh_inv, use_halfspace, spherical, &
                                           cutoff, rs_dims, blocked, use_ray, blocked_out, proc_grid, &
                                           n_gs_local, n_gs_global, n_local, &
-                                          external_local_bounds, ref)
+                                          external_local_bounds, ref, fft_usage)
       TYPE(fft_grid_type), INTENT(INOUT)                 :: fft_grid
       INTEGER, DIMENSION(3), INTENT(IN)                  :: fft_size
       CLASS(mp_comm_type), INTENT(IN)                    :: comm
@@ -1632,6 +1632,7 @@ CONTAINS
       INTEGER(KIND=int_8), INTENT(OUT)                   :: n_gs_global, n_local
       INTEGER, DIMENSION(2, 3), INTENT(IN), OPTIONAL     :: external_local_bounds
       TYPE(fft_grid_type), INTENT(IN), OPTIONAL          :: ref
+      LOGICAL, INTENT(IN)                                :: fft_usage
 
       INTEGER(C_INT), DIMENSION(2), TARGET               :: rs_dims_c, proc_grid_c
       INTEGER(C_INT), DIMENSION(2, 3), TARGET            :: external_local_bounds_c
@@ -1642,7 +1643,7 @@ CONTAINS
       INTERFACE
          SUBROUTINE fft_grid_create_distributed_c(layout, comm, fft_size, dh_inv, use_halfspace, &
                spherical, cutoff, rs_dims, external_local_bounds, blocked, ref, use_ray, &
-               blocked_out, proc_grid, n_gs_local, n_gs_global, n_local) &
+               blocked_out, proc_grid, n_gs_local, n_gs_global, n_local, fft_usage) &
             BIND(C, name="fft_grid_create_distributed_F")
             IMPORT :: C_INT, C_INT64_T, C_DOUBLE, C_PTR, C_BOOL
             TYPE(C_PTR), INTENT(INOUT) :: layout
@@ -1656,6 +1657,7 @@ CONTAINS
             INTEGER(C_INT), INTENT(OUT) :: use_ray, blocked_out, n_gs_local
             INTEGER(C_INT), DIMENSION(2), INTENT(OUT) :: proc_grid
             INTEGER(C_INT64_T), INTENT(OUT) :: n_gs_global, n_local
+            LOGICAL(C_BOOL), VALUE :: fft_usage
          END SUBROUTINE fft_grid_create_distributed_c
       END INTERFACE
 
@@ -1676,7 +1678,8 @@ CONTAINS
                                          LOGICAL(use_halfspace, C_BOOL), LOGICAL(spherical, C_BOOL), &
                                          REAL(cutoff, C_DOUBLE), rs_dims_c, external_local_bounds_ptr, &
                                          INT(blocked, C_INT), ref_ptr, use_ray_c, blocked_c, &
-                                         proc_grid_c, n_gs_local_c, n_gs_global_c, n_local_c)
+                                         proc_grid_c, n_gs_local_c, n_gs_global_c, n_local_c, &
+                                         LOGICAL(fft_usage, C_BOOL))
 
       IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) &
          CPABORT("Grid creation failed")

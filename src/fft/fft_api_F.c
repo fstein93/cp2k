@@ -943,7 +943,7 @@ void fft_grid_create_distributed_F(
     const int *external_local_bounds, const int blocked_policy,
     const fft_grid_layout *ref, int *use_ray, int *blocked_out,
     int proc_grid_out[2], int *n_gs_local, int64_t *n_gs_global,
-    int64_t *n_local) {
+    int64_t *n_local, const bool fft_usage) {
   const cp_mpi_comm_t comm = cp_mpi_comm_f2c(comm_F);
   const int number_of_processes = cp_mpi_comm_size(comm);
   const int npts_c[3] = {npts[2], npts[1], npts[0]};
@@ -972,12 +972,12 @@ void fft_grid_create_distributed_F(
     local_bounds[5] = external_local_bounds[1];
   }
 
-  grid_create_fft_grid_layout(
+  grid_create_fft_grid_layout_ex(
       fft_grid, comm, npts_c,
       (const double[3][3]){{dh_inv[2][2], dh_inv[2][1], dh_inv[2][0]},
                            {dh_inv[1][2], dh_inv[1][1], dh_inv[1][0]},
                            {dh_inv[0][2], dh_inv[0][1], dh_inv[0][0]}},
-      use_halfspace, cutoff, proc_grid, local_bounds_ptr, false);
+      use_halfspace, cutoff, proc_grid, local_bounds_ptr, false, fft_usage);
   memcpy((*fft_grid)->h_inv_fortran, dh_inv, 9 * sizeof(double));
   (*fft_grid)->h_inv_fortran_set = true;
 

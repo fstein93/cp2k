@@ -53,6 +53,9 @@ typedef struct {
   // Whether to use only one half of g-space
   // If used, then complex-valued real-space grids are not possible anymore
   bool use_halfspace;
+  // Whether the grid is used for FFTs.  Direct g-space-sum-only grids
+  // (fft_usage=.FALSE., e.g. classic Ewald) use the legacy half z=0 plane.
+  bool fft_usage;
   // Whether the stored half-space set contains only half of the z=0 plane
   // (legacy convention).  When false the complete z=0 plane is stored.
   bool z0_halfplane;
@@ -214,6 +217,12 @@ void grid_create_fft_grid_layout(
     const int npts_global[3], const double dh_inv[3][3],
     const bool use_halfspace, const double cutoff, const int *pgrid_guess,
     const int *external_local_bounds, const bool use_ray_distribution);
+void grid_create_fft_grid_layout_ex(
+    fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
+    const int npts_global[3], const double dh_inv[3][3],
+    const bool use_halfspace, const double cutoff, const int *pgrid_guess,
+    const int *external_local_bounds, const bool use_ray_distribution,
+    const bool fft_usage);
 
 /*******************************************************************************
  * \brief Print some information on a grid.
