@@ -408,17 +408,19 @@ CONTAINS
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
               blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
-              external_local_bounds=bounds_local, ref=ref_grid%fft_grid)
+              external_local_bounds=bounds_local, ref=ref_grid%fft_grid, &
+              fft_usage=my_fft_usage)
          pw_grid%reference = ref_grid%id_nr
       ELSE IF (PRESENT(bounds_local)) THEN
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
               blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
-              external_local_bounds=bounds_local)
+              external_local_bounds=bounds_local, fft_usage=my_fft_usage)
       ELSE
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
-              blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local)
+              blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
+              fft_usage=my_fft_usage)
       END IF
 
       CALL fft_grid_get_comm(pw_grid%fft_grid, pw_grid%para%group)
