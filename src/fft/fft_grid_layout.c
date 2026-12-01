@@ -1543,8 +1543,9 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   cp_assert(g != NULL);
   cp_assert(!g->ray_distribution);
   const int nz = g->npts_global[0];
-  // Blocked (local) layouts keep the complete z=0 plane (non-legacy layout).
-  g->z0_halfplane = false;
+  // Direct g-space-sum-only grids (fft_usage=.FALSE.) use the legacy half z=0
+  // plane; FFT grids keep the complete z=0 plane.
+  g->z0_halfplane = g->use_halfspace && !g->fft_usage;
   cp_assert(cp_mpi_comm_size(g->comm) == 1);
   const int ny = g->npts_global[1];
   const int nx = g->npts_global[2];
@@ -1801,6 +1802,7 @@ void grid_create_local_layout(fft_grid_layout **fft_grid,
   memcpy(g->npts_global, npts_global, 3 * sizeof(int));
   memcpy(g->npts_global_gspace, npts_global, 3 * sizeof(int));
   g->use_halfspace = false;
+  g->fft_usage = true;
   g->spherical = false;
   g->cutoff = 0.0;
   g->ray_distribution = false;
@@ -1894,6 +1896,18 @@ void grid_create_fft_grid_layout(
     const int npts_global[3], const double hmat[3][3], const bool use_halfspace,
     const double cutoff, const int *pgrid_guess,
     const int *external_local_bounds, const bool use_ray_distribution) {
+  grid_create_fft_grid_layout_ex(fft_grid, comm, npts_global, hmat,
+                                 use_halfspace, cutoff, pgrid_guess,
+                                 external_local_bounds, use_ray_distribution,
+                                 true);
+}
+
+void grid_create_fft_grid_layout_ex(
+    fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
+    const int npts_global[3], const double hmat[3][3], const bool use_halfspace,
+    const double cutoff, const int *pgrid_guess,
+    const int *external_local_bounds, const bool use_ray_distribution,
+    const bool fft_usage) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "create_grid_layout");
@@ -1915,6 +1929,7 @@ void grid_create_fft_grid_layout(
   my_fft_grid->ray_distribution = use_ray_distribution;
 
   my_fft_grid->use_halfspace = use_halfspace;
+  my_fft_grid->fft_usage = fft_usage;
   memcpy(my_fft_grid->npts_global, npts_global, 3 * sizeof(int));
   memcpy(my_fft_grid->npts_global_gspace, npts_global, 3 * sizeof(int));
   if (my_fft_grid->use_halfspace)
@@ -2526,6 +2541,7 @@ void grid_create_fft_grid_layout_from_reference(
 
   my_fft_grid->use_halfspace = fft_grid_ref->use_halfspace;
   my_fft_grid->z0_halfplane = fft_grid_ref->z0_halfplane;
+  my_fft_grid->fft_usage = fft_grid_ref->fft_usage;
   memcpy(my_fft_grid->npts_global, npts_global, 3 * sizeof(int));
   memcpy(my_fft_grid->npts_global_gspace, npts_global, 3 * sizeof(int));
   if (my_fft_grid->use_halfspace)
