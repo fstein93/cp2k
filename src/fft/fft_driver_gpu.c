@@ -296,7 +296,7 @@ static inline void gpu_scatter_index_host(const double complex *src,
 
 static inline void gpu_scatter_index_pairs_input_host(
     const double complex *src, const int (*idx)[2], double complex *dst,
-    const int n) {
+    const int n, const bool conj) {
   if (n <= 0)
     return;
   long long src_extent = 0, dst_extent = 0;
@@ -321,7 +321,7 @@ static inline void gpu_scatter_index_pairs_input_host(
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
   fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, 1.0,
-                               false, true, FFT_STREAM);
+                               conj, true, FFT_STREAM);
   offloadMemcpyAsyncDtoH(dst, d2,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
@@ -3014,7 +3014,7 @@ void fft_3d_gpu_bw_c2r_blocked(
 
   if (index_to_cart_pos != NULL) {
     memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-    gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points, false);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   } else {
     memcpy(grid_buffer_1, grid_gs,
@@ -3030,7 +3030,7 @@ void fft_3d_gpu_bw_c2r_blocked(
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     if (index_to_cart_pos != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
+      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points, false);
       offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
     } else {
       memcpy(grid_buffer_1, grid_gs,
@@ -3137,7 +3137,7 @@ void fft_3d_gpu_bw_c2r_blocked(
       if (index_to_cart_pos != NULL) {
         memset(grid_buffer_1, 0,
                product3(fft_sizes_gs) * sizeof(double complex));
-        gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_2, number_of_positive_points);
+        gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_2, number_of_positive_points, false);
         offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
       } else {
         gpu_transpose_local_complex_host(
@@ -3161,7 +3161,7 @@ void fft_3d_gpu_bw_c2r_blocked(
       if (index_to_cart_pos != NULL) {
         memset(grid_buffer_1, 0,
                product3(fft_sizes_gs) * sizeof(double complex));
-        gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
+        gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points, false);
         offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
       } else {
         memcpy(grid_buffer_1, grid_gs,
@@ -3195,7 +3195,7 @@ void fft_3d_gpu_bw_c2r_blocked(
   } else if (proc_grid[1] > 1) {
     if (index_to_cart_pos != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
+      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points, false);
       offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
     } else {
       memcpy(grid_buffer_1, grid_gs,
@@ -3235,7 +3235,7 @@ void fft_3d_gpu_bw_c2r_blocked(
   } else {
     if (index_to_cart_pos != NULL) {
       memset(grid_buffer_1, 0, product3(fft_sizes_gs) * sizeof(double complex));
-      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points);
+      gpu_scatter_index_pairs_input_host(grid_gs, index_to_cart_pos, grid_buffer_1, number_of_positive_points, false);
       offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
     } else {
       memcpy(grid_buffer_1, grid_gs,
@@ -4201,8 +4201,9 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
 void fft_3d_gpu_fw_r2c_ray(
     const double *restrict grid_rs, double complex *restrict grid_gs,
     int (*index_to_ray_pos)[2], int (*index_to_ray_neg)[2],
-    int number_of_positive_points, int number_of_negative_points,
-    const int npts_global[3], const int npts_global_gspace[3],
+    int number_of_positive_points, int number_of_positive_conj,
+    int number_of_negative_points, const int npts_global[3],
+    const int npts_global_gspace[3],
     int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
     int (*proc2local_x_gs)[2], int *rays_per_process,
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
@@ -4313,7 +4314,8 @@ void fft_3d_gpu_fw_r2c_ray(
                    grid_buffer_2);
     }
 
-    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_conj, scaling_factor, true);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos + number_of_positive_conj, grid_gs, number_of_positive_points - number_of_positive_conj, scaling_factor, false);
     gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   } else if (proc_grid[0] > 1) {
@@ -4344,7 +4346,8 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_gpu_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
 
-    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_conj, scaling_factor, true);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos + number_of_positive_conj, grid_gs, number_of_positive_points - number_of_positive_conj, scaling_factor, false);
     gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   } else if (proc_grid[1] > 1) {
@@ -4408,7 +4411,8 @@ void fft_3d_gpu_fw_r2c_ray(
                    grid_buffer_2);
     }
 
-    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos, grid_gs, number_of_positive_conj, scaling_factor, true);
+    gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_pos + number_of_positive_conj, grid_gs, number_of_positive_points - number_of_positive_conj, scaling_factor, false);
     gpu_scatter_index_pairs_host(grid_buffer_2, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   } else {
@@ -4426,7 +4430,8 @@ void fft_3d_gpu_fw_r2c_ray(
                  grid_buffer_1);
 
 // Copy to the ray format
-    gpu_scatter_index_pairs_host(grid_buffer_1, index_to_ray_pos, grid_gs, number_of_positive_points, scaling_factor, false);
+    gpu_scatter_index_pairs_host(grid_buffer_1, index_to_ray_pos, grid_gs, number_of_positive_conj, scaling_factor, true);
+    gpu_scatter_index_pairs_host(grid_buffer_1, index_to_ray_pos + number_of_positive_conj, grid_gs, number_of_positive_points - number_of_positive_conj, scaling_factor, false);
     gpu_scatter_index_pairs_host(grid_buffer_1, index_to_ray_neg, grid_gs, number_of_negative_points, scaling_factor, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   }
@@ -5116,8 +5121,10 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
  ******************************************************************************/
 void fft_3d_gpu_bw_c2r_ray(
     const double complex *restrict grid_gs, int (*index_to_ray_pos)[2],
-    int number_of_positive_points, double *restrict grid_rs,
-    const int npts_global[3], const int npts_global_gspace[3],
+    int number_of_positive_points, int number_of_positive_conj,
+    int (*index_to_ray_z0)[2], int number_of_ray_z0_points,
+    double *restrict grid_rs, const int npts_global[3],
+    const int npts_global_gspace[3],
     int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
     int (*proc2local_x_gs)[2], int *rays_per_process,
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
@@ -5161,7 +5168,9 @@ void fft_3d_gpu_bw_c2r_ray(
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_points);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_conj, true);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos + number_of_positive_conj, grid_buffer_1, number_of_positive_points - number_of_positive_conj, false);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_z0, grid_buffer_1, number_of_ray_z0_points, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
     if (fft_lib_use_mpi()) {
       // Perform the first FFT in x-direction
@@ -5221,7 +5230,9 @@ void fft_3d_gpu_bw_c2r_ray(
 
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_points);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_conj, true);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos + number_of_positive_conj, grid_buffer_1, number_of_positive_points - number_of_positive_conj, false);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_z0, grid_buffer_1, number_of_ray_z0_points, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
@@ -5248,7 +5259,9 @@ void fft_3d_gpu_bw_c2r_ray(
   } else if (proc_grid[1] > 1) {
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_points);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_1, number_of_positive_conj, true);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos + number_of_positive_conj, grid_buffer_1, number_of_positive_points - number_of_positive_conj, false);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_z0, grid_buffer_1, number_of_ray_z0_points, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
     if (fft_lib_use_mpi()) {
       // Perform the first FFT in x-direction
@@ -5307,7 +5320,9 @@ void fft_3d_gpu_bw_c2r_ray(
   } else {
     memset(grid_buffer_2, 0,
            product3(npts_global_gspace) * sizeof(double complex));
-    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_2, number_of_positive_points);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos, grid_buffer_2, number_of_positive_conj, true);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_pos + number_of_positive_conj, grid_buffer_2, number_of_positive_points - number_of_positive_conj, false);
+    gpu_scatter_index_pairs_input_host(grid_gs, index_to_ray_z0, grid_buffer_2, number_of_ray_z0_points, true);
     offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
     // second FFT (z_d,x,y) -> (y,z_d,x)
     fft_gpu_2d_local(false, (const int[2]){npts_global[1], npts_global[2]},
@@ -5710,8 +5725,9 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
 void fft_3d_gpu_fw_r2c_ray(
     const double *restrict grid_rs, double complex *restrict grid_gs,
     int (*index_to_ray_pos)[2], int (*index_to_ray_neg)[2],
-    int number_of_positive_points, int number_of_negative_points,
-    const int npts_global[3], const int npts_global_gspace[3],
+    int number_of_positive_points, int number_of_positive_conj,
+    int number_of_negative_points, const int npts_global[3],
+    const int npts_global_gspace[3],
     int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
     int (*proc2local_x_gs)[2], int *rays_per_process,
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
@@ -5721,6 +5737,7 @@ void fft_3d_gpu_fw_r2c_ray(
   (void)index_to_ray_pos;
   (void)index_to_ray_neg;
   (void)number_of_positive_points;
+  (void)number_of_positive_conj;
   (void)number_of_negative_points;
   (void)npts_global;
   (void)npts_global_gspace;
@@ -5757,6 +5774,9 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs, int *index_to_g,
 void fft_3d_gpu_bw_c2r_ray(const double complex *restrict grid_gs,
                            int (*index_to_ray_pos)[2],
                            int number_of_positive_points,
+                           int number_of_positive_conj,
+                           int (*index_to_ray_z0)[2],
+                           int number_of_ray_z0_points,
                            double *restrict grid_rs, const int npts_global[3],
                            const int npts_global_gspace[3],
                            int (*proc2local_rs)[3][2],
@@ -5767,6 +5787,9 @@ void fft_3d_gpu_bw_c2r_ray(const double complex *restrict grid_gs,
   (void)grid_gs;
   (void)index_to_ray_pos;
   (void)number_of_positive_points;
+  (void)number_of_positive_conj;
+  (void)index_to_ray_z0;
+  (void)number_of_ray_z0_points;
   (void)grid_rs;
   (void)npts_global;
   (void)npts_global_gspace;

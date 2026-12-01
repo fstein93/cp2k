@@ -1041,6 +1041,10 @@ int fft_grid_get_num_pe_F(const fft_grid_layout *fft_grid) {
   return grid_get_num_pe(fft_grid);
 }
 
+int fft_grid_has_z0_halfplane_F(const fft_grid_layout *fft_grid) {
+  return grid_has_z0_halfplane(fft_grid) ? 1 : 0;
+}
+
 void fft_grid_materialize_ghatmap_F(fft_grid_layout *fft_grid,
                                     const int npts[3], int **ghatmap,
                                     int *ng, int *nmaps) {
