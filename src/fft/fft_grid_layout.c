@@ -24,6 +24,8 @@
 
 static int current_grid_id = 1;
 
+static void build_z0_mirror_maps(fft_grid_layout *g);
+
 /*******************************************************************************
  * \brief Determinant of a 3x3 matrix (row-major).
  ******************************************************************************/
@@ -98,8 +100,15 @@ typedef struct {
 static inline int shifted_index_from_c_index(const fft_grid_layout *g,
                                              const int c_index,
                                              const int direction) {
-  if (direction == 0 && g->use_halfspace)
+  if (direction == 0 && g->use_halfspace) {
+    if (g->z0_halfplane) {
+      // Legacy negative-z half (matches reference_shifted_index).
+      if (c_index == 0)
+        return 0;
+      return -c_index;
+    }
     return c_index;
+  }
   return convert_c_index_to_shifted_index(c_index, g->npts_global[direction]);
 }
 
@@ -280,6 +289,8 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
       free(fft_grid->index_to_ray);
       free(fft_grid->index_to_ray_neg);
       free(fft_grid->index_to_ray_pos);
+      free(fft_grid->index_to_cart_z0);
+      free(fft_grid->index_to_ray_z0);
       free(fft_grid->index_to_gsquared);
       free(fft_grid->g_flat);
       free(fft_grid->g_hat_flat);
@@ -860,6 +871,12 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
   free(g->index_to_ray);
   free(g->index_to_ray_pos);
   free(g->index_to_ray_neg);
+  free(g->index_to_cart_z0);
+  free(g->index_to_ray_z0);
+  g->index_to_cart_z0 = NULL;
+  g->index_to_ray_z0 = NULL;
+  g->number_of_z0_gs_points = 0;
+  g->number_of_ray_z0_points = 0;
   free(g->xy_to_process);
   free(g->ray_to_xy);
   free(g->xy_to_ray);
@@ -934,18 +951,31 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
   }
 
   sort_g_vectors(g);
+  g->number_of_ray_pos_conj = 0;
   if (g->use_halfspace) {
+    const int npos = g->number_of_positive_gs_points;
     int positive_index = 0;
+    int conj_index = 0;
+    int direct_index = 0;
     int negative_index = 0;
     for (int index = 0; index < g->npts_gs_local; index++) {
       int *index_g = g->index_to_g[index];
       if (index_g[0] < g->npts_global_gspace[0]) {
-        g->index_to_ray_pos[positive_index][0] = index;
-        g->index_to_ray_pos[positive_index][1] =
+        int slot;
+        if (!g->z0_halfplane) {
+          slot = positive_index++;
+        } else if (index_g[0] != 0) {
+          // n = -c0 < 0 -> conjugate prefix.
+          slot = conj_index++;
+        } else {
+          // n = 0 plane -> direct suffix (filled from the end).
+          slot = npos - 1 - direct_index++;
+        }
+        g->index_to_ray_pos[slot][0] = index;
+        g->index_to_ray_pos[slot][1] =
             g->xy_to_ray[(size_t)index_g[0] * n1 + index_g[1]] *
                 g->npts_global[2] +
             index_g[2];
-        positive_index++;
       } else {
         g->index_to_ray_neg[negative_index][0] = index;
         g->index_to_ray_neg[negative_index][1] =
@@ -956,7 +986,12 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
         negative_index++;
       }
     }
-    cp_assert(positive_index == g->number_of_positive_gs_points);
+    if (g->z0_halfplane) {
+      cp_assert(conj_index + direct_index == npos);
+      g->number_of_ray_pos_conj = conj_index;
+    } else {
+      cp_assert(positive_index == npos);
+    }
     cp_assert(negative_index == g->number_of_negative_gs_points);
   } else {
     for (int index = 0; index < g->npts_gs_local; index++) {
@@ -979,6 +1014,7 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
     fft_register_3d(g);
   build_yz_to_process(g);
   build_final_yzp(g);
+  build_z0_mirror_maps(g);
   return 0;
 }
 
@@ -1017,6 +1053,9 @@ void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
       const int s1 = convert_c_index_to_shifted_index(c1, g->npts_global[1]);
       for (int c2 = 0; c2 < g->npts_global[2]; c2++) {
         const int s2 = convert_c_index_to_shifted_index(c2, g->npts_global[2]);
+        if (g->use_halfspace && !g->spherical && s0 == 0 &&
+            ((s1 == 0 && s2 > 0) || s1 > 0))
+          continue;
         if (g->spherical && g->cutoff > 0.0) {
           const double gsq = squared_length_of_g_vector(
               (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
@@ -1103,6 +1142,26 @@ void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
       continue;
     g->xy_to_process[index] = rr_empty % number_of_processes;
     rr_empty++;
+  }
+
+  // Keep the z=0 ray pairs (m,l) <-> (-m,-l) on the same process so that the
+  // missing half of the z=0 plane can be reconstructed locally from its
+  // conjugate mirror in the c2r transform.  The mirror ray of a stored z=0 ray
+  // carries no data of its own, hence it can be moved freely.
+  if (g->use_halfspace) {
+    for (int c1 = 0; c1 < n1; c1++) {
+      if (!has_data[(size_t)c1])
+        continue;
+      const int c1p = (n1 - c1) % n1;
+      if (c1p == c1)
+        continue;
+      g->xy_to_process[(size_t)c1p] = g->xy_to_process[(size_t)c1];
+    }
+    // Refresh the per-process ray counts after moving the mirror rays.
+    memset(g->rays_per_process, 0,
+           (size_t)number_of_processes * sizeof(int));
+    for (size_t index = 0; index < map_size; index++)
+      g->rays_per_process[g->xy_to_process[index]]++;
   }
   free(has_data);
 }
@@ -1260,14 +1319,16 @@ void grid_get_g_hat(const fft_grid_layout *g, int *g_hat) {
     const int m = convert_c_index_to_shifted_index(c1, ny);
     int n;
     if (g->use_halfspace) {
-      // The real-to-complex transform stores the non-negative z-frequencies
-      // (FFTW R2C convention), i.e. c0 = 0, 1, ..., nz/2.  The shifted index
-      // must therefore be +c0 so that the frequency used by the reciprocal
-      // space routines matches the data produced by the transform.  (The
-      // legacy full-complex path happened to store the -c0 half instead; using
-      // -c0 here makes g_z disagree with the stored coefficients and yields
-      // a purely z-directional error in the analytical forces.)
-      n = c0;
+      if (g->z0_halfplane) {
+        // Legacy representation: the stored set is the n<=0 half.  The r2c
+        // buffer holds c0 = kz >= 0, so z>0 stored entries (c0>0) represent
+        // n = -c0 and are conjugated in the r2c drivers.  The z=0 plane is
+        // self-conjugate and is therefore stored directly (only G=0 is real).
+        n = (c0 == 0) ? 0 : -c0;
+      } else {
+        // r2c convention: store the n=+c0 half directly.
+        n = c0;
+      }
     } else {
       n = convert_c_index_to_shifted_index(c0, nz);
     }
@@ -1343,11 +1404,140 @@ void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
   }
 }
 
+static long z0_cart_index(const int bounds[3][2], const bool swap,
+                          const int c0, const int c1, const int c2) {
+  if (swap)
+    return ((long)(c1 - bounds[1][0]) * bounds[2][1] +
+            (c2 - bounds[2][0])) *
+               bounds[0][1] +
+           (c0 - bounds[0][0]);
+  return ((long)(c0 - bounds[0][0]) * bounds[1][1] +
+          (c1 - bounds[1][0])) *
+             bounds[2][1] +
+         (c2 - bounds[2][0]);
+}
+
+/*******************************************************************************
+ * \brief Build the conjugate mirror map for the stored half of the z=0 plane.
+ *
+ * The half-space g-space layout stores only half of the z=0 plane (matching the
+ * legacy Fortran backend).  The real-to-complex inverse FFT nevertheless
+ * requires the complete z=0 plane.  For every stored z=0 point whose in-plane
+ * mirror (-m,-l) is not stored, record the local buffer index of the mirror so
+ * that the c2r driver can fill it with the complex conjugate of the stored
+ * value.  This works on the local buffer; mirrors that live on another process
+ * (distributed half-space layouts) are skipped here.
+ ******************************************************************************/
+static void build_z0_mirror_maps(fft_grid_layout *g) {
+  cp_assert(g != NULL);
+  free(g->index_to_cart_z0);
+  free(g->index_to_ray_z0);
+  g->index_to_cart_z0 = NULL;
+  g->index_to_ray_z0 = NULL;
+  g->number_of_z0_gs_points = 0;
+  g->number_of_ray_z0_points = 0;
+  if (!g->use_halfspace || !g->z0_halfplane)
+    return;
+
+  const int n0 = g->npts_global_gspace[0];
+  const int ny = g->npts_global[1];
+  const int nx = g->npts_global[2];
+  const int me = cp_mpi_comm_rank(g->comm);
+
+  int count = 0;
+  for (int i = 0; i < g->npts_gs_local; i++)
+    if (g->index_to_g[i][0] == 0 && g->index_to_g[i][0] < n0)
+      count++;
+  if (count == 0)
+    return;
+
+  if (g->ray_distribution) {
+    unsigned char *stored = calloc((size_t)ny * (size_t)nx, sizeof(unsigned char));
+    cp_assert(stored != NULL);
+    for (int i = 0; i < g->npts_gs_local; i++)
+      if (g->index_to_g[i][0] == 0)
+        stored[(size_t)g->index_to_g[i][1] * nx + g->index_to_g[i][2]] = 1;
+    int (*z0)[2] = malloc((size_t)count * sizeof(int[2]));
+    cp_assert(z0 != NULL);
+    int nz0 = 0;
+    for (int i = 0; i < g->npts_gs_local; i++) {
+      if (g->index_to_g[i][0] != 0)
+        continue;
+      const int c1 = g->index_to_g[i][1];
+      const int c2 = g->index_to_g[i][2];
+      const int c1p = (ny - c1) % ny;
+      const int c2p = (nx - c2) % nx;
+      if (c1p == c1 && c2p == c2)
+        continue;
+      if (g->xy_to_process != NULL && g->xy_to_process[(size_t)c1p] != me)
+        continue;
+      if (stored[(size_t)c1p * nx + c2p])
+        continue;
+      const int ray = g->xy_to_ray[(size_t)c1p];
+      z0[nz0][0] = i;
+      z0[nz0][1] = ray * nx + c2p;
+      nz0++;
+    }
+    free(stored);
+    g->index_to_ray_z0 = z0;
+    g->number_of_ray_z0_points = nz0;
+    return;
+  }
+
+  const int(*bounds)[2] = g->proc2local_gs[me];
+  int b[3][2];
+  for (int d = 0; d < 3; d++) {
+    b[d][0] = bounds[d][0];
+    b[d][1] = bounds[d][1];
+  }
+  const long size = (long)b[0][1] * b[1][1] * b[2][1];
+  if (size <= 0)
+    return;
+  const bool swap =
+      fft_lib_use_mpi() && g->proc_grid[0] > 1 && g->proc_grid[1] == 1;
+  unsigned char *stored = calloc((size_t)size, sizeof(unsigned char));
+  cp_assert(stored != NULL);
+  for (int i = 0; i < g->npts_gs_local; i++) {
+    if (g->index_to_g[i][0] != 0)
+      continue;
+    const long cart = z0_cart_index(b, swap, 0, g->index_to_g[i][1],
+                                    g->index_to_g[i][2]);
+    if (cart >= 0 && cart < size)
+      stored[cart] = 1;
+  }
+  int (*z0)[2] = malloc((size_t)count * sizeof(int[2]));
+  cp_assert(z0 != NULL);
+  int nz0 = 0;
+  for (int i = 0; i < g->npts_gs_local; i++) {
+    if (g->index_to_g[i][0] != 0)
+      continue;
+    const int c1 = g->index_to_g[i][1];
+    const int c2 = g->index_to_g[i][2];
+    const int c1p = (ny - c1) % ny;
+    const int c2p = (nx - c2) % nx;
+    if (c1p == c1 && c2p == c2)
+      continue;
+    const long target = z0_cart_index(b, swap, 0, c1p, c2p);
+    if (target < 0 || target >= size)
+      continue;
+    if (stored[target])
+      continue;
+    z0[nz0][0] = i;
+    z0[nz0][1] = (int)target;
+    nz0++;
+  }
+  free(stored);
+  g->index_to_cart_z0 = z0;
+  g->number_of_z0_gs_points = nz0;
+}
+
 int grid_generate_local_g_space(fft_grid_layout *g) {
   cp_assert(g != NULL);
   cp_assert(!g->ray_distribution);
-  cp_assert(cp_mpi_comm_size(g->comm) == 1);
   const int nz = g->npts_global[0];
+  // Blocked (local) layouts keep the complete z=0 plane (non-legacy layout).
+  g->z0_halfplane = false;
+  cp_assert(cp_mpi_comm_size(g->comm) == 1);
   const int ny = g->npts_global[1];
   const int nx = g->npts_global[2];
   const int n0 = g->npts_global_gspace[0];
@@ -1369,6 +1559,9 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
         continue;
       for (int c2 = 0; c2 < nx; c2++) {
         const int s2 = convert_c_index_to_shifted_index(c2, nx);
+        if (g->use_halfspace && g->z0_halfplane && s0 == 0 &&
+            ((s1 == 0 && s2 > 0) || s1 > 0))
+          continue;
         const double gsq = squared_length_of_g_vector(
             (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
         if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
@@ -1411,6 +1604,12 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   fft_lib_free_int(g->index_to_cart);
   fft_lib_free_int(g->index_to_cart_pos);
   fft_lib_free_int(g->index_to_cart_neg);
+  free(g->index_to_cart_z0);
+  free(g->index_to_ray_z0);
+  g->index_to_cart_z0 = NULL;
+  g->index_to_ray_z0 = NULL;
+  g->number_of_z0_gs_points = 0;
+  g->number_of_ray_z0_points = 0;
   free(g->index_to_ray);
   free(g->index_to_ray_pos);
   free(g->index_to_ray_neg);
@@ -1469,15 +1668,22 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   cp_assert(g->local_index_to_ref_grid != NULL);
   for (int index = 0; index < nlocal; index++)
     g->local_index_to_ref_grid[index] = index;
+  build_z0_mirror_maps(g);
   return 0;
 }
 
 int grid_generate_g_space(fft_grid_layout *g) {
   cp_assert(g != NULL);
+  g->z0_halfplane = false;
   if (!g->ray_distribution && g->xy_to_process == NULL) {
     cp_assert(g->index_to_g != NULL && g->index_to_gsquared != NULL);
     return 0;
   }
+  // Ray-based g-space generation.  Apply the legacy z=0 rule for the
+  // non-spherical (direct-sum) half-space grids.  Spherical meshes (e.g. SPME)
+  // keep the complete z=0 plane so their influence/derivative pipeline matches
+  // the preceding reference layout exactly.
+  g->z0_halfplane = g->use_halfspace && !g->spherical;
   cp_assert(g->xy_to_process != NULL);
   const int n0 = g->npts_global_gspace[0];
   const int n1 = g->npts_global[1];
@@ -1506,6 +1712,9 @@ int grid_generate_g_space(fft_grid_layout *g) {
         continue;
       for (int c2 = 0; c2 < n2; c2++) {
         const int s2 = convert_c_index_to_shifted_index(c2, n2);
+        if (g->use_halfspace && g->z0_halfplane && s0 == 0 &&
+            ((s1 == 0 && s2 > 0) || s1 > 0))
+          continue;
         double gsq = 0.0;
         if (g->spherical && g->cutoff > 0.0) {
           gsq = squared_length_of_g_vector((const int[3]){s0, s1, s2},
@@ -1615,6 +1824,7 @@ void grid_create_extended_copy(fft_grid_layout **fft_grid,
   g->ref_counter = 1;
   g->ray_distribution = false;
   g->use_halfspace = fft_grid_ref->use_halfspace;
+  g->z0_halfplane = fft_grid_ref->z0_halfplane;
   g->spherical = false;
   g->cutoff = fft_grid_ref->cutoff;
   for (int d = 0; d < 3; d++) {
@@ -2179,6 +2389,10 @@ void grid_create_fft_grid_layout(
               convert_c_index_to_shifted_index(c1, my_fft_grid->npts_global[1]),
               convert_c_index_to_shifted_index(c2,
                                                my_fft_grid->npts_global[2])};
+          if (my_fft_grid->use_halfspace && !my_fft_grid->spherical &&
+              shifted[0] == 0 &&
+              ((shifted[1] == 0 && shifted[2] > 0) || shifted[1] > 0))
+            continue;
           if (cutoff > 0.0) {
             const double gsq = squared_length_of_g_vector(
                 (const int[3]){shifted[0], shifted[1], shifted[2]},
@@ -2203,6 +2417,10 @@ void grid_create_fft_grid_layout(
               convert_c_index_to_shifted_index(c1, my_fft_grid->npts_global[1]),
               convert_c_index_to_shifted_index(c2,
                                                my_fft_grid->npts_global[2])};
+          if (my_fft_grid->use_halfspace && !my_fft_grid->spherical &&
+              shifted[0] == 0 &&
+              ((shifted[1] == 0 && shifted[2] > 0) || shifted[1] > 0))
+            continue;
           double gsq = 0.0;
           if (cutoff > 0.0) {
             gsq = squared_length_of_g_vector(
@@ -2231,6 +2449,8 @@ void grid_create_fft_grid_layout(
     free(index_to_g);
     free(gsquared);
   }
+
+  build_z0_mirror_maps(my_fft_grid);
 
   *fft_grid = my_fft_grid;
 
@@ -2299,6 +2519,7 @@ void grid_create_fft_grid_layout_from_reference(
   }
 
   my_fft_grid->use_halfspace = fft_grid_ref->use_halfspace;
+  my_fft_grid->z0_halfplane = fft_grid_ref->z0_halfplane;
   memcpy(my_fft_grid->npts_global, npts_global, 3 * sizeof(int));
   memcpy(my_fft_grid->npts_global_gspace, npts_global, 3 * sizeof(int));
   if (my_fft_grid->use_halfspace)
@@ -2533,18 +2754,29 @@ void grid_create_fft_grid_layout_from_reference(
   my_fft_grid->index_to_cart = NULL;
   my_fft_grid->index_to_cart_neg = NULL;
   my_fft_grid->index_to_cart_pos = NULL;
+  my_fft_grid->number_of_ray_pos_conj = 0;
   if (my_fft_grid->use_halfspace) {
+    const int npos = my_fft_grid->number_of_positive_gs_points;
     int positive_index = 0;
+    int conj_index = 0;
+    int direct_index = 0;
     int negative_index = 0;
     for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
       int *index_g = my_fft_grid->index_to_g[index];
       if (index_g[0] < my_fft_grid->npts_global_gspace[0]) {
-        my_fft_grid->index_to_ray_pos[positive_index][0] = index;
-        my_fft_grid->index_to_ray_pos[positive_index][1] =
+        int slot;
+        if (!my_fft_grid->z0_halfplane) {
+          slot = positive_index++;
+        } else if (index_g[0] != 0) {
+          slot = conj_index++;
+        } else {
+          slot = npos - 1 - direct_index++;
+        }
+        my_fft_grid->index_to_ray_pos[slot][0] = index;
+        my_fft_grid->index_to_ray_pos[slot][1] =
             my_fft_grid->xy_to_ray[index_g[0] * npts_global[1] + index_g[1]] *
                 npts_global[2] +
             index_g[2];
-        positive_index++;
       } else {
         my_fft_grid->index_to_ray_neg[negative_index][0] = index;
         my_fft_grid->index_to_ray_neg[negative_index][1] =
@@ -2557,6 +2789,13 @@ void grid_create_fft_grid_layout_from_reference(
         negative_index++;
       }
     }
+    if (my_fft_grid->z0_halfplane) {
+      cp_assert(conj_index + direct_index == npos);
+      my_fft_grid->number_of_ray_pos_conj = conj_index;
+    } else {
+      cp_assert(positive_index == npos);
+    }
+    cp_assert(negative_index == my_fft_grid->number_of_negative_gs_points);
   } else {
     for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
       int *index_g = my_fft_grid->index_to_g[index];
@@ -2591,6 +2830,8 @@ void grid_create_fft_grid_layout_from_reference(
 
   fft_register_3d(my_fft_grid);
   my_fft_grid->fft_ready = true;
+
+  build_z0_mirror_maps(my_fft_grid);
 
   *fft_grid = my_fft_grid;
   fft_stop_timer(handle);
@@ -2795,6 +3036,11 @@ void grid_get_ghatmap_arrays(fft_grid_layout *fft_grid, int **ghatmap, int *ng,
 int grid_get_num_pe(const fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return cp_mpi_comm_size(fft_grid->comm);
+}
+
+bool grid_has_z0_halfplane(const fft_grid_layout *fft_grid) {
+  cp_assert(fft_grid != NULL);
+  return fft_grid->z0_halfplane;
 }
 
 void grid_print_grid_layout_info(const fft_grid_layout *layout,
@@ -3038,6 +3284,7 @@ void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
             grid_rs, grid_gs, grid_layout->index_to_ray_pos,
             grid_layout->index_to_ray_neg,
             grid_layout->number_of_positive_gs_points,
+            grid_layout->number_of_ray_pos_conj,
             grid_layout->number_of_negative_gs_points, grid_layout->npts_global,
             grid_layout->npts_global_gspace, grid_layout->proc2local_rs,
             grid_layout->proc2local_ms, grid_layout->proc2local_x_gs,
@@ -3048,6 +3295,7 @@ void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
             grid_rs, grid_gs, grid_layout->index_to_ray_pos,
             grid_layout->index_to_ray_neg,
             grid_layout->number_of_positive_gs_points,
+            grid_layout->number_of_ray_pos_conj,
             grid_layout->number_of_negative_gs_points, grid_layout->npts_global,
             grid_layout->npts_global_gspace, grid_layout->proc2local_rs,
             grid_layout->proc2local_ms, grid_layout->proc2local_x_gs,
@@ -3235,7 +3483,10 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
       if (fft_lib_use_gpu_driver()) {
         fft_3d_gpu_bw_c2r_ray(
             grid_gs, grid_layout->index_to_ray_pos,
-            grid_layout->number_of_positive_gs_points, grid_rs,
+            grid_layout->number_of_positive_gs_points,
+            grid_layout->number_of_ray_pos_conj,
+            grid_layout->index_to_ray_z0,
+            grid_layout->number_of_ray_z0_points, grid_rs,
             grid_layout->npts_global, grid_layout->npts_global_gspace,
             grid_layout->proc2local_rs, grid_layout->proc2local_ms,
             grid_layout->proc2local_x_gs, grid_layout->rays_per_process,
@@ -3244,7 +3495,10 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
       } else {
         fft_3d_bw_c2r_ray(
             grid_gs, grid_layout->index_to_ray_pos,
-            grid_layout->number_of_positive_gs_points, grid_rs,
+            grid_layout->number_of_positive_gs_points,
+            grid_layout->number_of_ray_pos_conj,
+            grid_layout->index_to_ray_z0,
+            grid_layout->number_of_ray_z0_points, grid_rs,
             grid_layout->npts_global, grid_layout->npts_global_gspace,
             grid_layout->proc2local_rs, grid_layout->proc2local_ms,
             grid_layout->proc2local_x_gs, grid_layout->rays_per_process,
@@ -3252,7 +3506,8 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
             grid_layout->sub_comm);
       }
     } else {
-      if (fft_lib_use_gpu_driver()) {
+      if (fft_lib_use_gpu_driver() &&
+          grid_layout->number_of_z0_gs_points == 0) {
         fft_3d_gpu_bw_c2r_blocked(
             grid_gs, grid_layout->index_to_cart_pos,
             grid_layout->number_of_positive_gs_points, grid_rs,
@@ -3264,7 +3519,9 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
       } else {
         fft_3d_bw_c2r_blocked(
             grid_gs, grid_layout->index_to_cart_pos,
-            grid_layout->number_of_positive_gs_points, grid_rs,
+            grid_layout->number_of_positive_gs_points,
+            grid_layout->index_to_cart_z0,
+            grid_layout->number_of_z0_gs_points, grid_rs,
             grid_layout->npts_global, grid_layout->npts_global_gspace,
             grid_layout->proc2local_rs, grid_layout->proc2local_ms,
             grid_layout->proc2local_gs, grid_layout->proc2local_x_gs,
@@ -3342,7 +3599,7 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
           grid_layout->sub_comm);
     } else {
       fft_3d_bw_c2r_blocked(
-          grid_gs, NULL, 0, grid_rs, grid_layout->npts_global,
+          grid_gs, NULL, 0, NULL, 0, grid_rs, grid_layout->npts_global,
           grid_layout->npts_global_gspace, grid_layout->proc2local_rs,
           grid_layout->proc2local_ms, grid_layout->proc2local_gs,
           grid_layout->proc2local_x_gs, grid_layout->proc2local_y_gs,

@@ -53,7 +53,8 @@ MODULE pw_methods
 #include "../base/base_uses.f90"
 
    USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
-   USE fft_api, ONLY: fft_grid_get_dvolume, fft_grid_get_volume
+   USE fft_api, ONLY: fft_grid_get_dvolume, fft_grid_get_volume, &
+                      fft_grid_has_z0_halfplane
    IMPLICIT NONE
 
    PRIVATE
@@ -1055,31 +1056,42 @@ CONTAINS
                      END IF
 
                      #:if kind[1]=="1" and space=="gs"
+                        ! Apply reciprocal multiplicity before scaling the
+                        ! integral.  Local grids store only half of the z=0 plane
+                        ! (legacy convention), so total = 2*sum(stored) - G=0.
+                        ! Distributed grids store the complete z=0 plane, so the
+                        ! boundary planes have to be removed instead.
                         IF (fft_grid_get_grid_span(pw1%pw_grid%fft_grid) == HALFSPACE) THEN
-                           ! Reciprocal multiplicity for the natural half-space
-                           ! layout of the FFT backend: the stored set is the z>=0
-                           ! half (c0=0 plane complete, c0=nz/2 plane complete for
-                           ! even nz).  The 0<c0<nz/2 planes are mirrored by the
-                           ! z<0 half; the boundary planes are self-contained.
-                           !   total = 2*sum(stored) - sum(boundary planes)
-                           boundary_sum = 0.0_dp
-                           nz3 = pw1%pw_grid%npts(3)
-                           DO gpt = 1, SIZE(pw1%array)
-                              c0abs = ABS(pw1%pw_grid%g_hat(3, gpt))
-                              IF (c0abs == 0 .OR. &
-                                  (MOD(nz3, 2) == 0 .AND. c0abs == nz3/2)) THEN
-                                 #:if kind[0]=="r" and kind2[0]=="r"
-                                    boundary_sum = boundary_sum + pw1%array(gpt)*pw2%array(gpt)
-                                 #:elif kind[0]=="r"
-                                    boundary_sum = boundary_sum + pw1%array(gpt)*REAL(pw2%array(gpt), KIND=dp)
+                           IF (fft_grid_has_z0_halfplane(pw1%pw_grid%fft_grid)) THEN
+                              integral_value = 2.0_dp*integral_value
+                              IF (pw1%pw_grid%have_g0) integral_value = integral_value - &
+                              #:if kind[0]=="c"
+                                                                        REAL(CONJG(pw1%array(1))*pw2%array(1), KIND=dp)
                                  #:elif kind2[0]=="r"
-                                    boundary_sum = boundary_sum + REAL(pw1%array(gpt), KIND=dp)*pw2%array(gpt)
+                                 pw1%array(1)*pw2%array(1)
                                  #:else
-                                    boundary_sum = boundary_sum + REAL(CONJG(pw1%array(gpt))*pw2%array(gpt), KIND=dp)
+                                 pw1%array(1)*REAL(pw2%array(1), KIND=dp)
                                  #:endif
-                              END IF
-                           END DO
-                           integral_value = 2.0_dp*integral_value - boundary_sum
+                           ELSE
+                              boundary_sum = 0.0_dp
+                              nz3 = pw1%pw_grid%npts(3)
+                              DO gpt = 1, SIZE(pw1%array)
+                                 c0abs = ABS(pw1%pw_grid%g_hat(3, gpt))
+                                 IF (c0abs == 0 .OR. &
+                                     (MOD(nz3, 2) == 0 .AND. c0abs == nz3/2)) THEN
+                                    #:if kind[0]=="r" and kind2[0]=="r"
+                                       boundary_sum = boundary_sum + pw1%array(gpt)*pw2%array(gpt)
+                                    #:elif kind[0]=="r"
+                                       boundary_sum = boundary_sum + pw1%array(gpt)*REAL(pw2%array(gpt), KIND=dp)
+                                    #:elif kind2[0]=="r"
+                                       boundary_sum = boundary_sum + REAL(pw1%array(gpt), KIND=dp)*pw2%array(gpt)
+                                    #:else
+                                       boundary_sum = boundary_sum + REAL(CONJG(pw1%array(gpt))*pw2%array(gpt), KIND=dp)
+                                    #:endif
+                                 END IF
+                              END DO
+                              integral_value = 2.0_dp*integral_value - boundary_sum
+                           END IF
                         END IF
                      #:endif
                      #:if kind[1]=="1" and space=="rs"
@@ -1150,7 +1162,6 @@ CONTAINS
                               integral_value = accurate_sum(pw1%array*pw2%array*pw1%pw_grid%gsq)
                            #:endif
                            IF (fft_grid_get_grid_span(pw1%pw_grid%fft_grid) == HALFSPACE) THEN
-                              ! Natural half-space layout: see pw_integral_ab.
                               boundary_sum = 0.0_dp
                               nz3 = pw1%pw_grid%npts(3)
                               DO gpt = 1, SIZE(pw1%array)
