@@ -19,6 +19,72 @@
 #include <string.h>
 
 /*******************************************************************************
+ * \brief Fill the missing half of the z=0 plane with conjugate mirrors.
+ *
+ * The half-space layout stores only half of the z=0 plane.  The real-to-complex
+ * inverse transform, however, operates on the complete plane, so the missing
+ * entries are reconstructed as the conjugate of their stored mirror partners.
+ ******************************************************************************/
+/*******************************************************************************
+ * \brief Scatter the stored g-space coefficients into the r2c buffer.
+ *
+ * The first `number_of_conj` entries correspond to stored n<0 vectors and must
+ * be conjugated when written to the (+kz) r2c buffer; the remaining entries are
+ * the self-conjugate z=0 plane and are written directly.
+ ******************************************************************************/
+static void scatter_pos_to_buffer(double complex *restrict buffer,
+                                  int (*index_to_pos)[2],
+                                  const int number_of_pos,
+                                  const int number_of_conj,
+                                  const double complex *restrict grid_gs) {
+#pragma omp parallel for default(none) shared(                                 \
+        number_of_conj, index_to_pos, buffer, grid_gs)
+  for (int i = 0; i < number_of_conj; i++)
+    buffer[index_to_pos[i][1]] = conj(grid_gs[index_to_pos[i][0]]);
+#pragma omp parallel for default(none) shared(                                 \
+        number_of_pos, number_of_conj, index_to_pos, buffer, grid_gs)
+  for (int i = number_of_conj; i < number_of_pos; i++)
+    buffer[index_to_pos[i][1]] = grid_gs[index_to_pos[i][0]];
+}
+
+/*******************************************************************************
+ * \brief Extract the stored g-space coefficients from the r2c buffer.
+ *
+ * The first `number_of_conj` entries correspond to stored n<0 vectors and are
+ * conjugated from the (+kz) buffer; the remaining entries are the z=0 plane.
+ ******************************************************************************/
+static void scatter_buffer_to_pos(const double complex *restrict buffer,
+                                  int (*index_to_pos)[2],
+                                  const int number_of_pos,
+                                  const int number_of_conj,
+                                  double complex *restrict grid_gs,
+                                  const double scaling_factor) {
+#pragma omp parallel for default(none) shared(                                 \
+        number_of_conj, index_to_pos, buffer, grid_gs, scaling_factor)
+  for (int i = 0; i < number_of_conj; i++)
+    grid_gs[index_to_pos[i][0]] =
+        scaling_factor * conj(buffer[index_to_pos[i][1]]);
+#pragma omp parallel for default(none) shared(                                 \
+        number_of_pos, number_of_conj, index_to_pos, buffer, grid_gs,          \
+        scaling_factor)
+  for (int i = number_of_conj; i < number_of_pos; i++)
+    grid_gs[index_to_pos[i][0]] =
+        scaling_factor * buffer[index_to_pos[i][1]];
+}
+
+static void apply_z0_mirror(double complex *restrict buffer,
+                            const double complex *restrict grid_gs,
+                            int (*index_to_z0)[2],
+                            const int number_of_z0_points) {
+  if (index_to_z0 == NULL || number_of_z0_points <= 0)
+    return;
+#pragma omp parallel for default(none) shared(                                 \
+        number_of_z0_points, index_to_z0, grid_gs, buffer)
+  for (int i = 0; i < number_of_z0_points; i++)
+    buffer[index_to_z0[i][1]] = conj(grid_gs[index_to_z0[i][0]]);
+}
+
+/*******************************************************************************
  * \brief Registers all FFTs using a blocked distribution.
  * \author Frederick Stein
  ******************************************************************************/
@@ -1788,7 +1854,8 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
  ******************************************************************************/
 void fft_3d_bw_c2r_blocked(
     const double complex *restrict grid_gs, int (*index_to_cart_pos)[2],
-    int number_of_positive_points, double *restrict grid_rs,
+    int number_of_positive_points, int (*index_to_cart_z0)[2],
+    int number_of_z0_points, double *restrict grid_rs,
     const int npts_global[3], const int npts_global_gspace[3],
     int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
@@ -1836,6 +1903,8 @@ void fft_3d_bw_c2r_blocked(
     memcpy(grid_buffer_1, grid_gs,
            product3(fft_sizes_gs) * sizeof(double complex));
   }
+  apply_z0_mirror(grid_buffer_1, grid_gs, index_to_cart_z0,
+                  number_of_z0_points);
 
   // We use different data distribution schemes depending on the availability of
   // a distributed FFT library because FFTW requires the data to the different
@@ -1856,6 +1925,8 @@ void fft_3d_bw_c2r_blocked(
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
     }
+    apply_z0_mirror(grid_buffer_1, grid_gs, index_to_cart_z0,
+                    number_of_z0_points);
 
     // Perform the first FFT in z-direction (x_d,y_d,z)->(z,x_d,y_d)
     fft_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
@@ -1923,6 +1994,8 @@ void fft_3d_bw_c2r_blocked(
             fft_sizes_gs[0], fft_sizes_gs[1] * fft_sizes_gs[2],
             fft_sizes_gs[0]);
       }
+      apply_z0_mirror(grid_buffer_2, grid_gs, index_to_cart_z0,
+                      number_of_z0_points);
 
       // Distributed FFT (y_d,z,x) -> (z_d,y,x)
       fft_3d_c2r_distributed(
@@ -1947,6 +2020,8 @@ void fft_3d_bw_c2r_blocked(
         memcpy(grid_buffer_1, grid_gs,
                product3(fft_sizes_gs) * sizeof(double complex));
       }
+      apply_z0_mirror(grid_buffer_1, grid_gs, index_to_cart_z0,
+                      number_of_z0_points);
 
       // Perform the first FFT and one transposition (x,y_d,z)->(z,x,y_d)
       fft_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
@@ -2002,6 +2077,8 @@ void fft_3d_bw_c2r_blocked(
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
     }
+    apply_z0_mirror(grid_buffer_1, grid_gs, index_to_cart_z0,
+                    number_of_z0_points);
 
     if (fft_sizes_rs[2] > 0) {
       if (fft_lib_use_mpi()) {
@@ -2052,6 +2129,8 @@ void fft_3d_bw_c2r_blocked(
       memcpy(grid_buffer_1, grid_gs,
              product3(fft_sizes_gs) * sizeof(double complex));
     }
+    apply_z0_mirror(grid_buffer_1, grid_gs, index_to_cart_z0,
+                    number_of_z0_points);
 
     if (fft_lib_has_guru_interface()) {
       // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
@@ -2372,6 +2451,7 @@ void fft_3d_fw_r2c_ray(const double *restrict grid_rs,
                        double complex *restrict grid_gs,
                        int (*index_to_ray_pos)[2], int (*index_to_ray_neg)[2],
                        int number_of_positive_points,
+                       int number_of_positive_conj,
                        int number_of_negative_points, const int npts_global[3],
                        const int npts_global_gspace[3],
                        int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
@@ -2488,13 +2568,9 @@ void fft_3d_fw_r2c_ray(const double *restrict grid_rs,
                    grid_buffer_2);
     }
 
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_ray_pos, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_positive_points; index++) {
-      grid_gs[index_to_ray_pos[index][0]] =
-          scaling_factor * grid_buffer_2[index_to_ray_pos[index][1]];
-    }
+    scatter_buffer_to_pos(grid_buffer_2, index_to_ray_pos,
+                          number_of_positive_points, number_of_positive_conj,
+                          grid_gs, scaling_factor);
 #pragma omp parallel for default(none)                                         \
     shared(number_of_negative_points, index_to_ray_neg, grid_gs,               \
                grid_buffer_2, scaling_factor)
@@ -2548,13 +2624,9 @@ void fft_3d_fw_r2c_ray(const double *restrict grid_rs,
     fft_1d_local(true, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
 
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_ray_pos, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_positive_points; index++) {
-      grid_gs[index_to_ray_pos[index][0]] =
-          scaling_factor * grid_buffer_2[index_to_ray_pos[index][1]];
-    }
+    scatter_buffer_to_pos(grid_buffer_2, index_to_ray_pos,
+                          number_of_positive_points, number_of_positive_conj,
+                          grid_gs, scaling_factor);
 #pragma omp parallel for default(none)                                         \
     shared(number_of_negative_points, index_to_ray_neg, grid_gs,               \
                grid_buffer_2, scaling_factor)
@@ -2629,13 +2701,9 @@ void fft_3d_fw_r2c_ray(const double *restrict grid_rs,
                    grid_buffer_2);
     }
 
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_ray_pos, grid_gs,               \
-               grid_buffer_2, scaling_factor)
-    for (int index = 0; index < number_of_positive_points; index++) {
-      grid_gs[index_to_ray_pos[index][0]] =
-          scaling_factor * grid_buffer_2[index_to_ray_pos[index][1]];
-    }
+    scatter_buffer_to_pos(grid_buffer_2, index_to_ray_pos,
+                          number_of_positive_points, number_of_positive_conj,
+                          grid_gs, scaling_factor);
 #pragma omp parallel for default(none)                                         \
     shared(number_of_negative_points, index_to_ray_neg, grid_gs,               \
                grid_buffer_2, scaling_factor)
@@ -2673,13 +2741,9 @@ void fft_3d_fw_r2c_ray(const double *restrict grid_rs,
     }
 
 // Copy to the ray format
-#pragma omp parallel for default(none)                                         \
-    shared(number_of_positive_points, index_to_ray_pos, grid_gs,               \
-               grid_buffer_1, scaling_factor)
-    for (int index = 0; index < number_of_positive_points; index++) {
-      grid_gs[index_to_ray_pos[index][0]] =
-          scaling_factor * grid_buffer_1[index_to_ray_pos[index][1]];
-    }
+    scatter_buffer_to_pos(grid_buffer_1, index_to_ray_pos,
+                          number_of_positive_points, number_of_positive_conj,
+                          grid_gs, scaling_factor);
 #pragma omp parallel for default(none)                                         \
     shared(number_of_negative_points, index_to_ray_neg, grid_gs,               \
                grid_buffer_1, scaling_factor)
@@ -2984,7 +3048,10 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
  ******************************************************************************/
 void fft_3d_bw_c2r_ray(const double complex *restrict grid_gs,
                        int (*index_to_ray_pos)[2],
-                       int number_of_positive_points, double *restrict grid_rs,
+                       int number_of_positive_points,
+                       int number_of_positive_conj,
+                       int (*index_to_ray_z0)[2], int number_of_ray_z0_points,
+                       double *restrict grid_rs,
                        const int npts_global[3],
                        const int npts_global_gspace[3],
                        int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
@@ -3029,11 +3096,11 @@ void fft_3d_bw_c2r_ray(const double complex *restrict grid_gs,
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_ray_pos, grid_buffer_1, grid_gs)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_1[index_to_ray_pos[i][1]] = grid_gs[index_to_ray_pos[i][0]];
-    }
+    scatter_pos_to_buffer(grid_buffer_1, index_to_ray_pos,
+                          number_of_positive_points, number_of_positive_conj,
+                          grid_gs);
+    apply_z0_mirror(grid_buffer_1, grid_gs, index_to_ray_z0,
+                    number_of_ray_z0_points);
     if (fft_lib_use_mpi()) {
       // Perform the first FFT in x-direction
       fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
@@ -3098,11 +3165,11 @@ void fft_3d_bw_c2r_ray(const double complex *restrict grid_gs,
 
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_ray_pos, grid_buffer_1, grid_gs)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_1[index_to_ray_pos[i][1]] = grid_gs[index_to_ray_pos[i][0]];
-    }
+    scatter_pos_to_buffer(grid_buffer_1, index_to_ray_pos,
+                          number_of_positive_points, number_of_positive_conj,
+                          grid_gs);
+    apply_z0_mirror(grid_buffer_1, grid_gs, index_to_ray_z0,
+                    number_of_ray_z0_points);
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
                  npts_global[2], npts_global[2], grid_buffer_1, grid_buffer_2);
@@ -3147,11 +3214,11 @@ void fft_3d_bw_c2r_ray(const double complex *restrict grid_gs,
   } else if (proc_grid[1] > 1) {
     memset(grid_buffer_1, 0,
            number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_ray_pos, grid_buffer_1, grid_gs)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_1[index_to_ray_pos[i][1]] = grid_gs[index_to_ray_pos[i][0]];
-    }
+    scatter_pos_to_buffer(grid_buffer_1, index_to_ray_pos,
+                          number_of_positive_points, number_of_positive_conj,
+                          grid_gs);
+    apply_z0_mirror(grid_buffer_1, grid_gs, index_to_ray_z0,
+                    number_of_ray_z0_points);
     if (fft_lib_use_mpi()) {
       // Perform the first FFT in x-direction
       fft_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
@@ -3215,11 +3282,11 @@ void fft_3d_bw_c2r_ray(const double complex *restrict grid_gs,
   } else {
     memset(grid_buffer_2, 0,
            product3(npts_global_gspace) * sizeof(double complex));
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_positive_points, index_to_ray_pos, grid_buffer_2, grid_gs)
-    for (int i = 0; i < number_of_positive_points; i++) {
-      grid_buffer_2[index_to_ray_pos[i][1]] = grid_gs[index_to_ray_pos[i][0]];
-    }
+    scatter_pos_to_buffer(grid_buffer_2, index_to_ray_pos,
+                          number_of_positive_points, number_of_positive_conj,
+                          grid_gs);
+    apply_z0_mirror(grid_buffer_2, grid_gs, index_to_ray_z0,
+                    number_of_ray_z0_points);
     if (fft_lib_has_guru_interface()) {
       // Use the guru interface to merge both 1D FFTs into a single 2D FFT)
       fft_iodim dims[3] = {

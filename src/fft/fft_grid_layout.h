@@ -53,6 +53,9 @@ typedef struct {
   // Whether to use only one half of g-space
   // If used, then complex-valued real-space grids are not possible anymore
   bool use_halfspace;
+  // Whether the stored half-space set contains only half of the z=0 plane
+  // (legacy convention).  When false the complete z=0 plane is stored.
+  bool z0_halfplane;
   // Whether the PW grid uses a spherical cutoff
   bool spherical;
   int npts_global_gspace[3];
@@ -84,6 +87,20 @@ typedef struct {
   int (*index_to_cart_neg)[2];
   int (*index_to_ray_pos)[2];
   int (*index_to_ray_neg)[2];
+  // Additional z=0 conjugate mirrors: {g-list index, local buffer index}.
+  // The stored half-space contains only half of the z=0 plane, matching the
+  // legacy Fortran backend.  The r2c inverse FFT, however, needs the complete
+  // z=0 plane, so the missing half is reconstructed as the conjugate of the
+  // stored half-space points.
+  int number_of_z0_gs_points;
+  int number_of_ray_z0_points;
+  // Number of leading entries in index_to_*_pos that carry a negative
+  // g_hat(3) and therefore have to be conjugated when moving between the
+  // stored (legacy, n<=0) half and the r2c (+kz) buffer.
+  int number_of_cart_pos_conj;
+  int number_of_ray_pos_conj;
+  int (*index_to_cart_z0)[2];
+  int (*index_to_ray_z0)[2];
   // maps of index to reference grid
   int *local_index_to_ref_grid;
   // New communicator
@@ -369,6 +386,7 @@ void grid_materialize_ghatmap(fft_grid_layout *fft_grid, const int npts[3]);
 void grid_get_ghatmap_arrays(fft_grid_layout *fft_grid, int **ghatmap, int *ng,
                              int *nmaps);
 int grid_get_num_pe(const fft_grid_layout *fft_grid);
+bool grid_has_z0_halfplane(const fft_grid_layout *fft_grid);
 
 
 /*******************************************************************************
