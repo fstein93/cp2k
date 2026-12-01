@@ -971,11 +971,17 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
           // n = 0 plane -> direct suffix (filled from the end).
           slot = npos - 1 - direct_index++;
         }
+        int bc1 = index_g[1];
+        int bc2 = index_g[2];
+        if (g->z0_halfplane && index_g[0] != 0) {
+          // Negative-z half: the (+kz) buffer slot is the in-plane mirror.
+          bc1 = (n1 - bc1) % n1;
+          bc2 = (g->npts_global[2] - bc2) % g->npts_global[2];
+        }
         g->index_to_ray_pos[slot][0] = index;
         g->index_to_ray_pos[slot][1] =
-            g->xy_to_ray[(size_t)index_g[0] * n1 + index_g[1]] *
-                g->npts_global[2] +
-            index_g[2];
+            g->xy_to_ray[(size_t)index_g[0] * n1 + bc1] *
+                g->npts_global[2] + bc2;
       } else {
         g->index_to_ray_neg[negative_index][0] = index;
         g->index_to_ray_neg[negative_index][1] =
@@ -1053,7 +1059,7 @@ void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
       const int s1 = convert_c_index_to_shifted_index(c1, g->npts_global[1]);
       for (int c2 = 0; c2 < g->npts_global[2]; c2++) {
         const int s2 = convert_c_index_to_shifted_index(c2, g->npts_global[2]);
-        if (g->use_halfspace && !g->spherical && s0 == 0 &&
+        if (g->use_halfspace && s0 == 0 &&
             ((s1 == 0 && s2 > 0) || s1 > 0))
           continue;
         if (g->spherical && g->cutoff > 0.0) {
@@ -1144,18 +1150,20 @@ void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
     rr_empty++;
   }
 
-  // Keep the z=0 ray pairs (m,l) <-> (-m,-l) on the same process so that the
-  // missing half of the z=0 plane can be reconstructed locally from its
-  // conjugate mirror in the c2r transform.  The mirror ray of a stored z=0 ray
-  // carries no data of its own, hence it can be moved freely.
+  // Keep the in-plane mirror rays (c0,c1) <-> (c0,-c1) on the same process.
+  // The legacy half-space stores the negative-z half, so filling the (+kz) r2c
+  // buffer needs the stored entry at (-l,-m,-kz): both the y- and x-index are
+  // mirrored.  The x mirror stays local inside a ray (full x is stored), but
+  // the y mirror is a different ray and must be co-located.
   if (g->use_halfspace) {
-    for (int c1 = 0; c1 < n1; c1++) {
-      if (!has_data[(size_t)c1])
-        continue;
-      const int c1p = (n1 - c1) % n1;
-      if (c1p == c1)
-        continue;
-      g->xy_to_process[(size_t)c1p] = g->xy_to_process[(size_t)c1];
+    for (int c0 = 0; c0 < n0; c0++) {
+      for (int c1 = 0; c1 < n1; c1++) {
+        const int c1p = (n1 - c1) % n1;
+        if (c1 >= c1p)
+          continue;
+        g->xy_to_process[(size_t)c0 * n1 + c1p] =
+            g->xy_to_process[(size_t)c0 * n1 + c1];
+      }
     }
     // Refresh the per-process ray counts after moving the mirror rays.
     memset(g->rays_per_process, 0,
@@ -1683,7 +1691,7 @@ int grid_generate_g_space(fft_grid_layout *g) {
   // non-spherical (direct-sum) half-space grids.  Spherical meshes (e.g. SPME)
   // keep the complete z=0 plane so their influence/derivative pipeline matches
   // the preceding reference layout exactly.
-  g->z0_halfplane = g->use_halfspace && !g->spherical;
+  g->z0_halfplane = g->use_halfspace;
   cp_assert(g->xy_to_process != NULL);
   const int n0 = g->npts_global_gspace[0];
   const int n1 = g->npts_global[1];
@@ -2389,8 +2397,7 @@ void grid_create_fft_grid_layout(
               convert_c_index_to_shifted_index(c1, my_fft_grid->npts_global[1]),
               convert_c_index_to_shifted_index(c2,
                                                my_fft_grid->npts_global[2])};
-          if (my_fft_grid->use_halfspace && !my_fft_grid->spherical &&
-              shifted[0] == 0 &&
+          if (my_fft_grid->use_halfspace && shifted[0] == 0 &&
               ((shifted[1] == 0 && shifted[2] > 0) || shifted[1] > 0))
             continue;
           if (cutoff > 0.0) {
@@ -2417,8 +2424,7 @@ void grid_create_fft_grid_layout(
               convert_c_index_to_shifted_index(c1, my_fft_grid->npts_global[1]),
               convert_c_index_to_shifted_index(c2,
                                                my_fft_grid->npts_global[2])};
-          if (my_fft_grid->use_halfspace && !my_fft_grid->spherical &&
-              shifted[0] == 0 &&
+          if (my_fft_grid->use_halfspace && shifted[0] == 0 &&
               ((shifted[1] == 0 && shifted[2] > 0) || shifted[1] > 0))
             continue;
           double gsq = 0.0;
@@ -2772,11 +2778,16 @@ void grid_create_fft_grid_layout_from_reference(
         } else {
           slot = npos - 1 - direct_index++;
         }
+        int bc1 = index_g[1];
+        int bc2 = index_g[2];
+        if (my_fft_grid->z0_halfplane && index_g[0] != 0) {
+          bc1 = (npts_global[1] - bc1) % npts_global[1];
+          bc2 = (npts_global[2] - bc2) % npts_global[2];
+        }
         my_fft_grid->index_to_ray_pos[slot][0] = index;
         my_fft_grid->index_to_ray_pos[slot][1] =
-            my_fft_grid->xy_to_ray[index_g[0] * npts_global[1] + index_g[1]] *
-                npts_global[2] +
-            index_g[2];
+            my_fft_grid->xy_to_ray[index_g[0] * npts_global[1] + bc1] *
+                npts_global[2] + bc2;
       } else {
         my_fft_grid->index_to_ray_neg[negative_index][0] = index;
         my_fft_grid->index_to_ray_neg[negative_index][1] =
