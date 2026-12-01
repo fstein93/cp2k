@@ -1688,10 +1688,8 @@ int grid_generate_g_space(fft_grid_layout *g) {
     cp_assert(g->index_to_g != NULL && g->index_to_gsquared != NULL);
     return 0;
   }
-  // Ray-based g-space generation.  Apply the legacy z=0 rule for the
-  // non-spherical (direct-sum) half-space grids.  Spherical meshes (e.g. SPME)
-  // keep the complete z=0 plane so their influence/derivative pipeline matches
-  // the preceding reference layout exactly.
+  // Ray-based g-space generation.  All ray-based half-space grids store the
+  // legacy representation: the negative-z half plus only half of the z=0 plane.
   g->z0_halfplane = g->use_halfspace;
   cp_assert(g->xy_to_process != NULL);
   const int n0 = g->npts_global_gspace[0];
@@ -2540,8 +2538,12 @@ void grid_create_fft_grid_layout_from_reference(
   }
 
   my_fft_grid->use_halfspace = fft_grid_ref->use_halfspace;
-  my_fft_grid->z0_halfplane = fft_grid_ref->z0_halfplane;
   my_fft_grid->fft_usage = fft_grid_ref->fft_usage;
+  // Ray-based grids and direct g-space-sum-only grids use the legacy half z=0
+  // plane; blocked FFT grids keep the complete z=0 plane.
+  my_fft_grid->z0_halfplane = my_fft_grid->use_halfspace &&
+                              (use_ray_distribution ||
+                               !my_fft_grid->fft_usage);
   memcpy(my_fft_grid->npts_global, npts_global, 3 * sizeof(int));
   memcpy(my_fft_grid->npts_global_gspace, npts_global, 3 * sizeof(int));
   if (my_fft_grid->use_halfspace)
@@ -2623,6 +2625,29 @@ void grid_create_fft_grid_layout_from_reference(
         total_number_of_rays++;
       }
     }
+  }
+  // Make the ray distribution mirror-closed in y so that the mirrored (+kz)
+  // buffer indices used by the legacy half z=0 plane stay process-local.
+  if (my_fft_grid->z0_halfplane) {
+    const int n0 = my_fft_grid->npts_global_gspace[0];
+    const int n1 = my_fft_grid->npts_global[1];
+    for (int c0 = 0; c0 < n0; c0++) {
+      for (int c1 = 0; c1 < n1; c1++) {
+        const int c1p = (n1 - c1) % n1;
+        if (c1 >= c1p)
+          continue;
+        const size_t a = (size_t)c0 * n1 + c1;
+        const size_t b = (size_t)c0 * n1 + c1p;
+        if (my_fft_grid->xy_to_process[a] >= 0)
+          my_fft_grid->xy_to_process[b] = my_fft_grid->xy_to_process[a];
+      }
+    }
+    memset(my_fft_grid->rays_per_process, 0,
+           (size_t)number_of_processes * sizeof(int));
+    const size_t map_size = (size_t)n0 * (size_t)n1;
+    for (size_t idx = 0; idx < map_size; idx++)
+      if (my_fft_grid->xy_to_process[idx] >= 0)
+        my_fft_grid->rays_per_process[my_fft_grid->xy_to_process[idx]]++;
   }
   int own_index = 0;
   for (int ref_index = 0; ref_index < fft_grid_ref->npts_gs_local;
