@@ -37,80 +37,26 @@ typedef struct {
  * \author Frederick Stein
  ******************************************************************************/
 typedef struct {
-  // ID for comparison and referencing grids
-  int grid_id;
-  // ID of the reference grid
-  int ref_grid_id;
-  // Reference counter
-  int ref_counter;
-  // Global number of points
+  // Global number of points and its g-space counterpart
   int npts_global[3];
-  // Info on the cell
-  fft_cell_info cell_info;
-  // Whether to use the MPI-backend
-  bool use_mpi_backend;
+  int npts_global_gspace[3];
   // Whether to use only one half of g-space
   // If used, then complex-valued real-space grids are not possible anymore
   bool use_halfspace;
-  // Whether the grid is used for FFTs.  Direct g-space-sum-only grids
-  // (fft_usage=.FALSE., e.g. classic Ewald) use the legacy half z=0 plane.
-  bool fft_usage;
-  // Whether the stored half-space set contains only half of the z=0 plane
-  // (legacy convention).  When false the complete z=0 plane is stored.
-  bool z0_halfplane;
   // Whether the PW grid uses a spherical cutoff
   bool spherical;
-  int npts_global_gspace[3];
   double cutoff;
   // Number of local points in g-space (relevant with ray-distribution)
   int npts_gs_local;
-  // Global number of g-space points and local number of real-space points.
-  int64_t npts_gs_global;
   int64_t npts_local;
   bool ray_distribution;
-  int (*ray_to_xy)[2];
-  int *xy_to_ray;
   int *xy_to_process;
-  // Owner map indexed in the Fortran yzq convention: (z-1)*ny + (y-1).
-  int *yz_to_process;
-  // Final data-ray mapping in Fortran pw_grid yzp convention:
-  // yzp[2 * (p * yzp_max + r) + d]
-  int *yzp;
-  int yzp_max;
   int *rays_per_process;
-  // maps of index in g-space to g-space vectors
-  int (*index_to_g)[3];
   double *index_to_gsquared;
-  // maps of index in sorted layout to cartesian or ray-layout (C2C-FFT)
-  int *index_to_cart;
-  int *index_to_ray;
-  // maps of index in sorted layout to cartesian or ray-layout (C2C-FFT)
-  int number_of_positive_gs_points;
-  int number_of_negative_gs_points;
-  int (*index_to_cart_pos)[2];
-  int (*index_to_cart_neg)[2];
-  int (*index_to_ray_pos)[2];
-  int (*index_to_ray_neg)[2];
-  // Additional z=0 conjugate mirrors: {g-list index, local buffer index}.
-  // The stored half-space contains only half of the z=0 plane, matching the
-  // legacy Fortran backend.  The r2c inverse FFT, however, needs the complete
-  // z=0 plane, so the missing half is reconstructed as the conjugate of the
-  // stored half-space points.
-  int number_of_z0_gs_points;
-  int number_of_ray_z0_points;
-  // Number of leading entries in index_to_*_pos that carry a negative
-  // g_hat(3) and therefore have to be conjugated when moving between the
-  // stored (legacy, n<=0) half and the r2c (+kz) buffer.
-  int number_of_ray_pos_conj;
-  int (*index_to_cart_z0)[2];
-  int (*index_to_ray_z0)[2];
-  // maps of index to reference grid
-  int *local_index_to_ref_grid;
-  // New communicator
+  // New communicator and process grid
   cp_mpi_comm_t comm;
   cp_mpi_comm_t sub_comm[2];
   int proc_grid[2];
-  int proc_coords[2];
   // distributions for each FFT step (real space/mixed-space 1 (rs), mixed space
   // 1/mixed space 2 (ms), mixed-space 2/g-space (gs)) first index is for the
   // process, the second for the coordinate, the third for start (0) / end(1)
@@ -130,17 +76,81 @@ typedef struct {
   fft_redistribution_t *redistribution;
   // Buffers for FFTs
   int buffer_size;
-  // C-owned g-space arrays (flat, three contiguous entries per g vector)
-  double *g_flat;     // Cartesian g vectors (gx, gy, gz)
-  int *g_hat_flat;    // shifted Miller indices (l, m, n)
-  bool g_arrays_materialized;
-  // True only if FFT plans and execution maps were set up for this layout.
-  bool fft_ready;
-  // Raw Fortran inverse cell matrix (column-major bytes) used to derive g.
-  double h_inv_fortran[9];
-  bool h_inv_fortran_set;
-  // C-owned g_hatmap (mapped FFT indices), filled on demand.
-  int *ghatmap;
+  // Info on the cell
+  fft_cell_info cell_info;
+  // ID for comparison and referencing grids
+  struct {
+    int grid_id;
+    int ref_grid_id;
+    int ref_counter;
+  } ids;
+  // Grid properties only used internally
+  struct {
+    bool use_mpi_backend;
+    // Whether the grid is used for FFTs.  Direct g-space-sum-only grids
+    // (fft_usage=.FALSE., e.g. classic Ewald) use the legacy half z=0 plane.
+    bool fft_usage;
+    // Whether the stored half-space set contains only half of the z=0 plane
+    // (legacy convention).  When false the complete z=0 plane is stored.
+    bool z0_halfplane;
+    // Global number of g-space points
+    int64_t npts_gs_global;
+  } props;
+  // Internal distribution bookkeeping
+  struct {
+    int (*ray_to_xy)[2];
+    int *xy_to_ray;
+    // Owner map indexed in the Fortran yzq convention: (z-1)*ny + (y-1).
+    int *yz_to_process;
+    // Final data-ray mapping in Fortran pw_grid yzp convention:
+    // yzp[2 * (p * yzp_max + r) + d]
+    int *yzp;
+    int yzp_max;
+    int proc_coords[2];
+  } dist;
+  // Internal g-space index maps and arrays
+  struct {
+    // maps of index in g-space to g-space vectors
+    int (*index_to_g)[3];
+    // maps of index in sorted layout to cartesian or ray-layout (C2C-FFT)
+    int *index_to_cart;
+    int *index_to_ray;
+    int number_of_positive_gs_points;
+    int number_of_negative_gs_points;
+    int (*index_to_cart_pos)[2];
+    int (*index_to_cart_neg)[2];
+    int (*index_to_ray_pos)[2];
+    int (*index_to_ray_neg)[2];
+    // Additional z=0 conjugate mirrors: {g-list index, local buffer index}.
+    // The stored half-space contains only half of the z=0 plane, matching the
+    // legacy Fortran backend.  The r2c inverse FFT, however, needs the complete
+    // z=0 plane, so the missing half is reconstructed as the conjugate of the
+    // stored half-space points.
+    int number_of_z0_gs_points;
+    int number_of_ray_z0_points;
+    // Number of leading entries in index_to_*_pos that carry a negative
+    // g_hat(3) and therefore have to be conjugated when moving between the
+    // stored (legacy, n<=0) half and the r2c (+kz) buffer.
+    int number_of_ray_pos_conj;
+    int (*index_to_cart_z0)[2];
+    int (*index_to_ray_z0)[2];
+    // maps of index to reference grid
+    int *local_index_to_ref_grid;
+    // C-owned g-space arrays (flat, three contiguous entries per g vector)
+    double *g_flat;  // Cartesian g vectors (gx, gy, gz)
+    int *g_hat_flat; // shifted Miller indices (l, m, n)
+    bool g_arrays_materialized;
+    // C-owned g_hatmap (mapped FFT indices), filled on demand.
+    int *ghatmap;
+  } gspace;
+  // FFT execution state
+  struct {
+    // True only if FFT plans and execution maps were set up for this layout.
+    bool fft_ready;
+    // Raw Fortran inverse cell matrix (column-major bytes) used to derive g.
+    double h_inv_fortran[9];
+    bool h_inv_fortran_set;
+  } fft;
 } fft_grid_layout;
 
 /*******************************************************************************
