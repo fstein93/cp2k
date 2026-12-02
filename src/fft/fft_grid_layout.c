@@ -1833,6 +1833,7 @@ void grid_create_extended_copy(fft_grid_layout **fft_grid,
   g->ref_counter = 1;
   g->ray_distribution = false;
   g->use_halfspace = fft_grid_ref->use_halfspace;
+  g->fft_usage = fft_grid_ref->fft_usage;
   g->z0_halfplane = fft_grid_ref->z0_halfplane;
   g->spherical = false;
   g->cutoff = fft_grid_ref->cutoff;
@@ -3016,6 +3017,8 @@ void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
  ******************************************************************************/
 void grid_materialize_g_arrays(fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
+  cp_assert(fft_grid->z0_halfplane ==
+            (fft_grid->use_halfspace && !fft_grid->fft_usage));
   const int ng = fft_grid->npts_gs_local;
   if (!fft_grid->g_arrays_materialized || fft_grid->g_arrays_ng != ng) {
     free(fft_grid->g_flat);
