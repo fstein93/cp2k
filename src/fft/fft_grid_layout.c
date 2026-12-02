@@ -1874,22 +1874,12 @@ void grid_create_extended_copy(fft_grid_layout **fft_grid,
   *fft_grid = g;
 }
 
-void grid_create_fft_grid_layout(
+static void grid_create_fft_grid_layout_internal(
     fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
     const int npts_global[3], const double hmat[3][3], const bool use_halfspace,
-    const double cutoff, const int *pgrid_guess,
-    const int *external_local_bounds, const bool use_ray_distribution) {
-  grid_create_fft_grid_layout_ex(fft_grid, comm, npts_global, hmat,
-                                 use_halfspace, cutoff, pgrid_guess,
-                                 external_local_bounds, use_ray_distribution,
-                                 true);
-}
-
-void grid_create_fft_grid_layout_ex(
-    fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
-    const int npts_global[3], const double hmat[3][3], const bool use_halfspace,
-    const double cutoff, const int *pgrid_guess,
-    const int *external_local_bounds, const bool use_ray_distribution,
+    const bool spherical, const double cutoff, const int *pgrid_guess,
+    const int *external_local_bounds, const int blocked_policy,
+    const bool decide_ray, const bool use_ray_distribution,
     const bool fft_usage) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
@@ -1909,7 +1899,7 @@ void grid_create_fft_grid_layout_ex(
   my_fft_grid->ref_grid_id = current_grid_id;
   current_grid_id++;
   my_fft_grid->ref_counter = 1;
-  my_fft_grid->ray_distribution = use_ray_distribution;
+  my_fft_grid->ray_distribution = false;
 
   my_fft_grid->use_halfspace = use_halfspace;
   my_fft_grid->fft_usage = fft_usage;
@@ -2091,57 +2081,9 @@ void grid_create_fft_grid_layout_ex(
     setup_proc2local(my_fft_grid, all_bounds);
     free(all_bounds);
   } else {
-    my_fft_grid->proc_grid[0] = -1;
-    my_fft_grid->proc_grid[1] = -1;
-    if (pgrid_guess)
-      memcpy(my_fft_grid->proc_grid, pgrid_guess, 2 * sizeof(int));
-    if (my_fft_grid->proc_grid[0]) {
-      if (my_fft_grid->proc_grid[1]) {
-        if (my_fft_grid->proc_grid[0] * my_fft_grid->proc_grid[1] !=
-            number_of_processes) {
-          my_fft_grid->proc_grid[0] = -1;
-          my_fft_grid->proc_grid[1] = -1;
-        }
-      } else if (number_of_processes % my_fft_grid->proc_grid[0] == 0) {
-        my_fft_grid->proc_grid[1] =
-            number_of_processes / my_fft_grid->proc_grid[0];
-      } else {
-        my_fft_grid->proc_grid[0] = -1;
-        my_fft_grid->proc_grid[1] = -1;
-      }
-    } else if (my_fft_grid->proc_grid[1]) {
-      if (number_of_processes % my_fft_grid->proc_grid[1] == 0) {
-        my_fft_grid->proc_grid[0] =
-            number_of_processes / my_fft_grid->proc_grid[1];
-      } else {
-        my_fft_grid->proc_grid[1] = -1;
-      }
-    }
-    if (my_fft_grid->proc_grid[0] <= 0 || my_fft_grid->proc_grid[1] <= 0 ||
-        my_fft_grid->proc_grid[0] * my_fft_grid->proc_grid[1] !=
-            number_of_processes) {
-      // Split the last dimension in real-space
-      if (npts_global[2] < number_of_processes) {
-        // We only distribute in two directions if necessary to reduce
-        // communication
-        my_fft_grid->proc_grid[0] = 0;
-        my_fft_grid->proc_grid[1] = 0;
-        cp_mpi_dims_create(number_of_processes, 2, my_fft_grid->proc_grid);
-        // Swap dimension if the large process dimension is not on the large
-        // global dimension
-        if ((npts_global[2] - npts_global[1]) *
-                (my_fft_grid->proc_grid[0] - my_fft_grid->proc_grid[1]) <
-            0) {
-          const int proc_grid_0 = my_fft_grid->proc_grid[0];
-          my_fft_grid->proc_grid[0] = my_fft_grid->proc_grid[1];
-          my_fft_grid->proc_grid[1] = proc_grid_0;
-        }
-      } else {
-        my_fft_grid->proc_grid[0] = number_of_processes;
-        my_fft_grid->proc_grid[1] = 1;
-      }
-    }
-    cp_assert(my_fft_grid->proc_grid[0] && my_fft_grid->proc_grid[1] &&
+    fft_choose_proc_grid(number_of_processes, npts_global, pgrid_guess,
+                         my_fft_grid->proc_grid);
+    cp_assert(my_fft_grid->proc_grid[0] > 0 && my_fft_grid->proc_grid[1] > 0 &&
               my_fft_grid->proc_grid[0] * my_fft_grid->proc_grid[1] ==
                   number_of_processes);
 
@@ -2162,6 +2104,14 @@ void grid_create_fft_grid_layout_ex(
 
     setup_proc2local(my_fft_grid, NULL);
   }
+
+  // Decide on the ray format only after the process grid is finalized.
+  if (decide_ray)
+    my_fft_grid->ray_distribution = grid_use_ray_distribution(
+        number_of_processes, my_fft_grid->proc_grid[0],
+        my_fft_grid->proc_grid[1], spherical, use_halfspace, blocked_policy);
+  else
+    my_fft_grid->ray_distribution = use_ray_distribution;
 
   int (*bounds_gs)[2] = my_fft_grid->proc2local_gs[my_process];
 
@@ -2374,7 +2324,7 @@ void grid_create_fft_grid_layout_ex(
   fft_register_3d(my_fft_grid);
   my_fft_grid->fft_ready = true;
 
-  if (use_ray_distribution) {
+  if (my_fft_grid->ray_distribution) {
     const int n0 = my_fft_grid->npts_global_gspace[0];
     const int n1 = my_fft_grid->npts_global[1];
     const size_t map_size = (size_t)n0 * (size_t)n1;
@@ -2459,6 +2409,48 @@ void grid_create_fft_grid_layout_ex(
   *fft_grid = my_fft_grid;
 
   fft_stop_timer(handle);
+}
+
+void grid_create_fft_grid_layout(
+    fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
+    const int npts_global[3], const double hmat[3][3], const bool use_halfspace,
+    const double cutoff, const int *pgrid_guess,
+    const int *external_local_bounds, const bool use_ray_distribution) {
+  grid_create_fft_grid_layout_internal(
+      fft_grid, comm, npts_global, hmat, use_halfspace, false, cutoff,
+      pgrid_guess, external_local_bounds, 0, false, use_ray_distribution, true);
+}
+
+void grid_create_fft_grid_layout_ex(
+    fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
+    const int npts_global[3], const double dh_inv[3][3],
+    const double hmat[3][3], const double cell_deth, const bool use_halfspace,
+    const bool spherical, const double cutoff, const int rs_dims[2],
+    const int *external_local_bounds,
+    const int blocked_policy, const fft_grid_layout *ref, const bool fft_usage) {
+  const int number_of_processes = cp_mpi_comm_size(comm);
+
+  grid_create_fft_grid_layout_internal(
+      fft_grid, comm, npts_global,
+      (const double[3][3]){{dh_inv[2][2], dh_inv[2][1], dh_inv[2][0]},
+                           {dh_inv[1][2], dh_inv[1][1], dh_inv[1][0]},
+                           {dh_inv[0][2], dh_inv[0][1], dh_inv[0][0]}},
+      use_halfspace, spherical, cutoff, rs_dims, external_local_bounds,
+      blocked_policy, true, false, fft_usage);
+
+  memcpy((*fft_grid)->h_inv_fortran, dh_inv, 9 * sizeof(double));
+  (*fft_grid)->h_inv_fortran_set = true;
+
+  grid_set_spherical(*fft_grid, spherical);
+
+  if ((*fft_grid)->ray_distribution)
+    grid_prepare_ray_mapping(*fft_grid, ref);
+
+  const bool is_local_mode = (number_of_processes == 1);
+  grid_distribute_g_space(*fft_grid, is_local_mode);
+  grid_update_cell_info(*fft_grid, dh_inv);
+  grid_set_cell_info_from_hmat(*fft_grid, hmat, dh_inv, cell_deth);
+  grid_materialize_g_arrays(*fft_grid);
 }
 
 void grid_create_fft_grid_layout_from_reference(
@@ -3059,6 +3051,22 @@ int grid_get_num_pe(const fft_grid_layout *fft_grid) {
 bool grid_has_z0_halfplane(const fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return fft_grid->z0_halfplane;
+}
+
+bool grid_is_ray_distributed(const fft_grid_layout *fft_grid) {
+  cp_assert(fft_grid != NULL);
+  return fft_grid->ray_distribution;
+}
+
+
+int64_t grid_get_npts_gs_global(const fft_grid_layout *fft_grid) {
+  cp_assert(fft_grid != NULL);
+  return fft_grid->npts_gs_global;
+}
+
+int64_t grid_get_npts_local(const fft_grid_layout *fft_grid) {
+  cp_assert(fft_grid != NULL);
+  return fft_grid->npts_local;
 }
 
 
@@ -3811,30 +3819,24 @@ bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
  * and global number of g-vectors and the "ngpts_local" count.
  * \author Frederick Stein
  ******************************************************************************/
-void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode,
-                             int *n_gs_local, int64_t *n_gs_global,
-                             int64_t *n_local) {
-  cp_assert(g != NULL && n_gs_local != NULL && n_gs_global != NULL &&
-            n_local != NULL);
+void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode) {
+  cp_assert(g != NULL);
   if (is_local_mode) {
     grid_generate_local_g_space(g);
-    *n_gs_local = g->npts_gs_local;
-    *n_gs_global = (int64_t)g->npts_gs_local;
-    *n_local = (int64_t)g->npts_global[0] * (int64_t)g->npts_global[1] *
-               (int64_t)g->npts_global[2];
+    g->npts_gs_global = (int64_t)g->npts_gs_local;
+    g->npts_local = (int64_t)g->npts_global[0] * (int64_t)g->npts_global[1] *
+                    (int64_t)g->npts_global[2];
   } else {
     grid_generate_g_space(g);
-    *n_gs_local = g->npts_gs_local;
-    int64_t global = (int64_t)g->npts_gs_local;
-    cp_mpi_sum_int64(&global, 1, g->comm);
-    *n_gs_global = global;
+    g->npts_gs_global = (int64_t)g->npts_gs_local;
+    cp_mpi_sum_int64(&g->npts_gs_global, 1, g->comm);
     if (g->ray_distribution) {
       const int me = cp_mpi_comm_rank(g->comm);
-      *n_local = (int64_t)g->proc2local_rs[me][0][1] *
-                 (int64_t)g->proc2local_rs[me][1][1] *
-                 (int64_t)g->proc2local_rs[me][2][1];
+      g->npts_local = (int64_t)g->proc2local_rs[me][0][1] *
+                      (int64_t)g->proc2local_rs[me][1][1] *
+                      (int64_t)g->proc2local_rs[me][2][1];
     } else {
-      *n_local = (int64_t)g->npts_gs_local;
+      g->npts_local = (int64_t)g->npts_gs_local;
     }
   }
 }

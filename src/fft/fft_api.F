@@ -58,6 +58,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_get_rays_per_process
    PUBLIC :: fft_grid_is_ray_distributed, fft_grid_get_num_pe, fft_grid_has_z0_halfplane, &
              fft_grid_is_blocked_state
+   PUBLIC :: fft_grid_get_npts_gs_global, fft_grid_get_npts_local
    PUBLIC :: fft_grid_get_yzp_max
    PUBLIC :: fft_grid_get_yzp
    PUBLIC :: fft_grid_get_npts_gs_local
@@ -1530,9 +1531,7 @@ CONTAINS
 !> \param ref ...
 ! **************************************************************************************************
    SUBROUTINE fft_grid_create_distributed(fft_grid, fft_size, comm, cell_hmat, use_halfspace, spherical, &
-                                          cutoff, rs_dims, blocked, use_ray, blocked_out, proc_grid, &
-                                          n_gs_local, n_gs_global, n_local, &
-                                          external_local_bounds, ref, fft_usage)
+                                          cutoff, rs_dims, blocked, external_local_bounds, ref, fft_usage)
       TYPE(fft_grid_type), INTENT(INOUT)                 :: fft_grid
       INTEGER, DIMENSION(3), INTENT(IN)                  :: fft_size
       CLASS(mp_comm_type), INTENT(IN)                    :: comm
@@ -1543,27 +1542,20 @@ CONTAINS
       REAL(KIND=dp), INTENT(IN)                          :: cutoff
       INTEGER, DIMENSION(2), INTENT(IN)                  :: rs_dims
       INTEGER, INTENT(IN)                                :: blocked
-      LOGICAL, INTENT(OUT)                               :: use_ray, blocked_out
-      INTEGER, DIMENSION(2), INTENT(OUT)                 :: proc_grid
-      INTEGER, INTENT(OUT)                               :: n_gs_local
-      INTEGER(KIND=int_8), INTENT(OUT)                   :: n_gs_global, n_local
       INTEGER, DIMENSION(2, 3), INTENT(IN), OPTIONAL     :: external_local_bounds
       TYPE(fft_grid_type), INTENT(IN), OPTIONAL          :: ref
       LOGICAL, INTENT(IN)                                :: fft_usage
 
-      INTEGER(C_INT), DIMENSION(2), TARGET               :: rs_dims_c, proc_grid_c
+      INTEGER(C_INT), DIMENSION(2), TARGET               :: rs_dims_c
       INTEGER(C_INT), DIMENSION(2, 3), TARGET            :: external_local_bounds_c
-      INTEGER(C_INT)                                     :: use_ray_c, blocked_c, n_gs_local_c
-      INTEGER(C_INT64_T)                                 :: n_gs_global_c, n_local_c
       TYPE(C_PTR)                                        :: external_local_bounds_ptr, ref_ptr
 
       INTERFACE
          SUBROUTINE fft_grid_create_distributed_c(layout, comm, fft_size, dh_inv, use_halfspace, &
-               spherical, cutoff, rs_dims, external_local_bounds, blocked, ref, use_ray, &
-               blocked_out, proc_grid, n_gs_local, n_gs_global, n_local, fft_usage, &
+               spherical, cutoff, rs_dims, external_local_bounds, blocked, ref, fft_usage, &
                cell_hmat, cell_deth) &
             BIND(C, name="fft_grid_create_distributed_F")
-            IMPORT :: C_INT, C_INT64_T, C_DOUBLE, C_PTR, C_BOOL
+            IMPORT :: C_INT, C_DOUBLE, C_PTR, C_BOOL
             TYPE(C_PTR), INTENT(INOUT) :: layout
             INTEGER(C_INT), VALUE :: comm, blocked
             INTEGER(C_INT), DIMENSION(3), INTENT(IN) :: fft_size
@@ -1573,9 +1565,6 @@ CONTAINS
             REAL(C_DOUBLE), VALUE :: cutoff
             INTEGER(C_INT), DIMENSION(2), INTENT(IN) :: rs_dims
             TYPE(C_PTR), VALUE :: external_local_bounds, ref
-            INTEGER(C_INT), INTENT(OUT) :: use_ray, blocked_out, n_gs_local
-            INTEGER(C_INT), DIMENSION(2), INTENT(OUT) :: proc_grid
-            INTEGER(C_INT64_T), INTENT(OUT) :: n_gs_global, n_local
             LOGICAL(C_BOOL), VALUE :: fft_usage
          END SUBROUTINE fft_grid_create_distributed_c
       END INTERFACE
@@ -1598,20 +1587,11 @@ CONTAINS
                                          INT(fft_size, C_INT), REAL(dh_inv, C_DOUBLE), &
                                          LOGICAL(use_halfspace, C_BOOL), LOGICAL(spherical, C_BOOL), &
                                          REAL(cutoff, C_DOUBLE), rs_dims_c, external_local_bounds_ptr, &
-                                         INT(blocked, C_INT), ref_ptr, use_ray_c, blocked_c, &
-                                         proc_grid_c, n_gs_local_c, n_gs_global_c, n_local_c, &
-                                         LOGICAL(fft_usage, C_BOOL), REAL(cell_hmat, C_DOUBLE), &
-                                         REAL(cell_deth, C_DOUBLE))
+                                         INT(blocked, C_INT), ref_ptr, LOGICAL(fft_usage, C_BOOL), &
+                                         REAL(cell_hmat, C_DOUBLE), REAL(cell_deth, C_DOUBLE))
 
       IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) &
          CPABORT("Grid creation failed")
-
-      use_ray = (use_ray_c /= 0)
-      blocked_out = (blocked_c /= 0)
-      proc_grid = INT(proc_grid_c)
-      n_gs_local = INT(n_gs_local_c)
-      n_gs_global = INT(n_gs_global_c, KIND=int_8)
-      n_local = INT(n_local_c, KIND=int_8)
 
    END SUBROUTINE fft_grid_create_distributed
 
@@ -2143,6 +2123,42 @@ CONTAINS
       CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
       fft_grid_get_npts_gs_local = INT(fft_grid_get_npts_gs_local_c(fft_grid%fft_grid))
    END FUNCTION fft_grid_get_npts_gs_local
+
+! **************************************************************************************************
+!> \brief Global number of g vectors in the C layout.
+! **************************************************************************************************
+   INTEGER(KIND=int_8) FUNCTION fft_grid_get_npts_gs_global(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+
+      INTERFACE
+         INTEGER(C_INT64_T) FUNCTION fft_grid_get_npts_gs_global_c(layout) &
+            BIND(C, name="fft_grid_get_npts_gs_global_F")
+            IMPORT :: C_PTR, C_INT64_T
+            TYPE(C_PTR), VALUE :: layout
+         END FUNCTION fft_grid_get_npts_gs_global_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+      res = INT(fft_grid_get_npts_gs_global_c(fft_grid%fft_grid), KIND=int_8)
+   END FUNCTION fft_grid_get_npts_gs_global
+
+! **************************************************************************************************
+!> \brief Local number of real-space points in the C layout.
+! **************************************************************************************************
+   INTEGER(KIND=int_8) FUNCTION fft_grid_get_npts_local(fft_grid) RESULT(res)
+      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
+
+      INTERFACE
+         INTEGER(C_INT64_T) FUNCTION fft_grid_get_npts_local_c(layout) &
+            BIND(C, name="fft_grid_get_npts_local_F")
+            IMPORT :: C_PTR, C_INT64_T
+            TYPE(C_PTR), VALUE :: layout
+         END FUNCTION fft_grid_get_npts_local_c
+      END INTERFACE
+
+      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
+      res = INT(fft_grid_get_npts_local_c(fft_grid%fft_grid), KIND=int_8)
+   END FUNCTION fft_grid_get_npts_local
 
 ! **************************************************************************************************
 !> \brief Fetch the local index mapping to a reference grid.
