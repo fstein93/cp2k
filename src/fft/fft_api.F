@@ -43,7 +43,7 @@ MODULE fft_api
    PUBLIC :: fft_1d_c2r_local, fft_2d_c2r_local, fft_3d_c2r_local
    PUBLIC :: fft_1d_r2c_local_inplace, fft_2d_r2c_local_inplace, fft_3d_r2c_local_inplace
    PUBLIC :: fft_1d_c2r_local_inplace, fft_2d_c2r_local_inplace, fft_3d_c2r_local_inplace
-   PUBLIC :: fft_grid_type, fft_create_grid, fft_create_grid_from_reference
+   PUBLIC :: fft_grid_type
    PUBLIC :: fft_grid_is_associated
    PUBLIC :: fft_grid_create_distributed, fft_grid_create_local, fft_grid_create_extended_copy
    PUBLIC :: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
@@ -51,40 +51,25 @@ MODULE fft_api
    PUBLIC :: fft_grid_get_dh, fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij
    PUBLIC :: fft_grid_get_orthorhombic
    PUBLIC :: fft_free_grid
-   PUBLIC :: fft_grid_get_npts_global, fft_grid_get_comm
-   PUBLIC :: fft_grid_update_cell, fft_grid_get_cell_info, fft_grid_get_info, fft_grid_set_cell_info
+   PUBLIC :: fft_grid_get_comm
+   PUBLIC :: fft_grid_get_cell_info, fft_grid_get_info, fft_grid_set_cell_info
    PUBLIC :: fft_grid_materialize_g_arrays, fft_grid_change_cell
-   PUBLIC :: fft_grid_get_proc2local_rs, fft_grid_get_proc2local_ms, fft_grid_get_proc2local_gs
+   PUBLIC :: fft_grid_get_proc2local_rs
    PUBLIC :: fft_grid_get_rays_per_process
-   PUBLIC :: fft_grid_get_xy_to_process
-   PUBLIC :: fft_choose_proc_grid
-   PUBLIC :: fft_grid_get_proc_grid
    PUBLIC :: fft_grid_is_ray_distributed, fft_grid_get_num_pe, fft_grid_has_z0_halfplane, &
              fft_grid_is_blocked_state
-   PUBLIC :: fft_grid_prepare_ray_mapping
-   PUBLIC :: fft_grid_generate_g_space
-   PUBLIC :: fft_grid_generate_local_g_space
    PUBLIC :: fft_grid_get_yzp_max
    PUBLIC :: fft_grid_get_yzp
    PUBLIC :: fft_grid_get_npts_gs_local
-   PUBLIC :: fft_grid_get_index_to_g
-   PUBLIC :: fft_grid_get_index_to_fft
-   PUBLIC :: fft_grid_get_gsquared
-   PUBLIC :: fft_grid_get_g_hat, fft_grid_materialize_ghatmap
-   PUBLIC :: fft_grid_compute_g_vectors
-   PUBLIC :: fft_grid_get_local_ghatmap
+   PUBLIC :: fft_grid_materialize_ghatmap
    PUBLIC :: fft_plan_type, fft_create_plan_1d, fft_1d, fft_destroy_plan
    PUBLIC :: fft_3d_fw_with_layout, fft_3d_fw_r2c_with_layout
    PUBLIC :: fft_3d_bw_with_layout, fft_3d_bw_c2r_with_layout
    PUBLIC :: fft_grid_get_local_index_to_ref_grid
-   PUBLIC :: fft_grid_set_yz_mapping
-   PUBLIC :: fft_grid_set_spherical
    PUBLIC :: fft_grid_dim_init_setup, fft_grid_dim_n_for_fft
-   PUBLIC :: fft_grid_dim_n_from_cutoff, fft_grid_dim_bounds_from_n, fft_grid_dim_find_cutoff
-   PUBLIC :: fft_grid_use_ray_distribution, fft_grid_is_blocked
-   PUBLIC :: fft_grid_distribute_g_space
+   PUBLIC :: fft_grid_dim_bounds_from_n, fft_grid_dim_find_cutoff
    PUBLIC :: fft_grid_get_pos_of_x
-   PUBLIC :: fft_grid_get_g0_info, fft_grid_get_ghatmap
+   PUBLIC :: fft_grid_get_ghatmap
 
    ! Keep it synchronized with fft_api_F.c
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_BACKEND_DEFAULT = 1
@@ -1604,77 +1589,6 @@ CONTAINS
    END FUNCTION fft_grid_is_associated
 
 ! **************************************************************************************************
-!> \brief Create a FFT grid layout anew
-!> \param fft_grid ...
-!> \param fft_size ...
-!> \param comm ...
-!> \param dh_inv ...
-!> \param use_halfspace ...
-!> \param cutoff ...
-!> \param pgrid_guess ...
-!> \param external_local_bounds ...
-! **************************************************************************************************
-   SUBROUTINE fft_create_grid(fft_grid, fft_size, comm, dh_inv, use_halfspace, cutoff, pgrid_guess, &
-                              external_local_bounds, use_ray_distribution)
-      TYPE(fft_grid_type), INTENT(INOUT)                 :: fft_grid
-      INTEGER, DIMENSION(3), INTENT(IN)                  :: fft_size
-      CLASS(mp_comm_type), INTENT(IN)                    :: comm
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: dh_inv
-      LOGICAL, INTENT(IN)                                :: use_halfspace
-      REAL(KIND=dp), INTENT(IN)                          :: cutoff
-      INTEGER, DIMENSION(2), INTENT(IN), OPTIONAL        :: pgrid_guess
-      INTEGER, DIMENSION(2, 3), INTENT(IN), OPTIONAL     :: external_local_bounds
-      LOGICAL, INTENT(IN), OPTIONAL                      :: use_ray_distribution
-
-      LOGICAL(C_BOOL)                                    :: use_ray_distribution_c
-      INTEGER(C_INT), DIMENSION(2), TARGET               :: pgrid_guess_c
-      INTEGER(C_INT), DIMENSION(2, 3), TARGET            :: external_local_bounds_c
-      TYPE(C_PTR)                                        :: pgrid_guess_ptr, external_local_bounds_ptr
-
-      INTERFACE
-         SUBROUTINE fft_create_grid_c(layout, comm, fft_size, dh_inv, use_halfspace, cutoff, &
-                                      pgrid_guess, external_local_bounds, use_ray_distribution) &
-            BIND(C, name="fft_create_grid_F")
-            IMPORT :: C_INT, C_DOUBLE, C_PTR, C_BOOL
-            TYPE(C_PTR), INTENT(INOUT) :: layout
-            INTEGER(C_INT), VALUE :: comm
-            INTEGER(C_INT), DIMENSION(3), INTENT(IN) :: fft_size
-            REAL(C_DOUBLE), DIMENSION(3, 3), INTENT(IN) :: dh_inv
-            LOGICAL(C_BOOL), VALUE :: use_halfspace
-            REAL(C_DOUBLE), VALUE :: cutoff
-            TYPE(C_PTR), VALUE :: pgrid_guess
-            TYPE(C_PTR), VALUE :: external_local_bounds
-            LOGICAL(C_BOOL), VALUE :: use_ray_distribution
-         END SUBROUTINE fft_create_grid_c
-      END INTERFACE
-
-      IF (C_ASSOCIATED(fft_grid%fft_grid)) &
-         CPABORT("The grid layout must be unassociated before creation")
-
-      pgrid_guess_ptr = C_NULL_PTR
-      IF (PRESENT(pgrid_guess)) THEN
-         pgrid_guess_c = INT(pgrid_guess, C_INT)
-         pgrid_guess_ptr = C_LOC(pgrid_guess_c)
-      END IF
-
-      external_local_bounds_ptr = C_NULL_PTR
-      IF (PRESENT(external_local_bounds)) THEN
-         external_local_bounds_c = INT(external_local_bounds, C_INT)
-         external_local_bounds_ptr = C_LOC(external_local_bounds_c)
-      END IF
-      use_ray_distribution_c = .FALSE.
-      IF (PRESENT(use_ray_distribution)) use_ray_distribution_c = LOGICAL(use_ray_distribution, C_BOOL)
-
-      CALL fft_create_grid_c(fft_grid%fft_grid, INT(comm%get_handle(), C_INT), INT(fft_size, C_INT), &
-                             REAL(dh_inv, C_DOUBLE), LOGICAL(use_halfspace, C_BOOL), REAL(cutoff, C_DOUBLE), &
-                             pgrid_guess_ptr, external_local_bounds_ptr, use_ray_distribution_c)
-
-      IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) &
-         CPABORT("Grid creation failed")
-
-   END SUBROUTINE fft_create_grid
-
-! **************************************************************************************************
 !> \brief Create and fully distribute a grid layout in one call
 !> \param fft_grid ...
 !> \param fft_size ...
@@ -1825,113 +1739,6 @@ CONTAINS
       CALL fft_grid_create_extended_copy_c(fft_grid%fft_grid, ref%fft_grid)
       IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("Extended grid creation failed")
    END SUBROUTINE fft_grid_create_extended_copy
-
-! **************************************************************************************************
-!> \brief Create a FFT grid layout from a reference grid layout
-!> \param fft_grid ...
-!> \param fft_size ...
-!> \param cutoff ...
-!> \param external_local_bounds ...
-!> \param fft_grid_ref ...
-
-   SUBROUTINE fft_create_grid_from_reference(fft_grid, fft_size, cutoff, external_local_bounds, fft_grid_ref, &
-                                             use_ray_distribution)
-      TYPE(fft_grid_type), INTENT(INOUT)                 :: fft_grid
-      INTEGER, DIMENSION(3), INTENT(IN)                  :: fft_size
-      REAL(KIND=dp), INTENT(IN)                          :: cutoff
-      INTEGER, DIMENSION(2, 3), INTENT(IN), OPTIONAL     :: external_local_bounds
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid_ref
-      LOGICAL, INTENT(IN), OPTIONAL                      :: use_ray_distribution
-
-      LOGICAL(C_BOOL)                                    :: use_ray_distribution_c
-      INTEGER(C_INT), DIMENSION(2, 3), TARGET            :: external_local_bounds_c
-      TYPE(C_PTR)                                        :: external_local_bounds_ptr
-
-      INTERFACE
-         SUBROUTINE fft_create_grid_from_reference_c(layout, fft_size, cutoff, external_local_bounds, layout_ref, &
-                                                     use_ray_distribution) BIND(C, name="fft_create_grid_from_reference_F")
-            IMPORT :: C_INT, C_PTR, C_DOUBLE, C_BOOL
-            TYPE(C_PTR), INTENT(INOUT) :: layout
-            INTEGER(C_INT), DIMENSION(3), INTENT(IN) :: fft_size
-            REAL(C_DOUBLE), VALUE :: cutoff
-            TYPE(C_PTR), VALUE :: external_local_bounds
-            TYPE(C_PTR), VALUE :: layout_ref
-            LOGICAL(C_BOOL), VALUE :: use_ray_distribution
-         END SUBROUTINE fft_create_grid_from_reference_c
-      END INTERFACE
-
-      IF (C_ASSOCIATED(fft_grid%fft_grid)) &
-         CPABORT("The grid layout must be unassociated before creation")
-      IF (.NOT. C_ASSOCIATED(fft_grid_ref%fft_grid)) &
-         CPABORT("The reference grid layout must be associated")
-
-      external_local_bounds_ptr = C_NULL_PTR
-      IF (PRESENT(external_local_bounds)) THEN
-         external_local_bounds_c = INT(external_local_bounds, C_INT)
-         external_local_bounds_ptr = C_LOC(external_local_bounds_c)
-      END IF
-
-      use_ray_distribution_c = .TRUE.
-      IF (PRESENT(use_ray_distribution)) use_ray_distribution_c = LOGICAL(use_ray_distribution, C_BOOL)
-      CALL fft_create_grid_from_reference_c(fft_grid%fft_grid, INT(fft_size, C_INT), REAL(cutoff, C_DOUBLE), &
-                                            external_local_bounds_ptr, fft_grid_ref%fft_grid, use_ray_distribution_c)
-
-      IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) &
-         CPABORT("Grid creation failed")
-
-   END SUBROUTINE fft_create_grid_from_reference
-
-! **************************************************************************************************
-!> \brief Get the number of global points of a grid layout
-!> \param fft_grid ...
-!> \return ...
-! **************************************************************************************************
-   FUNCTION fft_grid_get_npts_global(fft_grid) RESULT(npts_global)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, DIMENSION(3)                              :: npts_global
-
-      INTEGER(C_INT), DIMENSION(3)                       :: npts_global_c
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_npts_global_c(layout, npts_global) &
-            BIND(C, name="fft_grid_get_npts_global_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout
-            INTEGER(C_INT), DIMENSION(*) :: npts_global
-         END SUBROUTINE fft_grid_get_npts_global_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-
-      CALL fft_grid_get_npts_global_c(fft_grid%fft_grid, npts_global_c)
-
-      npts_global = INT(npts_global_c)
-
-   END FUNCTION fft_grid_get_npts_global
-
-! **************************************************************************************************
-!> \brief Update the cell metrics of a grid layout from the inverse cell matrix
-!> \param fft_grid ...
-!> \param cell_h_inv ...
-! **************************************************************************************************
-   SUBROUTINE fft_grid_update_cell(fft_grid, cell_h_inv)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_h_inv
-
-      INTERFACE
-         SUBROUTINE fft_grid_update_cell_c(layout, dh_inv) &
-            BIND(C, name="fft_grid_update_cell_F")
-            IMPORT :: C_PTR, C_DOUBLE
-            TYPE(C_PTR), VALUE :: layout
-            REAL(C_DOUBLE), DIMENSION(*) :: dh_inv
-         END SUBROUTINE fft_grid_update_cell_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-
-      CALL fft_grid_update_cell_c(fft_grid%fft_grid, cell_h_inv)
-
-   END SUBROUTINE fft_grid_update_cell
 
 ! **************************************************************************************************
 !> \brief Set the cell metrics directly from the cell matrix and its inverse
@@ -2275,64 +2082,6 @@ CONTAINS
    END SUBROUTINE fft_grid_get_proc2local_rs
 
 ! **************************************************************************************************
-!> \brief Get the process-to-local-bounds mapping in mixed space
-!> \param fft_grid ...
-!> \param proc2local_ms ...
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_proc2local_ms(fft_grid, proc2local_ms)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, DIMENSION(:, :, 0:), INTENT(OUT)          :: proc2local_ms
-
-      INTEGER(C_INT), DIMENSION(:), TARGET, ALLOCATABLE  :: proc2local_ms_c
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_proc2local_ms_c(layout, proc2local_ms) &
-            BIND(C, name="fft_grid_get_proc2local_ms_F")
-            IMPORT :: C_PTR
-            TYPE(C_PTR), VALUE :: layout
-            TYPE(C_PTR), VALUE :: proc2local_ms
-         END SUBROUTINE fft_grid_get_proc2local_ms_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-
-      ALLOCATE (proc2local_ms_c(0:SIZE(proc2local_ms) - 1))
-      CALL fft_grid_get_proc2local_ms_c(fft_grid%fft_grid, C_LOC(proc2local_ms_c))
-      CALL fft_grid_copy_proc2local(proc2local_ms, proc2local_ms_c)
-      DEALLOCATE (proc2local_ms_c)
-
-   END SUBROUTINE fft_grid_get_proc2local_ms
-
-! **************************************************************************************************
-!> \brief Get the process-to-local-bounds mapping in reciprocal space
-!> \param fft_grid ...
-!> \param proc2local_gs ...
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_proc2local_gs(fft_grid, proc2local_gs)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, DIMENSION(:, :, 0:), INTENT(OUT)          :: proc2local_gs
-
-      INTEGER(C_INT), DIMENSION(:), TARGET, ALLOCATABLE  :: proc2local_gs_c
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_proc2local_gs_c(layout, proc2local_gs) &
-            BIND(C, name="fft_grid_get_proc2local_gs_F")
-            IMPORT :: C_PTR
-            TYPE(C_PTR), VALUE :: layout
-            TYPE(C_PTR), VALUE :: proc2local_gs
-         END SUBROUTINE fft_grid_get_proc2local_gs_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-
-      ALLOCATE (proc2local_gs_c(0:SIZE(proc2local_gs) - 1))
-      CALL fft_grid_get_proc2local_gs_c(fft_grid%fft_grid, C_LOC(proc2local_gs_c))
-      CALL fft_grid_copy_proc2local(proc2local_gs, proc2local_gs_c)
-      DEALLOCATE (proc2local_gs_c)
-
-   END SUBROUTINE fft_grid_get_proc2local_gs
-
-! **************************************************************************************************
 !> \brief Fetch the number of yz rays per process from the FFT grid layout.
 !> \param fft_grid ...
 !> \param nyzray ...
@@ -2363,67 +2112,6 @@ CONTAINS
       DEALLOCATE (nyzray_c)
 
    END FUNCTION fft_grid_get_rays_per_process
-
-! **************************************************************************************************
-!> \brief Choose the Cartesian process grid used for a global grid.
-!> \param fft_size ...
-!> \param number_of_processes ...
-!> \param proc_grid ...
-!> \param pgrid_guess ...
-! **************************************************************************************************
-   SUBROUTINE fft_choose_proc_grid(fft_size, number_of_processes, proc_grid, pgrid_guess)
-      INTEGER, DIMENSION(3), INTENT(IN)                  :: fft_size
-      INTEGER, INTENT(IN)                                :: number_of_processes
-      INTEGER, DIMENSION(2), INTENT(OUT)                 :: proc_grid
-      INTEGER, DIMENSION(2), INTENT(IN), OPTIONAL        :: pgrid_guess
-
-      INTEGER(C_INT), DIMENSION(2), TARGET               :: pgrid_guess_c
-      INTEGER(C_INT), DIMENSION(2)                       :: proc_grid_c
-      TYPE(C_PTR)                                        :: pgrid_guess_ptr
-
-      INTERFACE
-         SUBROUTINE fft_choose_proc_grid_c(npts_global, nprocs, pgrid_guess, proc_grid) &
-            BIND(C, name="fft_choose_proc_grid_F")
-            IMPORT :: C_INT, C_PTR
-            INTEGER(C_INT), DIMENSION(3), INTENT(IN) :: npts_global
-            INTEGER(C_INT), VALUE :: nprocs
-            TYPE(C_PTR), VALUE :: pgrid_guess
-            INTEGER(C_INT), DIMENSION(2), INTENT(OUT) :: proc_grid
-         END SUBROUTINE fft_choose_proc_grid_c
-      END INTERFACE
-
-      pgrid_guess_ptr = C_NULL_PTR
-      IF (PRESENT(pgrid_guess)) THEN
-         pgrid_guess_c = INT(pgrid_guess, C_INT)
-         pgrid_guess_ptr = C_LOC(pgrid_guess_c)
-      END IF
-      CALL fft_choose_proc_grid_c(INT(fft_size, C_INT), INT(number_of_processes, C_INT), &
-                                  pgrid_guess_ptr, proc_grid_c)
-      proc_grid = INT(proc_grid_c)
-   END SUBROUTINE fft_choose_proc_grid
-
-! **************************************************************************************************
-!> \brief Fetch the process grid of a layout.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_proc_grid(fft_grid, proc_grid)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, DIMENSION(2), INTENT(OUT)                 :: proc_grid
-
-      INTEGER(C_INT), DIMENSION(2)                       :: proc_grid_c
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_proc_grid_c(layout, pgrid) &
-            BIND(C, name="fft_grid_get_proc_grid_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout
-            INTEGER(C_INT), DIMENSION(2), INTENT(OUT) :: pgrid
-         END SUBROUTINE fft_grid_get_proc_grid_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      CALL fft_grid_get_proc_grid_c(fft_grid%fft_grid, proc_grid_c)
-      proc_grid = INT(proc_grid_c)
-   END SUBROUTINE fft_grid_get_proc_grid
 
 ! **************************************************************************************************
 !> \brief Query whether a layout is ray-distributed.
@@ -2551,77 +2239,6 @@ CONTAINS
    END FUNCTION fft_grid_get_npts_gs_local
 
 ! **************************************************************************************************
-!> \brief Fetch the local g-vector indices from the C layout.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_index_to_g(fft_grid, index_to_g)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, ALLOCATABLE, DIMENSION(:, :), INTENT(OUT) :: index_to_g
-
-      INTEGER                                            :: i
-      INTEGER(C_INT), ALLOCATABLE, DIMENSION(:), TARGET  :: idx_c
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_index_to_g_c(layout, idx) &
-            BIND(C, name="fft_grid_get_index_to_g_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout
-            INTEGER(C_INT), DIMENSION(*), INTENT(OUT) :: idx
-         END SUBROUTINE fft_grid_get_index_to_g_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      ALLOCATE (index_to_g(3, fft_grid_get_npts_gs_local(fft_grid)))
-      ALLOCATE (idx_c(0:3*SIZE(index_to_g, 2) - 1))
-      CALL fft_grid_get_index_to_g_c(fft_grid%fft_grid, idx_c)
-      DO i = 1, SIZE(index_to_g, 2)
-         index_to_g(1, i) = INT(idx_c(3*(i - 1)))
-         index_to_g(2, i) = INT(idx_c(3*(i - 1) + 1))
-         index_to_g(3, i) = INT(idx_c(3*(i - 1) + 2))
-      END DO
-      DEALLOCATE (idx_c)
-   END SUBROUTINE fft_grid_get_index_to_g
-
-! **************************************************************************************************
-!> \brief Fetch the FFT-space index map for local g vectors.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_index_to_fft(fft_grid, g_hat, index_to_fft)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, DIMENSION(:, :), INTENT(IN), TARGET       :: g_hat
-      INTEGER, ALLOCATABLE, DIMENSION(:, :), INTENT(OUT) :: index_to_fft
-
-      INTEGER                                            :: i, nlocal
-      INTEGER(C_INT), ALLOCATABLE, DIMENSION(:), TARGET  :: g_c, idx_c
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_index_to_fft_c(layout, g_hat, idx) &
-            BIND(C, name="fft_grid_get_index_to_fft_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout
-            INTEGER(C_INT), DIMENSION(*), INTENT(IN) :: g_hat
-            INTEGER(C_INT), DIMENSION(*), INTENT(OUT) :: idx
-         END SUBROUTINE fft_grid_get_index_to_fft_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      nlocal = fft_grid_get_npts_gs_local(fft_grid)
-      CPASSERT(SIZE(g_hat, 1) == 3)
-      CPASSERT(SIZE(g_hat, 2) == nlocal)
-      ALLOCATE (index_to_fft(2, nlocal))
-      ALLOCATE (g_c(0:3*nlocal - 1), idx_c(0:2*nlocal - 1))
-      DO i = 1, nlocal
-         g_c(3*(i - 1)) = INT(g_hat(1, i))
-         g_c(3*(i - 1) + 1) = INT(g_hat(2, i))
-         g_c(3*(i - 1) + 2) = INT(g_hat(3, i))
-      END DO
-      CALL fft_grid_get_index_to_fft_c(fft_grid%fft_grid, g_c, idx_c)
-      DO i = 1, nlocal
-         index_to_fft(1, i) = INT(idx_c(2*(i - 1)))
-         index_to_fft(2, i) = INT(idx_c(2*(i - 1) + 1))
-      END DO
-      DEALLOCATE (g_c, idx_c)
-   END SUBROUTINE fft_grid_get_index_to_fft
-
-! **************************************************************************************************
 !> \brief Fetch the local index mapping to a reference grid.
 ! **************************************************************************************************
    SUBROUTINE fft_grid_get_local_index_to_ref_grid(fft_grid, ref_grid, g_hat, ref_g_hat, index_to_ref)
@@ -2676,115 +2293,6 @@ CONTAINS
       END DO
       DEALLOCATE (g_c, ref_g_c, idx_c)
    END SUBROUTINE fft_grid_get_local_index_to_ref_grid
-
-! **************************************************************************************************
-!> \brief Fetch the local squared g-vector lengths from the C layout.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_gsquared(fft_grid, gsquared)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      REAL(KIND=dp), ALLOCATABLE, DIMENSION(:), INTENT(OUT) :: gsquared
-
-      INTEGER                                            :: i
-      REAL(C_DOUBLE), ALLOCATABLE, DIMENSION(:), TARGET  :: gsq_c
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_gsquared_c(layout, gsq) &
-            BIND(C, name="fft_grid_get_gsquared_F")
-            IMPORT :: C_PTR, C_DOUBLE
-            TYPE(C_PTR), VALUE :: layout
-            REAL(C_DOUBLE), DIMENSION(*), INTENT(OUT) :: gsq
-         END SUBROUTINE fft_grid_get_gsquared_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      ALLOCATE (gsquared(fft_grid_get_npts_gs_local(fft_grid)))
-      ALLOCATE (gsq_c(0:SIZE(gsquared) - 1))
-      CALL fft_grid_get_gsquared_c(fft_grid%fft_grid, gsq_c)
-      DO i = 1, SIZE(gsquared)
-         gsquared(i) = REAL(gsq_c(i - 1), KIND=dp)
-      END DO
-      DEALLOCATE (gsq_c)
-   END SUBROUTINE fft_grid_get_gsquared
-
-! **************************************************************************************************
-!> \brief Fill the shifted integer g-vector indices (3, n) from the C layout.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_g_hat(fft_grid, g_hat)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, DIMENSION(:, :), INTENT(INOUT), TARGET    :: g_hat
-
-      INTEGER                                            :: nlocal
-      INTERFACE
-         SUBROUTINE fft_grid_get_g_hat_c(layout, gh) BIND(C, name="fft_grid_get_g_hat_F")
-            IMPORT :: C_PTR
-            TYPE(C_PTR), VALUE :: layout, gh
-         END SUBROUTINE fft_grid_get_g_hat_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      nlocal = fft_grid_get_npts_gs_local(fft_grid)
-      CPASSERT(SIZE(g_hat, 1) == 3)
-      CPASSERT(SIZE(g_hat, 2) == nlocal)
-      CALL fft_grid_get_g_hat_c(fft_grid%fft_grid, C_LOC(g_hat))
-   END SUBROUTINE fft_grid_get_g_hat
-
-! **************************************************************************************************
-!> \brief Compute Cartesian g-vectors (and optionally |g|^2) from shifted indices.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_compute_g_vectors(g_hat, h_inv, g, gsquared)
-      INTEGER, DIMENSION(:, :), INTENT(IN), TARGET       :: g_hat
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN), TARGET :: h_inv
-      REAL(KIND=dp), DIMENSION(:, :), INTENT(OUT), TARGET :: g
-      REAL(KIND=dp), DIMENSION(:), INTENT(OUT), OPTIONAL, TARGET :: gsquared
-
-      INTEGER                                            :: ng
-      TYPE(C_PTR)                                        :: gsq_ptr
-      INTERFACE
-         SUBROUTINE fft_grid_compute_g_vectors_c(gh, ng, hinv, gout, gsqout) &
-            BIND(C, name="fft_grid_compute_g_vectors_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: gh, hinv, gout, gsqout
-            INTEGER(C_INT), VALUE :: ng
-         END SUBROUTINE fft_grid_compute_g_vectors_c
-      END INTERFACE
-
-      ng = SIZE(g_hat, 2)
-      CPASSERT(SIZE(g_hat, 1) == 3)
-      CPASSERT(SIZE(g, 1) == 3)
-      CPASSERT(SIZE(g, 2) == ng)
-      gsq_ptr = C_NULL_PTR
-      IF (PRESENT(gsquared)) THEN
-         CPASSERT(SIZE(gsquared) == ng)
-         gsq_ptr = C_LOC(gsquared)
-      END IF
-      CALL fft_grid_compute_g_vectors_c(C_LOC(g_hat), INT(ng, C_INT), C_LOC(h_inv), &
-                                        C_LOC(g), gsq_ptr)
-   END SUBROUTINE fft_grid_compute_g_vectors
-
-! **************************************************************************************************
-!> \brief Compute the local g_hatmap (non-distributed) from shifted indices.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_local_ghatmap(npts, g_hat, nmaps, ghatmap)
-      INTEGER, DIMENSION(3), INTENT(IN), TARGET          :: npts
-      INTEGER, DIMENSION(:, :), INTENT(IN), TARGET       :: g_hat
-      INTEGER, INTENT(IN)                                :: nmaps
-      INTEGER, DIMENSION(:, :), INTENT(INOUT), TARGET    :: ghatmap
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_local_ghatmap_c(gh, ng, nmaps, npts, ghm) &
-            BIND(C, name="fft_grid_get_local_ghatmap_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: gh, npts, ghm
-            INTEGER(C_INT), VALUE :: ng, nmaps
-         END SUBROUTINE fft_grid_get_local_ghatmap_c
-      END INTERFACE
-
-      CPASSERT(SIZE(g_hat, 1) == 3)
-      CPASSERT(SIZE(ghatmap, 1) == SIZE(g_hat, 2))
-      CPASSERT(SIZE(ghatmap, 2) == nmaps)
-      CALL fft_grid_get_local_ghatmap_c(C_LOC(g_hat), INT(SIZE(g_hat, 2), C_INT), &
-                                        INT(nmaps, C_INT), C_LOC(npts), C_LOC(ghatmap))
-   END SUBROUTINE fft_grid_get_local_ghatmap
 
 ! **************************************************************************************************
 !> \brief Performs a complex-to-complex 3D FFT using a prepared grid layout.
@@ -2865,162 +2373,6 @@ CONTAINS
       CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
       CALL fft_3d_bw_c2r_with_layout_c(C_LOC(grid_gs), C_LOC(grid_rs), fft_grid%fft_grid)
    END SUBROUTINE fft_3d_bw_c2r_with_layout
-
-! **************************************************************************************************
-!> \brief Generate the local g-space data from the prepared C ray mapping.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_generate_g_space(fft_grid)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-
-      INTEGER(C_INT)                                     :: status
-
-      INTERFACE
-         INTEGER(C_INT) FUNCTION fft_grid_generate_g_space_c(layout) &
-            BIND(C, name="fft_grid_generate_g_space_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout
-         END FUNCTION fft_grid_generate_g_space_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      status = fft_grid_generate_g_space_c(fft_grid%fft_grid)
-      CPASSERT(status == 0)
-   END SUBROUTINE fft_grid_generate_g_space
-
-! **************************************************************************************************
-!> \brief Generate the local g-space data for a serial layout.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_generate_local_g_space(fft_grid)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-
-      INTEGER(C_INT)                                     :: status
-
-      INTERFACE
-         INTEGER(C_INT) FUNCTION fft_grid_generate_local_g_space_c(layout) &
-            BIND(C, name="fft_grid_generate_local_g_space_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout
-         END FUNCTION fft_grid_generate_local_g_space_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      status = fft_grid_generate_local_g_space_c(fft_grid%fft_grid)
-      CPASSERT(status == 0)
-   END SUBROUTINE fft_grid_generate_local_g_space
-
-! **************************************************************************************************
-!> \brief Prepare a provisional ray mapping in the FFT layout.
-!> \param fft_grid ...
-!> \param ref_grid Optional reference layout whose mapping is inherited.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_prepare_ray_mapping(fft_grid, ref_grid)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      TYPE(fft_grid_type), INTENT(IN), OPTIONAL          :: ref_grid
-
-      TYPE(C_PTR)                                        :: ref_ptr
-
-      INTERFACE
-         SUBROUTINE fft_grid_prepare_ray_mapping_c(layout, ref_layout) &
-            BIND(C, name="fft_grid_prepare_ray_mapping_F")
-            IMPORT :: C_PTR
-            TYPE(C_PTR), VALUE :: layout
-            TYPE(C_PTR), VALUE :: ref_layout
-         END SUBROUTINE fft_grid_prepare_ray_mapping_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      ref_ptr = C_NULL_PTR
-      IF (PRESENT(ref_grid)) THEN
-         CPASSERT(C_ASSOCIATED(ref_grid%fft_grid))
-         ref_ptr = ref_grid%fft_grid
-      END IF
-      CALL fft_grid_prepare_ray_mapping_c(fft_grid%fft_grid, ref_ptr)
-   END SUBROUTINE fft_grid_prepare_ray_mapping
-
-! **************************************************************************************************
-!> \brief Tell the layout whether the PW grid uses a spherical cutoff.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_set_spherical(fft_grid, spherical)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      LOGICAL, INTENT(IN)                                :: spherical
-
-      INTERFACE
-         SUBROUTINE fft_grid_set_spherical_c(layout, spherical) &
-            BIND(C, name="fft_grid_set_spherical_F")
-            IMPORT :: C_PTR, C_BOOL
-            TYPE(C_PTR), VALUE :: layout
-            LOGICAL(C_BOOL), VALUE :: spherical
-         END SUBROUTINE fft_grid_set_spherical_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      CALL fft_grid_set_spherical_c(fft_grid%fft_grid, LOGICAL(spherical, C_BOOL))
-   END SUBROUTINE fft_grid_set_spherical
-
-! **************************************************************************************************
-!> \brief Store a yz-ray owner map in the FFT layout.
-!> \param fft_grid ...
-!> \param yz_to_process Owner indexed by (z-1)*ny + (y-1).
-! **************************************************************************************************
-   SUBROUTINE fft_grid_set_yz_mapping(fft_grid, yz_to_process)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, DIMENSION(0:), INTENT(IN), TARGET         :: yz_to_process
-
-      INTEGER                                            :: i
-      INTEGER(C_INT), ALLOCATABLE, DIMENSION(:), TARGET  :: yz_c
-
-      INTERFACE
-         SUBROUTINE fft_grid_set_yz_mapping_c(layout, yz) &
-            BIND(C, name="fft_grid_set_yz_mapping_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout
-            INTEGER(C_INT), DIMENSION(*), INTENT(IN) :: yz
-         END SUBROUTINE fft_grid_set_yz_mapping_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-      ALLOCATE (yz_c(0:SIZE(yz_to_process) - 1))
-      DO i = 0, SIZE(yz_to_process) - 1
-         yz_c(i) = INT(yz_to_process(i))
-      END DO
-      CALL fft_grid_set_yz_mapping_c(fft_grid%fft_grid, yz_c)
-      DEALLOCATE (yz_c)
-   END SUBROUTINE fft_grid_set_yz_mapping
-
-! **************************************************************************************************
-!> \brief Rebuild a layout as a ray distribution using PW grid data.
-
-! **************************************************************************************************
-!> \brief Fetch the map from yz-ray indices to processes.
-!> \param fft_grid ...
-!> \param xy_to_process ...
-!> \return whether the layout provides a ray-distribution map
-! **************************************************************************************************
-   LOGICAL FUNCTION fft_grid_get_xy_to_process(fft_grid, xy_to_process) RESULT(available)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      INTEGER, DIMENSION(0:), INTENT(OUT)                :: xy_to_process
-
-      INTEGER(C_INT)                                     :: status
-      INTEGER(C_INT), ALLOCATABLE, DIMENSION(:)          :: xy_to_process_c
-
-      INTERFACE
-         INTEGER(C_INT) FUNCTION fft_grid_get_xy_to_process_c(layout, xy) &
-            BIND(C, name="fft_grid_get_xy_to_process_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout
-            INTEGER(C_INT), DIMENSION(*), INTENT(OUT) :: xy
-         END FUNCTION fft_grid_get_xy_to_process_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-
-      ALLOCATE (xy_to_process_c(0:SIZE(xy_to_process) - 1))
-      status = fft_grid_get_xy_to_process_c(fft_grid%fft_grid, xy_to_process_c)
-      available = status /= 0
-      IF (available) xy_to_process = INT(xy_to_process_c)
-      DEALLOCATE (xy_to_process_c)
-
-   END FUNCTION fft_grid_get_xy_to_process
 
 ! **************************************************************************************************
 !> \brief Convert the C-side process distribution to one-based local bounds
@@ -3145,26 +2497,6 @@ CONTAINS
    END SUBROUTINE fft_grid_dim_n_for_fft
 
 ! **************************************************************************************************
-!> \brief Grid points needed to accommodate a cutoff.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_dim_n_from_cutoff(hmat, cutoff, n)
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN), TARGET :: hmat
-      REAL(KIND=dp), INTENT(IN)                          :: cutoff
-      INTEGER, DIMENSION(3), INTENT(OUT), TARGET         :: n
-
-      INTERFACE
-         SUBROUTINE fft_grid_dim_n_from_cutoff_c(hmat, cutoff, n) &
-            BIND(C, name="fft_grid_dim_n_from_cutoff_F")
-            IMPORT :: C_PTR, C_DOUBLE
-            TYPE(C_PTR), VALUE :: hmat, n
-            REAL(C_DOUBLE), VALUE :: cutoff
-         END SUBROUTINE fft_grid_dim_n_from_cutoff_c
-      END INTERFACE
-
-      CALL fft_grid_dim_n_from_cutoff_c(C_LOC(hmat), REAL(cutoff, C_DOUBLE), C_LOC(n))
-   END SUBROUTINE fft_grid_dim_n_from_cutoff
-
-! **************************************************************************************************
 !> \brief Bounds that distribute n points evenly around zero.
 ! **************************************************************************************************
    SUBROUTINE fft_grid_dim_bounds_from_n(npts, bounds)
@@ -3239,80 +2571,6 @@ CONTAINS
    END SUBROUTINE fft_grid_dim_init_setup
 
 ! **************************************************************************************************
-!> \brief Decide whether the distributed g-space uses the ray layout.
-! **************************************************************************************************
-   FUNCTION fft_grid_use_ray_distribution(num_pe, pgrid0, pgrid1, spherical, halfspace, &
-                                          blocked_policy) RESULT(use_ray)
-      INTEGER, INTENT(IN)                                :: num_pe, pgrid0, pgrid1, blocked_policy
-      LOGICAL, INTENT(IN)                                :: spherical, halfspace
-      LOGICAL                                            :: use_ray
-
-      INTERFACE
-         LOGICAL(C_BOOL) FUNCTION fft_grid_use_ray_distribution_c(num_pe, pgrid0, pgrid1, &
-                                                                  spherical, halfspace, blocked_policy) &
-            BIND(C, name="fft_grid_use_ray_distribution_F")
-            IMPORT :: C_BOOL, C_INT
-            INTEGER(C_INT), VALUE :: num_pe, pgrid0, pgrid1, blocked_policy
-            LOGICAL(C_BOOL), VALUE :: spherical, halfspace
-         END FUNCTION fft_grid_use_ray_distribution_c
-      END INTERFACE
-
-      IF (fft_grid_use_ray_distribution_c(INT(num_pe, C_INT), INT(pgrid0, C_INT), &
-                                          INT(pgrid1, C_INT), LOGICAL(spherical, C_BOOL), &
-                                          LOGICAL(halfspace, C_BOOL), INT(blocked_policy, C_INT))) THEN
-         use_ray = .TRUE.
-      ELSE
-         use_ray = .FALSE.
-      END IF
-   END FUNCTION fft_grid_use_ray_distribution
-
-! **************************************************************************************************
-!> \brief Decide whether the distributed layout is blocked.
-! **************************************************************************************************
-   FUNCTION fft_grid_is_blocked(blocked_policy, cart0, cart1, num_pe) RESULT(blocked)
-      INTEGER, INTENT(IN)                                :: blocked_policy, cart0, cart1, num_pe
-      LOGICAL                                            :: blocked
-
-      INTERFACE
-         LOGICAL(C_BOOL) FUNCTION fft_grid_is_blocked_c(blocked_policy, cart0, cart1, num_pe) &
-            BIND(C, name="fft_grid_is_blocked_F")
-            IMPORT :: C_BOOL, C_INT
-            INTEGER(C_INT), VALUE :: blocked_policy, cart0, cart1, num_pe
-         END FUNCTION fft_grid_is_blocked_c
-      END INTERFACE
-
-      IF (fft_grid_is_blocked_c(INT(blocked_policy, C_INT), INT(cart0, C_INT), &
-                                INT(cart1, C_INT), INT(num_pe, C_INT))) THEN
-         blocked = .TRUE.
-      ELSE
-         blocked = .FALSE.
-      END IF
-   END FUNCTION fft_grid_is_blocked
-
-! **************************************************************************************************
-!> \brief Generate the g-space distribution and its bookkeeping counts.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_distribute_g_space(fft_grid, is_local_mode, n_gs_local, &
-                                          n_gs_global, n_local)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      LOGICAL, INTENT(IN)                                :: is_local_mode
-      INTEGER, INTENT(OUT), TARGET                       :: n_gs_local
-      INTEGER(KIND=int_8), INTENT(OUT), TARGET           :: n_gs_global, n_local
-
-      INTERFACE
-         SUBROUTINE fft_grid_distribute_g_space_c(layout, is_local_mode, n1, n2, n3) &
-            BIND(C, name="fft_grid_distribute_g_space_F")
-            IMPORT :: C_PTR, C_BOOL
-            TYPE(C_PTR), VALUE :: layout, n1, n2, n3
-            LOGICAL(C_BOOL), VALUE :: is_local_mode
-         END SUBROUTINE fft_grid_distribute_g_space_c
-      END INTERFACE
-
-      CALL fft_grid_distribute_g_space_c(fft_grid%fft_grid, LOGICAL(is_local_mode, C_BOOL), &
-                                         C_LOC(n_gs_local), C_LOC(n_gs_global), C_LOC(n_local))
-   END SUBROUTINE fft_grid_distribute_g_space
-
-! **************************************************************************************************
 !> \brief Fill the real-space x-plane ownership map (pos_of_x).
 ! **************************************************************************************************
    SUBROUTINE fft_grid_get_pos_of_x(fft_grid, num_x, pos_of_x)
@@ -3331,29 +2589,6 @@ CONTAINS
 
       CALL fft_grid_get_pos_of_x_c(fft_grid%fft_grid, INT(num_x, C_INT), C_LOC(pos_of_x))
    END SUBROUTINE fft_grid_get_pos_of_x
-
-! **************************************************************************************************
-!> \brief Report whether G=0 is present and the first non-zero g-vector index.
-! **************************************************************************************************
-   SUBROUTINE fft_grid_get_g0_info(fft_grid, have_g0, first_gne0)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      LOGICAL, INTENT(OUT)                               :: have_g0
-      INTEGER, INTENT(OUT)                               :: first_gne0
-
-      INTEGER(C_INT), TARGET                             :: hg, fg
-
-      INTERFACE
-         SUBROUTINE fft_grid_get_g0_info_c(layout, hg, fg) &
-            BIND(C, name="fft_grid_get_g0_info_F")
-            IMPORT :: C_PTR, C_INT
-            TYPE(C_PTR), VALUE :: layout, hg, fg
-         END SUBROUTINE fft_grid_get_g0_info_c
-      END INTERFACE
-
-      CALL fft_grid_get_g0_info_c(fft_grid%fft_grid, C_LOC(hg), C_LOC(fg))
-      have_g0 = (hg /= 0)
-      first_gne0 = INT(fg)
-   END SUBROUTINE fft_grid_get_g0_info
 
 ! **************************************************************************************************
 !> \brief Fill the PW grid-map (g_hatmap) from the shifted indices.

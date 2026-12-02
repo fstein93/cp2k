@@ -166,10 +166,8 @@ int grid_generate_local_g_space(fft_grid_layout *g);
 int grid_get_yzp_max(const fft_grid_layout *g);
 void grid_get_yzp(const fft_grid_layout *g, int *yzp);
 int grid_get_npts_gs_local(const fft_grid_layout *g);
-void grid_get_index_to_g(const fft_grid_layout *g, int *index_to_g);
 void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
                            int *index_to_fft);
-void grid_get_gsquared(const fft_grid_layout *g, double *gsquared);
 void grid_get_g_hat(const fft_grid_layout *g, int *g_hat);
 void grid_compute_g_vectors(const int *g_hat, const int ng,
                             const double *h_inv, double *g_out,
@@ -185,7 +183,6 @@ void grid_get_local_index_to_ref_grid(fft_grid_layout *g,
                                       const int *g_hat, const int *ref_g_hat,
                                       int *local_index_to_ref_grid);
 
-void grid_set_yz_mapping(fft_grid_layout *g, const int *yz_to_process);
 void grid_set_spherical(fft_grid_layout *g, const bool spherical);
 
 int grid_enable_ray_distribution(fft_grid_layout *g, const int *xy_to_process,
@@ -228,8 +225,6 @@ void grid_create_fft_grid_layout_ex(
  * \brief Print some information on a grid.
  * \author Frederick Stein
  ******************************************************************************/
-void grid_print_grid_layout_info(const fft_grid_layout *layout,
-                                 bool print_distribution);
 
 /*******************************************************************************
  * \brief Create a FFT grid using a reference grid to interact with this grid.
@@ -245,7 +240,6 @@ void grid_create_fft_grid_layout_from_reference(
  * \brief Retains a grid layout.
  * \author Frederick Stein
  ******************************************************************************/
-void grid_retain_fft_grid_layout(fft_grid_layout *fft_grid);
 
 /*******************************************************************************
  * \brief Check whether a shifted index is on the grid.
@@ -343,7 +337,6 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
  * \brief Set the h-matrix of a grid layout.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_grid_set_hmat(fft_grid_layout *fft_grid, const double hmat[3][3]);
 /*******************************************************************************
  * \brief Update the cell metrics of a grid layout from the inverse incremental
  *        cell matrix in Fortran (column-major) convention.
@@ -416,8 +409,6 @@ void grid_dim_init_setup(const double *hmat, const double cutoff,
 bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
                                const int pgrid1, const bool spherical,
                                const bool halfspace, const int blocked_policy);
-bool grid_is_blocked(const int blocked_policy, const int cart0,
-                     const int cart1, const int num_pe);
 void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode,
                              int *n_gs_local, int64_t *n_gs_global,
                              int64_t *n_local);

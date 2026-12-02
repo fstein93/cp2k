@@ -648,63 +648,29 @@ void fft_3d_r2c_local_inplace_F(const int fft_size[3], const int number_of_ffts,
 void fft_3d_c2r_local_inplace_F(const int fft_size[3], const int number_of_ffts,
                                 const bool transpose, double *grid);
 
-void fft_create_grid_F(fft_grid_layout **fft_grid, const int comm_F,
-                       const int npts_global[3], const double dh_inv[3][3],
-                       const bool use_halfspace, const double cutoff,
-                       const int *pgrid_guess, const int *external_local_bounds,
-                       const bool use_ray_distribution);
 
-void fft_create_grid_from_reference_F(fft_grid_layout **fft_grid,
-                                      const int npts_global[3],
-                                      const double cutoff,
-                                      const int *external_local_bounds,
-                                      const fft_grid_layout *fft_grid_ref,
-                                      const bool use_ray_distribution);
 
-void fft_grid_get_npts_global_F(const fft_grid_layout *fft_grid,
-                                int *npts_global);
 
 void fft_grid_get_comm_F(const fft_grid_layout *fft_grid, int *comm_handle);
 
 void fft_grid_get_proc2local_rs_F(const fft_grid_layout *fft_grid,
                                   int *proc2local_rs);
 
-void fft_grid_get_proc2local_ms_F(const fft_grid_layout *fft_grid,
-                                  int *proc2local_ms);
 
-void fft_grid_get_proc2local_gs_F(const fft_grid_layout *fft_grid,
-                                  int *proc2local_gs);
 
-void fft_choose_proc_grid_F(const int npts_global[3],
-                            const int number_of_processes,
-                            const int *pgrid_guess, int proc_grid[2]);
-void fft_grid_get_proc_grid_F(const fft_grid_layout *fft_grid,
-                              int proc_grid[2]);
 int fft_grid_is_ray_distributed_F(const fft_grid_layout *fft_grid);
 
-int fft_grid_generate_g_space_F(fft_grid_layout *fft_grid);
-int fft_grid_generate_local_g_space_F(fft_grid_layout *fft_grid);
 int fft_grid_get_yzp_max_F(const fft_grid_layout *fft_grid);
 void fft_grid_get_yzp_F(const fft_grid_layout *fft_grid, int *yzp);
 int fft_grid_get_npts_gs_local_F(const fft_grid_layout *fft_grid);
-void fft_grid_get_index_to_g_F(const fft_grid_layout *fft_grid,
-                               int *index_to_g);
-void fft_grid_get_index_to_fft_F(const fft_grid_layout *fft_grid,
-                                 const int *g_hat, int *index_to_fft);
-void fft_grid_get_gsquared_F(const fft_grid_layout *fft_grid, double *gsquared);
 void fft_grid_get_local_index_to_ref_grid_F(fft_grid_layout *fft_grid,
                                             const fft_grid_layout *ref,
                                             const int *g_hat,
                                             const int *ref_g_hat,
                                             int *index_to_ref_grid);
 
-void fft_grid_prepare_ray_mapping_F(fft_grid_layout *fft_grid,
-                                    const fft_grid_layout *ref);
 
-void fft_grid_set_spherical_F(fft_grid_layout *fft_grid, const bool spherical);
 
-void fft_grid_set_yz_mapping_F(fft_grid_layout *fft_grid,
-                               const int *yz_to_process);
 
 int fft_grid_enable_ray_distribution_F(fft_grid_layout *fft_grid,
                                        const int *xy_to_process,
@@ -713,8 +679,6 @@ int fft_grid_enable_ray_distribution_F(fft_grid_layout *fft_grid,
 
 int fft_grid_get_rays_per_process_F(const fft_grid_layout *fft_grid, int *rays);
 
-int fft_grid_get_xy_to_process_F(const fft_grid_layout *fft_grid,
-                                 int *xy_to_process);
 
 void fft_free_grid_F(fft_grid_layout *fft_grid);
 
