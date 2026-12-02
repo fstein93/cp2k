@@ -75,7 +75,7 @@ PROGRAM kpoint_lattice_fft_unittest
       CALL offload_set_chosen_device(MOD(mp_comm%mepos, offload_get_device_count()))
    END IF
    CALL check_image_reconstruction(mp_comm)
-   CALL fft_library_init(FFT_LIBRARY_BACKEND_DEFAULT, FFT_LIBRARY_FFTW_MODE_ESTIMATE, .TRUE., .TRUE., "", status)
+   CALL fft_library_init(FFT_LIBRARY_BACKEND_DEFAULT, FFT_LIBRARY_FFTW_MODE_ESTIMATE, .TRUE., .TRUE., "", status, .FALSE.)
    IF (status /= 0) ERROR STOP "FFT library initalization step failed"
 
    nkp_grid = [4, 4, 4]
