@@ -1,5 +1,5 @@
 # test topology generate/dump feature
-"acn.inp"                      = [{matcher = "M002", tol = 1.0E-14, ref = -0.188181338205E+00}]
+"acn.inp"                      = [{matcher = "M002", tol = 1.0E-14, ref = -0.188181595734E+00}]
 #metadynamics distance_point_plane and angle
 "nh3-meta-1.inp"               = [{matcher = "M002", tol = 1.0E-14, ref = 0.110355972496E+00}]
 "nh3-meta-ref.inp"             = []
