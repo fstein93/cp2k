@@ -569,6 +569,92 @@ if(CP2K_USE_ACCEL MATCHES "CUDA")
 
   set(CP2K_USE_CUDA ON)
 
+  # Detect whether MPI can communicate directly on device (CUDA) buffers.
+  if(CP2K_USE_MPI AND NOT CMAKE_CROSSCOMPILING)
+    set(_cp2k_gpu_mpi_dir "${CMAKE_CURRENT_BINARY_DIR}/gpu_aware_mpi_test")
+    set(_cp2k_gpu_mpi_src "${_cp2k_gpu_mpi_dir}/gpu_aware_mpi_test.c")
+    file(MAKE_DIRECTORY "${_cp2k_gpu_mpi_dir}")
+    file(
+      WRITE "${_cp2k_gpu_mpi_src}"
+      [=[
+#include <mpi.h>
+#include <cuda_runtime.h>
+
+int main(int argc, char **argv) {
+  MPI_Init(&argc, &argv);
+  int size = 0;
+  MPI_Comm_size(MPI_COMM_WORLD, &size);
+  double *send = NULL;
+  double *recv = NULL;
+  if (cudaMalloc((void **)&send, sizeof(double)) != cudaSuccess) {
+    MPI_Finalize();
+    return 2;
+  }
+  if (cudaMalloc((void **)&recv, sizeof(double)) != cudaSuccess) {
+    cudaFree(send);
+    MPI_Finalize();
+    return 2;
+  }
+  const double one = 1.0;
+  if (cudaMemcpy(send, &one, sizeof(double), cudaMemcpyHostToDevice) !=
+      cudaSuccess) {
+    cudaFree(send);
+    cudaFree(recv);
+    MPI_Finalize();
+    return 2;
+  }
+  const int rc =
+      MPI_Allreduce(send, recv, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+  double sum = 0.0;
+  cudaMemcpy(&sum, recv, sizeof(double), cudaMemcpyDeviceToHost);
+  cudaFree(send);
+  cudaFree(recv);
+  MPI_Finalize();
+  if (rc != MPI_SUCCESS)
+    return 3;
+  if (sum != (double)size)
+    return 4;
+  return 0;
+}
+]=])
+    try_compile(
+      CP2K_GPU_AWARE_MPI_COMPILES "${_cp2k_gpu_mpi_dir}"
+      SOURCES "${_cp2k_gpu_mpi_src}"
+      LINK_LIBRARIES MPI::MPI_C CUDA::cudart
+      COPY_FILE "${_cp2k_gpu_mpi_dir}/gpu_aware_mpi_test"
+      C_STANDARD 11)
+    if(CP2K_GPU_AWARE_MPI_COMPILES)
+      execute_process(
+        COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
+                ${MPIEXEC_PREFLAGS} "${_cp2k_gpu_mpi_dir}/gpu_aware_mpi_test"
+        RESULT_VARIABLE _cp2k_gpu_mpi_run
+        OUTPUT_VARIABLE _cp2k_gpu_mpi_out
+        ERROR_VARIABLE _cp2k_gpu_mpi_err
+        TIMEOUT 60)
+      if(_cp2k_gpu_mpi_run EQUAL 0)
+        set(CP2K_HAVE_GPU_AWARE_MPI
+            TRUE
+            CACHE INTERNAL "GPU-aware MPI device-pointer test passed")
+      else()
+        set(CP2K_HAVE_GPU_AWARE_MPI
+            FALSE
+            CACHE INTERNAL "GPU-aware MPI device-pointer test failed")
+      endif()
+    else()
+      set(CP2K_HAVE_GPU_AWARE_MPI
+          FALSE
+          CACHE INTERNAL "GPU-aware MPI test did not compile")
+    endif()
+    if(CP2K_HAVE_GPU_AWARE_MPI)
+      message(
+        STATUS "GPU-aware MPI detected (device-pointer communication works)")
+      add_compile_definitions(__USE_GPU_AWARE_MPI)
+    else()
+      message(
+        STATUS "GPU-aware MPI not detected; device-pointer MPI is disabled")
+    endif()
+  endif()
+
   if(CP2K_USE_CUSOLVER_MP)
     find_package(CuSolverMP REQUIRED)
   endif()
