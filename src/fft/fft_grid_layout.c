@@ -26,6 +26,32 @@ static int current_grid_id = 1;
 
 static void build_z0_mirror_maps(fft_grid_layout *g);
 
+static double squared_length_of_g_vector(const int g[3], double h_inv[3][3]);
+static int compare_double(const void *a, const void *b);
+static void sort_g_vectors(fft_grid_layout *my_fft_grid);
+static void setup_proc2local(fft_grid_layout *my_fft_grid,
+                      const int *external_local_bounds);
+static void fft_register_3d(const fft_grid_layout *grid_layout);
+static void fft_choose_proc_grid(const int number_of_processes,
+                          const int npts_global[3], const int *pgrid_guess,
+                          int proc_grid[2]);
+static void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref);
+static void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
+                           int *index_to_fft);
+static void grid_compute_g_vectors(const int *g_hat, const int ng,
+                            const double *h_inv, double *g_out,
+                            double *gsquared_out);
+static void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
+                            const int npts[3], int *ghatmap);
+static int grid_generate_g_space(fft_grid_layout *g);
+static void grid_dim_n_from_cutoff(const double *hmat, const double cutoff,
+                            int n[3]);
+static bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
+                               const int pgrid1, const bool spherical,
+                               const bool halfspace, const int blocked_policy);
+static void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode);
+
+
 /*******************************************************************************
  * \brief Determinant of a 3x3 matrix (row-major).
  ******************************************************************************/
@@ -90,7 +116,6 @@ static void compute_cell_info(fft_cell_info *ci, const int npts_global[3]) {
 // For orthorhombic cells, this is at the order of
 // 3*eps(multiplication)+6*eps(addition) For non-orthorhombic cells, this
 // depends on the cell shape
-const double max_rel_error_for_equivalence_g_squared = 1e-12;
 
 typedef struct {
   double value;
@@ -125,7 +150,7 @@ static inline int reference_shifted_index(const fft_grid_layout *g,
   return convert_c_index_to_shifted_index(c_index, g->npts_global[direction]);
 }
 
-double squared_length_of_g_vector(const int g[3], double h_inv[3][3]) {
+static double squared_length_of_g_vector(const int g[3], double h_inv[3][3]) {
   if (g[0] == 0 && g[1] == 0 && g[2] == 0) {
     return 0.0;
   }
@@ -142,32 +167,13 @@ double squared_length_of_g_vector(const int g[3], double h_inv[3][3]) {
   return length_x * length_x + length_y * length_y + length_z * length_z;
 }
 
-int compare_double(const void *a, const void *b) {
+static int compare_double(const void *a, const void *b) {
   const double a_value = ((const double_index_pair *)a)->value;
   const double b_value = ((const double_index_pair *)b)->value;
   return (a_value > b_value ? 1 : (a_value < b_value ? -1 : 0));
 }
 
-int compare_shell(const void *a, const void *b) {
-  for (int index = 0; index < 3; index++) {
-    const int a_value = ((const int *)a)[index];
-    const int b_value = ((const int *)b)[index];
-    const double max_allowed_error =
-        max_rel_error_for_equivalence_g_squared * fmax(a_value, b_value);
-    if (a_value > b_value + max_allowed_error) {
-      return 1;
-    } else if (a_value + max_allowed_error < b_value) {
-      return -1;
-    }
-  }
-  return 0;
-}
-
-void sort_shell(int (*shell)[3], const int shell_size) {
-  qsort(shell, shell_size, sizeof(int[3]), compare_shell);
-}
-
-void sort_g_vectors(fft_grid_layout *my_fft_grid) {
+static void sort_g_vectors(fft_grid_layout *my_fft_grid) {
   cp_assert(my_fft_grid != NULL);
   cp_assert(my_fft_grid->npts_gs_local >= 0);
 
@@ -301,7 +307,7 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
   fft_stop_timer(handle);
 }
 
-void setup_proc2local(fft_grid_layout *my_fft_grid,
+static void setup_proc2local(fft_grid_layout *my_fft_grid,
                       const int *external_local_bounds) {
   const int number_of_processes = cp_mpi_comm_size(my_fft_grid->comm);
   const int my_process = cp_mpi_comm_rank(my_fft_grid->comm);
@@ -665,7 +671,7 @@ void setup_proc2local(fft_grid_layout *my_fft_grid,
  * \param grid_gs complex data in reciprocal space.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_register_3d(const fft_grid_layout *grid_layout) {
+static void fft_register_3d(const fft_grid_layout *grid_layout) {
 
   ensure_buffer_size(grid_layout->buffer_size);
 
@@ -731,7 +737,7 @@ void fft_register_3d(const fft_grid_layout *grid_layout) {
 /*******************************************************************************
  * \brief Choose the Cartesian process grid exactly as grid creation does.
  ******************************************************************************/
-void fft_choose_proc_grid(const int number_of_processes,
+static void fft_choose_proc_grid(const int number_of_processes,
                           const int npts_global[3], const int *pgrid_guess,
                           int proc_grid[2]) {
   proc_grid[0] = -1;
@@ -1032,13 +1038,9 @@ int grid_enable_ray_distribution(fft_grid_layout *g, const int *xy_to_process,
 }
 
 /*******************************************************************************
- * \brief Finalize the distribution of a provisionally blocked layout.
- ******************************************************************************/
-/*******************************************************************************
  * \brief Prepare a provisional ray-to-process map without building ray plans.
- * The map is refined/committed later by grid_finalize_distribution.
  ******************************************************************************/
-void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
+static void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
   cp_assert(g != NULL);
   const int number_of_processes = cp_mpi_comm_size(g->comm);
   const int n0 = g->npts_global_gspace[0];
@@ -1190,7 +1192,7 @@ int grid_get_npts_gs_local(const fft_grid_layout *g) {
   return g->npts_gs_local;
 }
 
-void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
+static void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
                            int *index_to_fft) {
   cp_assert(g != NULL && g_hat != NULL && index_to_fft != NULL);
   const int nx = g->npts_global[2];
@@ -1343,7 +1345,7 @@ void grid_get_g_hat(const fft_grid_layout *g, int *g_hat) {
  *        h_inv is the Fortran array cell_h_inv(3,3) in column-major order.
  * \author Frederick Stein
  ******************************************************************************/
-void grid_compute_g_vectors(const int *g_hat, const int ng,
+static void grid_compute_g_vectors(const int *g_hat, const int ng,
                             const double *h_inv, double *g_out,
                             double *gsquared_out) {
   cp_assert(g_hat != NULL && h_inv != NULL && g_out != NULL);
@@ -1380,7 +1382,7 @@ void grid_compute_g_vectors(const int *g_hat, const int ng,
  *        local branch. g_hat is Fortran (3, ng); ghatmap is Fortran (ng, nmaps).
  * \author Frederick Stein
  ******************************************************************************/
-void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
+static void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
                             const int npts[3], int *ghatmap) {
   cp_assert(g_hat != NULL && ghatmap != NULL);
   const int nx = npts[0];
@@ -1672,7 +1674,7 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   return 0;
 }
 
-int grid_generate_g_space(fft_grid_layout *g) {
+static int grid_generate_g_space(fft_grid_layout *g) {
   cp_assert(g != NULL);
   g->z0_halfplane = false;
   if (!g->ray_distribution && g->xy_to_process == NULL) {
@@ -1755,21 +1757,6 @@ void grid_set_spherical(fft_grid_layout *g, const bool spherical) {
   g->spherical = spherical;
 }
 
-
-int grid_finalize_distribution(fft_grid_layout *g, const bool use_ray,
-                               const int *xy_to_process, const int nlocal,
-                               const int (*index_to_g)[3],
-                               const double *gsquared) {
-  if (!use_ray) {
-    cp_assert(!g->ray_distribution &&
-              "Blocked finalization requires a blocked layout");
-    return 0;
-  }
-  cp_assert(!g->ray_distribution &&
-            "The layout must be blocked before ray finalization");
-  return grid_enable_ray_distribution(g, xy_to_process, nlocal, index_to_g,
-                                      gsquared);
-}
 
 void grid_create_local_layout(fft_grid_layout **fft_grid,
                               const cp_mpi_comm_t comm,
@@ -2975,13 +2962,12 @@ void grid_materialize_g_arrays(fft_grid_layout *fft_grid) {
   cp_assert(fft_grid->z0_halfplane ==
             (fft_grid->use_halfspace && !fft_grid->fft_usage));
   const int ng = fft_grid->npts_gs_local;
-  if (!fft_grid->g_arrays_materialized || fft_grid->g_arrays_ng != ng) {
+  if (!fft_grid->g_arrays_materialized) {
     free(fft_grid->g_flat);
     free(fft_grid->g_hat_flat);
     fft_grid->g_flat = malloc((size_t)fmax(ng, 1) * 3 * sizeof(double));
     fft_grid->g_hat_flat = malloc((size_t)fmax(ng, 1) * 3 * sizeof(int));
     cp_assert(fft_grid->g_flat != NULL && fft_grid->g_hat_flat != NULL);
-    fft_grid->g_arrays_ng = ng;
   }
   grid_get_g_hat(fft_grid, fft_grid->g_hat_flat);
   if (ng > 0) {
@@ -3029,8 +3015,6 @@ void grid_materialize_ghatmap(fft_grid_layout *fft_grid, const int npts[3]) {
   free(fft_grid->ghatmap);
   fft_grid->ghatmap = malloc((size_t)imax(ng, 1) * (size_t)nmaps * sizeof(int));
   cp_assert(fft_grid->ghatmap != NULL);
-  fft_grid->ghatmap_ng = ng;
-  fft_grid->ghatmap_nmaps = nmaps;
   if (ng > 0)
     grid_get_ghatmap(fft_grid, fft_grid->g_hat_flat, npts, nmaps,
                      fft_grid->ghatmap);
@@ -3039,8 +3023,8 @@ void grid_get_ghatmap_arrays(fft_grid_layout *fft_grid, int **ghatmap, int *ng,
                              int *nmaps) {
   cp_assert(fft_grid != NULL && fft_grid->ghatmap != NULL);
   *ghatmap = fft_grid->ghatmap;
-  *ng = fft_grid->ghatmap_ng;
-  *nmaps = fft_grid->ghatmap_nmaps;
+  *ng = fft_grid->npts_gs_local;
+  *nmaps = fft_grid->use_halfspace ? 2 : 1;
 }
 
 int grid_get_num_pe(const fft_grid_layout *fft_grid) {
@@ -3683,7 +3667,7 @@ void grid_dim_n_for_fft(const int n[3], const bool odd, int out[3]) {
     out[i] = odd ? fft_radix_next_odd(n[i]) : fft_radix_next(n[i]);
 }
 
-void grid_dim_n_from_cutoff(const double *hmat, const double cutoff,
+static void grid_dim_n_from_cutoff(const double *hmat, const double cutoff,
                             int n[3]) {
   const double twopi = 2.0 * acos(-1.0);
   for (int i = 0; i < 3; i++) {
@@ -3791,7 +3775,7 @@ void grid_dim_init_setup(const double *hmat, const double cutoff,
  * blocked_policy: 0 = do_pw_grid_blocked_false, 1 = ..._true, 2 = ..._free.
  * \author Frederick Stein
  ******************************************************************************/
-bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
+static bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
                                const int pgrid1, const bool spherical,
                                const bool halfspace, const int blocked_policy) {
   bool blocked;
@@ -3819,7 +3803,7 @@ bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
  * and global number of g-vectors and the "ngpts_local" count.
  * \author Frederick Stein
  ******************************************************************************/
-void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode) {
+static void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode) {
   cp_assert(g != NULL);
   if (is_local_mode) {
     grid_generate_local_g_space(g);
