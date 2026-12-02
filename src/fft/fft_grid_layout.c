@@ -1688,9 +1688,10 @@ int grid_generate_g_space(fft_grid_layout *g) {
     cp_assert(g->index_to_g != NULL && g->index_to_gsquared != NULL);
     return 0;
   }
-  // Ray-based g-space generation.  All ray-based half-space grids store the
-  // legacy representation: the negative-z half plus only half of the z=0 plane.
-  g->z0_halfplane = g->use_halfspace;
+  // FFT grids keep the complete z=0 plane; only direct-sum grids use the
+  // legacy half z=0 plane.  This matches the reference (FFT_new_backend)
+  // rounding for Fist/SPME.
+  g->z0_halfplane = g->use_halfspace && !g->fft_usage;
   cp_assert(g->xy_to_process != NULL);
   const int n0 = g->npts_global_gspace[0];
   const int n1 = g->npts_global[1];
@@ -2539,11 +2540,10 @@ void grid_create_fft_grid_layout_from_reference(
 
   my_fft_grid->use_halfspace = fft_grid_ref->use_halfspace;
   my_fft_grid->fft_usage = fft_grid_ref->fft_usage;
-  // Ray-based grids and direct g-space-sum-only grids use the legacy half z=0
-  // plane; blocked FFT grids keep the complete z=0 plane.
+  // Only direct g-space-sum-only grids use the legacy half z=0 plane; all
+  // FFT grids (ray or blocked) keep the complete z=0 plane.
   my_fft_grid->z0_halfplane = my_fft_grid->use_halfspace &&
-                              (use_ray_distribution ||
-                               !my_fft_grid->fft_usage);
+                              !my_fft_grid->fft_usage;
   memcpy(my_fft_grid->npts_global, npts_global, 3 * sizeof(int));
   memcpy(my_fft_grid->npts_global_gspace, npts_global, 3 * sizeof(int));
   if (my_fft_grid->use_halfspace)
@@ -3532,7 +3532,9 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
 
   if (grid_layout->use_halfspace) {
     if (grid_layout->ray_distribution) {
-      if (fft_lib_use_gpu_driver()) {
+      // The GPU half-space c2r path is not yet safe (buffer-size assumptions);
+      // use the CPU driver for half-space grids.
+      if (fft_lib_use_gpu_driver() && !grid_layout->use_halfspace) {
         fft_3d_gpu_bw_c2r_ray(
             grid_gs, grid_layout->index_to_ray_pos,
             grid_layout->number_of_positive_gs_points,
@@ -3559,7 +3561,8 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
       }
     } else {
       if (fft_lib_use_gpu_driver() &&
-          grid_layout->number_of_z0_gs_points == 0) {
+          grid_layout->number_of_z0_gs_points == 0 &&
+          !grid_layout->use_halfspace) {
         fft_3d_gpu_bw_c2r_blocked(
             grid_gs, grid_layout->index_to_cart_pos,
             grid_layout->number_of_positive_gs_points, grid_rs,
