@@ -40,7 +40,7 @@ MODULE pw_grids
         fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_is_blocked_state, fft_grid_get_cell_info, &
         fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell, &
-        fft_grid_is_associated, fft_grid_set_cell_info, fft_grid_get_grid_span, &
+        fft_grid_is_associated, fft_grid_get_grid_span, &
         fft_grid_get_spherical, fft_grid_get_cutoff
    USE kinds,                           ONLY: dp,&
                                               int_8
@@ -145,8 +145,6 @@ CONTAINS
 
       TYPE(pw_grid_type), INTENT(IN)                     :: grida, gridb
       LOGICAL                                            :: equal
-
-!------------------------------------------------------------------------------
 
       IF (grida%id_nr == gridb%id_nr) THEN
          equal = .TRUE.
@@ -405,19 +403,19 @@ CONTAINS
       ! ray/blocked decision, creation, ray preparation, g-space distribution,
       ! cell update and g-array materialization).
       IF (PRESENT(ref_grid)) THEN
-         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
+         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
               blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
               external_local_bounds=bounds_local, ref=ref_grid%fft_grid, &
               fft_usage=my_fft_usage)
          pw_grid%reference = ref_grid%id_nr
       ELSE IF (PRESENT(bounds_local)) THEN
-         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
+         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
               blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
               external_local_bounds=bounds_local, fft_usage=my_fft_usage)
       ELSE
-         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_h_inv, &
+         CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
               blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
               fft_usage=my_fft_usage)
@@ -448,7 +446,6 @@ CONTAINS
       pw_grid%first_gne0 = info_first_gne0
 
       CALL pw_grid_update_distribution(pw_grid)
-      CALL fft_grid_set_cell_info(pw_grid%fft_grid, cell_hmat, cell_h_inv, cell_deth)
       CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
                                   pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
 
@@ -464,31 +461,6 @@ CONTAINS
       CALL timestop(handle)
 
    END SUBROUTINE pw_grid_create_extended
-
-
-! **************************************************************************************************
-!> \brief sets up a pw_grid, needs valid bounds as input, it is up to you to
-!>      make sure of it using pw_grid_bounds_from_n
-!> \param cell_h_inv ...
-!> \param pw_grid ...
-!> \param blocked ...
-!> \param ref_grid ...
-!> \param iounit ...
-!> \param use_ray_distribution ...
-!> \par History
-!>      JGH (20-Dec-2000) : Adapted for parallel use
-!>      JGH (28-Feb-2001) : New optional argument fft_usage
-!>      JGH (21-Mar-2001) : Reference grid code
-!>      JGH (21-Mar-2001) : New optional argument symm_usage
-!>      JGH (22-Mar-2001) : Simplify group assignment (mp_comm_dup)
-!>      JGH (21-May-2002) : Remove orthorhombic keyword (code is fast enough)
-!>      JGH (19-Feb-2003) : Negative cutoff can be used for non-spheric grids
-!>      Joost VandeVondele (Feb-2004) : optionally generate pw grids that are commensurate in rs
-!>      JGH (18-Dec-2007) : Refactoring
-!> \author fawzi
-!> \note
-!>      this is the function that should be used in the future
-
 
 ! **************************************************************************************************
 !> \brief Fetch the per-process number of yz rays.
@@ -517,13 +489,6 @@ CONTAINS
       END IF
 
    END SUBROUTINE pw_grid_get_nyzray
-
-! **************************************************************************************************
-!> \brief Number of yz rays on the local process.
-!> \param pw_grid ...
-!> \return ...
-! **************************************************************************************************
-
 
 ! **************************************************************************************************
 !> \brief Output of information on pw_grid
@@ -566,11 +531,6 @@ CONTAINS
          c_vol = c_vol
          c_span = c_span
       END IF
-
-!------------------------------------------------------------------------------
-!
-! Output: All the information of this grid type
-!
 
       IF (pw_grid%para%mode == PW_MODE_LOCAL) THEN
          IF (info > 0) THEN
@@ -740,37 +700,6 @@ CONTAINS
       CPASSERT(ALL(pw_grid%npts_local == expected_bounds(2, :) - expected_bounds(1, :) + 1))
    END SUBROUTINE pw_grid_check_distribution
 
-! **************************************************************************************************
-!> \brief ...
-!> \param pw_grid ...
-!> \param blocked ...
-!> \param use_ray_distribution ...
-
-
-! **************************************************************************************************
-!> \brief ...
-!> \param h_inv ...
-!> \param pw_grid ...
-
-! **************************************************************************************************
-!> \brief Sort g-vectors according to length
-!> \param pw_grid ...
-!> \param ref_grid ...
-!> \par History
-!>      JGH (20-12-2000) : allocate idx, ng = SIZE ( pw_grid % gsq ) the
-!>                         sorting is local and independent from parallelisation
-!>                         WARNING: Global ordering depends now on the number
-!>                                  of cpus.
-!>      JGH (28-02-2001) : check for ordering against reference grid
-!>      JGH (01-05-2001) : sort spherical cutoff grids also within shells
-!>                         reference grids for non-spherical cutoffs
-!>      JGH (20-06-2001) : do not sort non-spherical grids
-!>      JGH (19-02-2003) : Order all grids, this makes subgrids also for
-!>                         non-spherical cutoffs possible
-!>      JGH (21-02-2003) : Introduce gather array for general reference grids
-!> \author apsi
-!>      Christopher Mundy
-! **************************************************************************************************
    SUBROUTINE pw_grid_sort(pw_grid, ref_grid)
 
       ! Argument
@@ -821,7 +750,6 @@ CONTAINS
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
 
       REAL(KIND=dp)                                      :: cell_deth
-      REAL(KIND=dp), DIMENSION(3, 3)                     :: cell_h_inv
 
       cell_deth = ABS(det_3x3(cell_hmat))
       IF (cell_deth < 1.0E-10_dp) THEN
@@ -829,13 +757,12 @@ CONTAINS
                        "An invalid set of cell vectors was specified. "// &
                        "The determinant det(h) is too small")
       END IF
-      cell_h_inv = inv_3x3(cell_hmat)
 
       ! Keep the C layout authoritative: update the cell and recreate the
       ! C-owned g-space arrays, then refresh the Fortran views.
-      CALL fft_grid_change_cell(pw_grid%fft_grid, cell_h_inv, pw_grid%g, pw_grid%gsq, pw_grid%g_hat)
+      CALL fft_grid_change_cell(pw_grid%fft_grid, cell_hmat, &
+                                pw_grid%g, pw_grid%gsq, pw_grid%g_hat)
       CPASSERT(SIZE(pw_grid%gsq) == pw_grid%ngpts_cut_local)
-      CALL fft_grid_set_cell_info(pw_grid%fft_grid, cell_hmat, cell_h_inv, cell_deth)
 
    END SUBROUTINE pw_grid_change
 

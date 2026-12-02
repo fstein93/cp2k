@@ -883,7 +883,8 @@ void fft_grid_create_distributed_F(
     const int *external_local_bounds, const int blocked_policy,
     const fft_grid_layout *ref, int *use_ray, int *blocked_out,
     int proc_grid_out[2], int *n_gs_local, int64_t *n_gs_global,
-    int64_t *n_local, const bool fft_usage) {
+    int64_t *n_local, const bool fft_usage, const double cell_hmat[3][3],
+    const double cell_deth) {
   const cp_mpi_comm_t comm = cp_mpi_comm_f2c(comm_F);
   const int number_of_processes = cp_mpi_comm_size(comm);
   const int npts_c[3] = {npts[2], npts[1], npts[0]};
@@ -929,6 +930,7 @@ void fft_grid_create_distributed_F(
   grid_distribute_g_space(*fft_grid, is_local_mode, n_gs_local, n_gs_global,
                           n_local);
   grid_update_cell_info(*fft_grid, dh_inv);
+  grid_set_cell_info_from_hmat(*fft_grid, cell_hmat, dh_inv, cell_deth);
   grid_materialize_g_arrays(*fft_grid);
 
   *use_ray = ray ? 1 : 0;
@@ -940,14 +942,6 @@ void fft_grid_create_distributed_F(
 
 
 
-
-/*******************************************************************************
- * \brief Set cell metrics directly from the cell matrix and its inverse.
- ******************************************************************************/
-void fft_grid_set_cell_info_F(fft_grid_layout *fft_grid, const double hmat[3][3],
-                              const double h_inv[3][3], const double cell_deth) {
-  grid_set_cell_info_from_hmat(fft_grid, hmat, h_inv, cell_deth);
-}
 
 /*******************************************************************************
  * \brief Get cell metrics in Fortran (column-major) convention.
@@ -1004,9 +998,11 @@ void fft_grid_materialize_g_arrays_F(fft_grid_layout *fft_grid, double **g,
  * \brief Update the cell and recompute the C-owned g-space arrays in place.
  ******************************************************************************/
 void fft_grid_change_cell_F(fft_grid_layout *fft_grid,
-                            const double dh_inv[3][3], double **g,
-                            double **gsq, int **g_hat, int *ng) {
+                            const double dh_inv[3][3],
+                            const double hmat[3][3], const double cell_deth,
+                            double **g, double **gsq, int **g_hat, int *ng) {
   grid_change_cell(fft_grid, dh_inv);
+  grid_set_cell_info_from_hmat(fft_grid, hmat, dh_inv, cell_deth);
   grid_get_g_arrays(fft_grid, g, gsq, g_hat, ng);
 }
 

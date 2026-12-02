@@ -14,6 +14,7 @@ MODULE fft_api
       C_ASSOCIATED, C_BOOL, C_CHAR, C_DOUBLE, C_DOUBLE_COMPLEX, C_F_POINTER, C_FUNLOC, C_FUNPTR, C_INT, &
       C_INT64_T, C_LOC, C_NULL_CHAR, C_NULL_PTR, C_PTR
    USE kinds, ONLY: dp, int_8
+   USE mathlib, ONLY: det_3x3, inv_3x3
    USE message_passing, ONLY: mp_comm_type
 #include "../base/base_uses.f90"
 
@@ -52,7 +53,7 @@ MODULE fft_api
    PUBLIC :: fft_grid_get_orthorhombic
    PUBLIC :: fft_free_grid
    PUBLIC :: fft_grid_get_comm
-   PUBLIC :: fft_grid_get_cell_info, fft_grid_get_info, fft_grid_set_cell_info
+   PUBLIC :: fft_grid_get_cell_info, fft_grid_get_info
    PUBLIC :: fft_grid_materialize_g_arrays, fft_grid_change_cell
    PUBLIC :: fft_grid_get_proc2local_rs
    PUBLIC :: fft_grid_get_rays_per_process
@@ -1608,14 +1609,16 @@ CONTAINS
 !> \param external_local_bounds ...
 !> \param ref ...
 ! **************************************************************************************************
-   SUBROUTINE fft_grid_create_distributed(fft_grid, fft_size, comm, dh_inv, use_halfspace, spherical, &
+   SUBROUTINE fft_grid_create_distributed(fft_grid, fft_size, comm, cell_hmat, use_halfspace, spherical, &
                                           cutoff, rs_dims, blocked, use_ray, blocked_out, proc_grid, &
                                           n_gs_local, n_gs_global, n_local, &
                                           external_local_bounds, ref, fft_usage)
       TYPE(fft_grid_type), INTENT(INOUT)                 :: fft_grid
       INTEGER, DIMENSION(3), INTENT(IN)                  :: fft_size
       CLASS(mp_comm_type), INTENT(IN)                    :: comm
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: dh_inv
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_hmat
+      REAL(KIND=dp), DIMENSION(3, 3)                     :: dh_inv
+      REAL(KIND=dp)                                      :: cell_deth
       LOGICAL, INTENT(IN)                                :: use_halfspace, spherical
       REAL(KIND=dp), INTENT(IN)                          :: cutoff
       INTEGER, DIMENSION(2), INTENT(IN)                  :: rs_dims
@@ -1637,13 +1640,15 @@ CONTAINS
       INTERFACE
          SUBROUTINE fft_grid_create_distributed_c(layout, comm, fft_size, dh_inv, use_halfspace, &
                spherical, cutoff, rs_dims, external_local_bounds, blocked, ref, use_ray, &
-               blocked_out, proc_grid, n_gs_local, n_gs_global, n_local, fft_usage) &
+               blocked_out, proc_grid, n_gs_local, n_gs_global, n_local, fft_usage, &
+               cell_hmat, cell_deth) &
             BIND(C, name="fft_grid_create_distributed_F")
             IMPORT :: C_INT, C_INT64_T, C_DOUBLE, C_PTR, C_BOOL
             TYPE(C_PTR), INTENT(INOUT) :: layout
             INTEGER(C_INT), VALUE :: comm, blocked
             INTEGER(C_INT), DIMENSION(3), INTENT(IN) :: fft_size
-            REAL(C_DOUBLE), DIMENSION(3, 3), INTENT(IN) :: dh_inv
+            REAL(C_DOUBLE), DIMENSION(3, 3), INTENT(IN) :: dh_inv, cell_hmat
+            REAL(C_DOUBLE), VALUE :: cell_deth
             LOGICAL(C_BOOL), VALUE :: use_halfspace, spherical
             REAL(C_DOUBLE), VALUE :: cutoff
             INTEGER(C_INT), DIMENSION(2), INTENT(IN) :: rs_dims
@@ -1667,13 +1672,16 @@ CONTAINS
       IF (PRESENT(ref)) ref_ptr = ref%fft_grid
 
       rs_dims_c = INT(rs_dims, C_INT)
+      dh_inv = inv_3x3(cell_hmat)
+      cell_deth = ABS(det_3x3(cell_hmat))
       CALL fft_grid_create_distributed_c(fft_grid%fft_grid, INT(comm%get_handle(), C_INT), &
                                          INT(fft_size, C_INT), REAL(dh_inv, C_DOUBLE), &
                                          LOGICAL(use_halfspace, C_BOOL), LOGICAL(spherical, C_BOOL), &
                                          REAL(cutoff, C_DOUBLE), rs_dims_c, external_local_bounds_ptr, &
                                          INT(blocked, C_INT), ref_ptr, use_ray_c, blocked_c, &
                                          proc_grid_c, n_gs_local_c, n_gs_global_c, n_local_c, &
-                                         LOGICAL(fft_usage, C_BOOL))
+                                         LOGICAL(fft_usage, C_BOOL), REAL(cell_hmat, C_DOUBLE), &
+                                         REAL(cell_deth, C_DOUBLE))
 
       IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) &
          CPABORT("Grid creation failed")
@@ -1739,35 +1747,6 @@ CONTAINS
       CALL fft_grid_create_extended_copy_c(fft_grid%fft_grid, ref%fft_grid)
       IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("Extended grid creation failed")
    END SUBROUTINE fft_grid_create_extended_copy
-
-! **************************************************************************************************
-!> \brief Set the cell metrics directly from the cell matrix and its inverse
-!> \param fft_grid ...
-!> \param cell_hmat ...
-!> \param cell_h_inv ...
-!> \param cell_deth ...
-! **************************************************************************************************
-   SUBROUTINE fft_grid_set_cell_info(fft_grid, cell_hmat, cell_h_inv, cell_deth)
-      TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_hmat, cell_h_inv
-      REAL(KIND=dp), INTENT(IN)                          :: cell_deth
-
-      INTERFACE
-         SUBROUTINE fft_grid_set_cell_info_c(layout, hmat, h_inv, cell_deth) &
-            BIND(C, name="fft_grid_set_cell_info_F")
-            IMPORT :: C_PTR, C_DOUBLE
-            TYPE(C_PTR), VALUE :: layout
-            REAL(C_DOUBLE), DIMENSION(3, 3), INTENT(IN) :: hmat, h_inv
-            REAL(C_DOUBLE), VALUE :: cell_deth
-         END SUBROUTINE fft_grid_set_cell_info_c
-      END INTERFACE
-
-      CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
-
-      CALL fft_grid_set_cell_info_c(fft_grid%fft_grid, REAL(cell_hmat, C_DOUBLE), &
-                                    REAL(cell_h_inv, C_DOUBLE), REAL(cell_deth, C_DOUBLE))
-
-   END SUBROUTINE fft_grid_set_cell_info
 
 ! **************************************************************************************************
 !> \brief Get cell metrics in the Fortran (column-major) convention
@@ -1991,9 +1970,11 @@ CONTAINS
 !> \param fft_grid ...
 !> \param cell_h_inv ...
 ! **************************************************************************************************
-   SUBROUTINE fft_grid_change_cell(fft_grid, cell_h_inv, g, gsq, g_hat)
+   SUBROUTINE fft_grid_change_cell(fft_grid, cell_hmat, g, gsq, g_hat)
       TYPE(fft_grid_type), INTENT(IN)                    :: fft_grid
-      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_h_inv
+      REAL(KIND=dp), DIMENSION(3, 3), INTENT(IN)         :: cell_hmat
+      REAL(KIND=dp), DIMENSION(3, 3)                     :: cell_h_inv
+      REAL(KIND=dp)                                      :: cell_deth
       REAL(KIND=dp), DIMENSION(:, :), POINTER            :: g
       REAL(KIND=dp), DIMENSION(:), POINTER               :: gsq
       INTEGER, DIMENSION(:, :), POINTER                  :: g_hat
@@ -2002,11 +1983,13 @@ CONTAINS
       TYPE(C_PTR)                                        :: g_ptr, gsq_ptr, g_hat_ptr
 
       INTERFACE
-         SUBROUTINE fft_grid_change_cell_c(layout, dh_inv, g, gsq, ghat, ng) &
+         SUBROUTINE fft_grid_change_cell_c(layout, dh_inv, hmat, cell_deth, g, gsq, ghat, ng) &
             BIND(C, name="fft_grid_change_cell_F")
             IMPORT :: C_PTR, C_DOUBLE, C_INT
             TYPE(C_PTR), VALUE :: layout
             REAL(C_DOUBLE), DIMENSION(*) :: dh_inv
+            REAL(C_DOUBLE), DIMENSION(3, 3), INTENT(IN) :: hmat
+            REAL(C_DOUBLE), VALUE :: cell_deth
             TYPE(C_PTR) :: g, gsq, ghat
             INTEGER(C_INT) :: ng
          END SUBROUTINE fft_grid_change_cell_c
@@ -2014,7 +1997,10 @@ CONTAINS
 
       CPASSERT(C_ASSOCIATED(fft_grid%fft_grid))
 
-      CALL fft_grid_change_cell_c(fft_grid%fft_grid, cell_h_inv, g_ptr, gsq_ptr, g_hat_ptr, ng)
+      cell_h_inv = inv_3x3(cell_hmat)
+      cell_deth = ABS(det_3x3(cell_hmat))
+      CALL fft_grid_change_cell_c(fft_grid%fft_grid, cell_h_inv, cell_hmat, cell_deth, &
+                                  g_ptr, gsq_ptr, g_hat_ptr, ng)
 
       CALL c_f_pointer(g_ptr, g, [3, INT(ng)])
       CALL c_f_pointer(gsq_ptr, gsq, [INT(ng)])
