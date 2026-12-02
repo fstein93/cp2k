@@ -3535,9 +3535,7 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
 
   if (grid_layout->use_halfspace) {
     if (grid_layout->ray_distribution) {
-      // The GPU half-space c2r path is not yet safe (buffer-size assumptions);
-      // use the CPU driver for half-space grids.
-      if (fft_lib_use_gpu_driver() && !grid_layout->use_halfspace) {
+      if (fft_lib_use_gpu_driver()) {
         fft_3d_gpu_bw_c2r_ray(
             grid_gs, grid_layout->index_to_ray_pos,
             grid_layout->number_of_positive_gs_points,
@@ -3564,8 +3562,7 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
       }
     } else {
       if (fft_lib_use_gpu_driver() &&
-          grid_layout->number_of_z0_gs_points == 0 &&
-          !grid_layout->use_halfspace) {
+          grid_layout->number_of_z0_gs_points == 0) {
         fft_3d_gpu_bw_c2r_blocked(
             grid_gs, grid_layout->index_to_cart_pos,
             grid_layout->number_of_positive_gs_points, grid_rs,
