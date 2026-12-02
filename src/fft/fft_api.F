@@ -25,7 +25,7 @@ MODULE fft_api
    CHARACTER(LEN=*), PARAMETER, PRIVATE :: moduleN = 'fft_api'
 
    PUBLIC :: fft_library_init, fft_library_finalize
-   PUBLIC :: fft_library_set_device_mpi
+
    PUBLIC :: fft_print_timing_report
    PUBLIC :: fft_backend_in_use, fft_has_guru_interface
    PUBLIC :: fft_allocate, fft_deallocate
@@ -154,15 +154,18 @@ CONTAINS
 !> \param wisdom_file ...
 !> \author Frederick Stein
 ! **************************************************************************************************
-   SUBROUTINE fft_library_init(backend, planning_mode, use_fft_mpi, use_guru_interface, wisdom_file, status)
+   SUBROUTINE fft_library_init(backend, planning_mode, use_fft_mpi, use_guru_interface, wisdom_file, status, &
+                               use_device_mpi)
       INTEGER, INTENT(IN)                                :: backend, planning_mode
       LOGICAL, INTENT(IN)                                :: use_fft_mpi, use_guru_interface
       CHARACTER(LEN=*), INTENT(IN)                       :: wisdom_file
       INTEGER, INTENT(OUT)                               :: status
+      LOGICAL, INTENT(IN)                                :: use_device_mpi
 
       CHARACTER(KIND=C_CHAR, LEN=1), ALLOCATABLE, &
          DIMENSION(:), TARGET                            :: wisdom_file_c
       INTEGER                                            :: i
+      LOGICAL                                            :: l_device_mpi
       INTERFACE
          INTEGER(C_INT) FUNCTION fft_library_init_c(backend, planning_mode, use_fft_mpi, use_guru_interface, &
                                                     wisdom_file) BIND(C, name="fft_library_init_F")
@@ -172,7 +175,14 @@ CONTAINS
             TYPE(C_PTR), VALUE :: wisdom_file
 
          END FUNCTION fft_library_init_c
+         SUBROUTINE cp_mpi_set_use_g2g_c(flag) BIND(C, name="cp_mpi_set_use_g2g")
+            IMPORT :: C_BOOL
+            LOGICAL(C_BOOL), VALUE :: flag
+         END SUBROUTINE cp_mpi_set_use_g2g_c
       END INTERFACE
+
+      l_device_mpi = use_device_mpi
+      CALL cp_mpi_set_use_g2g_c(LOGICAL(l_device_mpi, C_BOOL))
 
       ALLOCATE (wisdom_file_c(LEN_TRIM(wisdom_file) + 1))
       DO i = 1, LEN_TRIM(wisdom_file)
@@ -186,23 +196,6 @@ CONTAINS
       DEALLOCATE (wisdom_file_c)
 
    END SUBROUTINE fft_library_init
-
-! **************************************************************************************************
-!> \brief Tell the FFT/MPI layer whether GPU-to-GPU (GPU-aware) MPI may be used.
-!> \param use_device_mpi whether device buffers may be passed directly to MPI
-! **************************************************************************************************
-   SUBROUTINE fft_library_set_device_mpi(use_device_mpi)
-      LOGICAL, INTENT(IN)                                :: use_device_mpi
-      INTERFACE
-         SUBROUTINE cp_mpi_set_use_g2g_c(flag) BIND(C, name="cp_mpi_set_use_g2g")
-            IMPORT :: C_BOOL
-            LOGICAL(C_BOOL), VALUE :: flag
-         END SUBROUTINE cp_mpi_set_use_g2g_c
-      END INTERFACE
-
-      CALL cp_mpi_set_use_g2g_c(LOGICAL(use_device_mpi, C_BOOL))
-
-   END SUBROUTINE fft_library_set_device_mpi
 
 ! **************************************************************************************************
 !> \brief Finalize FFT library

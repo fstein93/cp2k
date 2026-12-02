@@ -61,8 +61,7 @@ MODULE environment
                                               fft_backend_in_use,&
                                               fft_has_guru_interface,&
                                               fft_library_finalize,&
-                                              fft_library_init,&
-                                              fft_library_set_device_mpi
+                                              fft_library_init
    USE force_env_types,                 ONLY: multiple_fe_list
    USE gamma,                           ONLY: deallocate_md_ftable
    USE global_types,                    ONLY: global_environment_type
@@ -613,7 +612,7 @@ CONTAINS
       CALL section_vals_val_get(global_section, "DLAF_CHOLESKY_N_MIN", i_val=globenv%dlaf_cholesky_n_min)
       CALL section_vals_val_get(global_section, "PREFERRED_FFT_LIBRARY", i_val=i_fft)
       CALL section_vals_val_get(global_section, "FFT_DEVICE_MPI", l_val=l_fft_device_mpi)
-      CALL fft_library_set_device_mpi(l_fft_device_mpi)
+      globenv%fft_device_mpi = l_fft_device_mpi
       CALL section_vals_val_get(global_section, "PRINT_LEVEL", i_val=print_level)
       CALL section_vals_val_get(global_section, "PROGRAM_NAME", i_val=globenv%prog_name_id)
       CALL section_vals_val_get(global_section, "FFT_POOL_SCRATCH_LIMIT", i_val=globenv%fft_pool_scratch_limit)
@@ -1173,7 +1172,8 @@ CONTAINS
 
       ! Initialize FFT library with the user's preferred FFT library
       CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, .TRUE., &
-                            globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat)
+                            globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat, &
+                            use_device_mpi=globenv%fft_device_mpi)
 
       IF (stat /= 0) THEN
          IF (try_fftw) THEN
@@ -1185,7 +1185,8 @@ CONTAINS
             CPWARN(TRIM(message))
             globenv%default_fft_library = FFT_LIBRARY_BACKEND_FFTW
             CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, .TRUE., &
-                                  globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat)
+                                  globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat, &
+                                  use_device_mpi=globenv%fft_device_mpi)
          END IF
          IF (stat /= 0) THEN
             CPABORT("FFT library FFTW does not work. No FFT library available.")

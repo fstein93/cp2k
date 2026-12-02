@@ -84,6 +84,7 @@ MODULE global_types
       INTEGER :: cusolver_n_min = 0 ! Minimum matrix order for cuSOLVER usage
       LOGICAL :: fftw_wisdom_file_explicit = .FALSE. ! FFTW wisdom file name was specified in the input
       LOGICAL :: fftw_use_guru_interface = .TRUE. ! use the FFTW guru interface when available
+      LOGICAL :: fft_device_mpi = .FALSE. ! allow device buffers to be passed directly to MPI
       LOGICAL :: elpa_qr = .TRUE. ! allow ELPA to use QR during diagonalization
       LOGICAL :: elpa_print = .FALSE. ! if additional information about ELPA diagonalization should be printed
       LOGICAL :: elpa_one_stage = .FALSE. ! enable one-stage ELPA solver
