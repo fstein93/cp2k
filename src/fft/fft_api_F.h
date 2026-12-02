@@ -663,6 +663,8 @@ int fft_grid_is_ray_distributed_F(const fft_grid_layout *fft_grid);
 int fft_grid_get_yzp_max_F(const fft_grid_layout *fft_grid);
 void fft_grid_get_yzp_F(const fft_grid_layout *fft_grid, int *yzp);
 int fft_grid_get_npts_gs_local_F(const fft_grid_layout *fft_grid);
+int64_t fft_grid_get_npts_gs_global_F(const fft_grid_layout *fft_grid);
+int64_t fft_grid_get_npts_local_F(const fft_grid_layout *fft_grid);
 void fft_grid_get_local_index_to_ref_grid_F(fft_grid_layout *fft_grid,
                                             const fft_grid_layout *ref,
                                             const int *g_hat,

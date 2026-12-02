@@ -65,6 +65,9 @@ typedef struct {
   double cutoff;
   // Number of local points in g-space (relevant with ray-distribution)
   int npts_gs_local;
+  // Global number of g-space points and local number of real-space points.
+  int64_t npts_gs_global;
+  int64_t npts_local;
   bool ray_distribution;
   int (*ray_to_xy)[2];
   int *xy_to_ray;
@@ -217,9 +220,10 @@ void grid_create_fft_grid_layout(
 void grid_create_fft_grid_layout_ex(
     fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
     const int npts_global[3], const double dh_inv[3][3],
-    const bool use_halfspace, const double cutoff, const int *pgrid_guess,
-    const int *external_local_bounds, const bool use_ray_distribution,
-    const bool fft_usage);
+    const double hmat[3][3], const double cell_deth, const bool use_halfspace,
+    const bool spherical, const double cutoff, const int rs_dims[2],
+    const int *external_local_bounds,
+    const int blocked_policy, const fft_grid_layout *ref, const bool fft_usage);
 
 /*******************************************************************************
  * \brief Print some information on a grid.
@@ -389,6 +393,9 @@ void grid_get_ghatmap_arrays(fft_grid_layout *fft_grid, int **ghatmap, int *ng,
                              int *nmaps);
 int grid_get_num_pe(const fft_grid_layout *fft_grid);
 bool grid_has_z0_halfplane(const fft_grid_layout *fft_grid);
+bool grid_is_ray_distributed(const fft_grid_layout *fft_grid);
+int64_t grid_get_npts_gs_global(const fft_grid_layout *fft_grid);
+int64_t grid_get_npts_local(const fft_grid_layout *fft_grid);
 
 
 /*******************************************************************************
@@ -409,9 +416,7 @@ void grid_dim_init_setup(const double *hmat, const double cutoff,
 bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
                                const int pgrid1, const bool spherical,
                                const bool halfspace, const int blocked_policy);
-void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode,
-                             int *n_gs_local, int64_t *n_gs_global,
-                             int64_t *n_local);
+void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode);
 void grid_get_pos_of_x(const fft_grid_layout *g, const int num_x,
                        int *pos_of_x);
 

@@ -881,25 +881,9 @@ void fft_grid_create_distributed_F(
     const double dh_inv[3][3], const bool use_halfspace, const bool spherical,
     const double cutoff, const int rs_dims[2],
     const int *external_local_bounds, const int blocked_policy,
-    const fft_grid_layout *ref, int *use_ray, int *blocked_out,
-    int proc_grid_out[2], int *n_gs_local, int64_t *n_gs_global,
-    int64_t *n_local, const bool fft_usage, const double cell_hmat[3][3],
-    const double cell_deth) {
-  const cp_mpi_comm_t comm = cp_mpi_comm_f2c(comm_F);
-  const int number_of_processes = cp_mpi_comm_size(comm);
+    const fft_grid_layout *ref, const bool fft_usage,
+    const double cell_hmat[3][3], const double cell_deth) {
   const int npts_c[3] = {npts[2], npts[1], npts[0]};
-
-  int proc_grid[2];
-  if (ref != NULL) {
-    proc_grid[0] = ref->proc_grid[0];
-    proc_grid[1] = ref->proc_grid[1];
-  } else {
-    fft_choose_proc_grid(number_of_processes, npts_c, rs_dims, proc_grid);
-  }
-
-  const bool ray = grid_use_ray_distribution(
-      number_of_processes, proc_grid[0], proc_grid[1], spherical, use_halfspace,
-      blocked_policy);
 
   int local_bounds[6];
   int *local_bounds_ptr = NULL;
@@ -914,29 +898,9 @@ void fft_grid_create_distributed_F(
   }
 
   grid_create_fft_grid_layout_ex(
-      fft_grid, comm, npts_c,
-      (const double[3][3]){{dh_inv[2][2], dh_inv[2][1], dh_inv[2][0]},
-                           {dh_inv[1][2], dh_inv[1][1], dh_inv[1][0]},
-                           {dh_inv[0][2], dh_inv[0][1], dh_inv[0][0]}},
-      use_halfspace, cutoff, proc_grid, local_bounds_ptr, false, fft_usage);
-  memcpy((*fft_grid)->h_inv_fortran, dh_inv, 9 * sizeof(double));
-  (*fft_grid)->h_inv_fortran_set = true;
-
-  grid_set_spherical(*fft_grid, spherical);
-  if (ray)
-    grid_prepare_ray_mapping(*fft_grid, ref);
-
-  const bool is_local_mode = (number_of_processes == 1);
-  grid_distribute_g_space(*fft_grid, is_local_mode, n_gs_local, n_gs_global,
-                          n_local);
-  grid_update_cell_info(*fft_grid, dh_inv);
-  grid_set_cell_info_from_hmat(*fft_grid, cell_hmat, dh_inv, cell_deth);
-  grid_materialize_g_arrays(*fft_grid);
-
-  *use_ray = ray ? 1 : 0;
-  *blocked_out = (number_of_processes > 1 && !ray) ? 1 : 0;
-  proc_grid_out[0] = proc_grid[0];
-  proc_grid_out[1] = proc_grid[1];
+      fft_grid, cp_mpi_comm_f2c(comm_F), npts_c, dh_inv, cell_hmat, cell_deth,
+      use_halfspace, spherical, cutoff, rs_dims, local_bounds_ptr,
+      blocked_policy, ref, fft_usage);
 }
 
 
@@ -1045,8 +1009,7 @@ void fft_grid_get_proc2local_rs_F(const fft_grid_layout *fft_grid,
  * \brief Query the ray-distribution mode of a layout.
  ******************************************************************************/
 int fft_grid_is_ray_distributed_F(const fft_grid_layout *fft_grid) {
-  cp_assert(fft_grid != NULL);
-  return fft_grid->ray_distribution ? 1 : 0;
+  return grid_is_ray_distributed(fft_grid) ? 1 : 0;
 }
 
 int fft_grid_enable_ray_distribution_F(fft_grid_layout *fft_grid,
@@ -1084,6 +1047,14 @@ void fft_grid_get_yzp_F(const fft_grid_layout *fft_grid, int *yzp) {
 
 int fft_grid_get_npts_gs_local_F(const fft_grid_layout *fft_grid) {
   return grid_get_npts_gs_local(fft_grid);
+}
+
+int64_t fft_grid_get_npts_gs_global_F(const fft_grid_layout *fft_grid) {
+  return grid_get_npts_gs_global(fft_grid);
+}
+
+int64_t fft_grid_get_npts_local_F(const fft_grid_layout *fft_grid) {
+  return grid_get_npts_local(fft_grid);
 }
 
 
