@@ -335,7 +335,7 @@ int fft_test_3d_cartesian(const int npts_global[3], const int test_every) {
     shared(gs_data, fft_grid_layout, nx, ny, nz, npts_global, scale)           \
     reduction(max : max_error)
         for (int index = 0; index < fft_grid_layout->npts_gs_local; index++) {
-          const int *index_g = fft_grid_layout->index_to_g[index];
+          const int *index_g = fft_grid_layout->gspace.index_to_g[index];
           const double complex my_value = gs_data[index];
           const double complex ref_value =
               scale * cexp(-2.0 * I * pi *
@@ -380,7 +380,7 @@ int fft_test_3d_cartesian(const int npts_global[3], const int test_every) {
     shared(gs_data, fft_grid_layout, nx, ny, nz, npts_global)                  \
     reduction(max : max_error)
         for (int index = 0; index < fft_grid_layout->npts_gs_local; index++) {
-          const int *index_g = fft_grid_layout->index_to_g[index];
+          const int *index_g = fft_grid_layout->gspace.index_to_g[index];
           gs_data[index] = cexp(-2.0 * I * pi *
                                 (((double)index_g[0]) * nx / npts_global[0] +
                                  ((double)index_g[1]) * ny / npts_global[1] +
@@ -688,7 +688,7 @@ int fft_test_3d_r2c_cartesian(const int npts_global[3], const int test_every) {
     shared(gs_data, fft_grid_layout, nx, ny, nz, npts_global, scale)           \
     reduction(max : max_error)
         for (int index = 0; index < fft_grid_layout->npts_gs_local; index++) {
-          const int *index_g = fft_grid_layout->index_to_g[index];
+          const int *index_g = fft_grid_layout->gspace.index_to_g[index];
           const double complex my_value = gs_data[index];
           const double complex ref_value =
               scale * cexp(-2.0 * I * pi *
@@ -732,9 +732,9 @@ int fft_test_3d_r2c_cartesian(const int npts_global[3], const int test_every) {
         memset(gs_data, 0, my_number_of_elements_gs * sizeof(double complex));
 
         for (int index = 0; index < my_number_of_elements_gs; index++) {
-          const int mx = fft_grid_layout->index_to_g[index][0];
-          const int my = fft_grid_layout->index_to_g[index][1];
-          const int mz = fft_grid_layout->index_to_g[index][2];
+          const int mx = fft_grid_layout->gspace.index_to_g[index][0];
+          const int my = fft_grid_layout->gspace.index_to_g[index][1];
+          const int mz = fft_grid_layout->gspace.index_to_g[index][2];
           gs_data[index] = cexp(-2.0 * I * pi *
                                 (((double)mx) * nx / npts_global[0] +
                                  ((double)my) * ny / npts_global[1] +
@@ -864,7 +864,7 @@ int fft_test_3d_r2c_cartesian_halfspace(const int npts_global[3],
     shared(gs_data, fft_grid_layout, nx, ny, nz, npts_global, scale,           \
                my_process) reduction(max : max_error)
         for (int index = 0; index < fft_grid_layout->npts_gs_local; index++) {
-          const int *index_g = fft_grid_layout->index_to_g[index];
+          const int *index_g = fft_grid_layout->gspace.index_to_g[index];
           const double complex my_value = gs_data[index];
           const double complex ref_value =
               scale * cexp(-2.0 * I * pi *
@@ -909,9 +909,9 @@ int fft_test_3d_r2c_cartesian_halfspace(const int npts_global[3],
         memset(gs_data, 0, my_number_of_elements_gs * sizeof(double complex));
 
         for (int index = 0; index < my_number_of_elements_gs; index++) {
-          const int mx = fft_grid_layout->index_to_g[index][0];
-          const int my = fft_grid_layout->index_to_g[index][1];
-          const int mz = fft_grid_layout->index_to_g[index][2];
+          const int mx = fft_grid_layout->gspace.index_to_g[index][0];
+          const int my = fft_grid_layout->gspace.index_to_g[index][1];
+          const int mz = fft_grid_layout->gspace.index_to_g[index][2];
           gs_data[index] = cexp(-2.0 * I * pi *
                                 (((double)mx) * nx / npts_global[0] +
                                  ((double)my) * ny / npts_global[1] +
@@ -1043,9 +1043,9 @@ int fft_test_3d_ray(const int npts_global[3], const int npts_global_ref[3],
     shared(fft_grid_layout, npts_global, nx, ny, nz, buffer_2, scale)          \
     reduction(max : max_error)
         for (int index = 0; index < fft_grid_layout->npts_gs_local; index++) {
-          const int index_x = fft_grid_layout->index_to_g[index][0];
-          const int index_y = fft_grid_layout->index_to_g[index][1];
-          const int index_z = fft_grid_layout->index_to_g[index][2];
+          const int index_x = fft_grid_layout->gspace.index_to_g[index][0];
+          const int index_y = fft_grid_layout->gspace.index_to_g[index][1];
+          const int index_z = fft_grid_layout->gspace.index_to_g[index][2];
           const double complex my_value = buffer_2[index];
           const double complex ref_value =
               scale * cexp(-2.0 * I * pi *
@@ -1088,8 +1088,8 @@ int fft_test_3d_ray(const int npts_global[3], const int npts_global_ref[3],
         continue;
       }
       number_of_tests++;
-      const int nx = fft_grid_layout->ray_to_xy[nxy][0];
-      const int ny = fft_grid_layout->ray_to_xy[nxy][1];
+      const int nx = fft_grid_layout->dist.ray_to_xy[nxy][0];
+      const int ny = fft_grid_layout->dist.ray_to_xy[nxy][1];
 
       memset(buffer_2, 0,
              fft_grid_layout->npts_gs_local * sizeof(double complex));
@@ -1097,9 +1097,9 @@ int fft_test_3d_ray(const int npts_global[3], const int npts_global_ref[3],
       if (nxy >= my_ray_offset &&
           nxy < my_ray_offset + fft_grid_layout->rays_per_process[my_process]) {
         for (int index = 0; index < my_number_of_elements_gs; index++) {
-          if (fft_grid_layout->index_to_g[index][0] == nx &&
-              fft_grid_layout->index_to_g[index][1] == ny &&
-              fft_grid_layout->index_to_g[index][2] == nz) {
+          if (fft_grid_layout->gspace.index_to_g[index][0] == nx &&
+              fft_grid_layout->gspace.index_to_g[index][1] == ny &&
+              fft_grid_layout->gspace.index_to_g[index][2] == nz) {
             buffer_2[index] = 1.0;
             break;
           }
@@ -1230,9 +1230,9 @@ int fft_test_3d_r2c_ray(const int npts_global[3], const int npts_global_ref[3],
     shared(fft_grid_layout, npts_global, nx, ny, nz, buffer_2, scale)          \
     reduction(max : max_error)
         for (int index = 0; index < fft_grid_layout->npts_gs_local; index++) {
-          const int index_x = fft_grid_layout->index_to_g[index][0];
-          const int index_y = fft_grid_layout->index_to_g[index][1];
-          const int index_z = fft_grid_layout->index_to_g[index][2];
+          const int index_x = fft_grid_layout->gspace.index_to_g[index][0];
+          const int index_y = fft_grid_layout->gspace.index_to_g[index][1];
+          const int index_z = fft_grid_layout->gspace.index_to_g[index][2];
           const double complex my_value = buffer_2[index];
           const double complex ref_value =
               scale * cexp(-2.0 * I * pi *
@@ -1275,8 +1275,8 @@ int fft_test_3d_r2c_ray(const int npts_global[3], const int npts_global_ref[3],
         continue;
       }
       number_of_tests++;
-      const int nx = fft_grid_layout->ray_to_xy[nxy][0];
-      const int ny = fft_grid_layout->ray_to_xy[nxy][1];
+      const int nx = fft_grid_layout->dist.ray_to_xy[nxy][0];
+      const int ny = fft_grid_layout->dist.ray_to_xy[nxy][1];
 
       memset(buffer_2, 0,
              fft_grid_layout->npts_gs_local * sizeof(double complex));
@@ -1284,9 +1284,9 @@ int fft_test_3d_r2c_ray(const int npts_global[3], const int npts_global_ref[3],
       if (nxy >= my_ray_offset &&
           nxy < my_ray_offset + fft_grid_layout->rays_per_process[my_process]) {
         for (int index = 0; index < my_number_of_elements_gs; index++) {
-          if (fft_grid_layout->index_to_g[index][0] == nx &&
-              fft_grid_layout->index_to_g[index][1] == ny &&
-              fft_grid_layout->index_to_g[index][2] == nz) {
+          if (fft_grid_layout->gspace.index_to_g[index][0] == nx &&
+              fft_grid_layout->gspace.index_to_g[index][1] == ny &&
+              fft_grid_layout->gspace.index_to_g[index][2] == nz) {
             buffer_2[index] = 1.0;
             break;
           }
@@ -1417,9 +1417,9 @@ int fft_test_3d_r2c_ray_halfspace(const int npts_global[3],
     shared(fft_grid_layout, npts_global, nx, ny, nz, buffer_2, scale)          \
     reduction(max : max_error)
         for (int index = 0; index < fft_grid_layout->npts_gs_local; index++) {
-          const int index_x = fft_grid_layout->index_to_g[index][0];
-          const int index_y = fft_grid_layout->index_to_g[index][1];
-          const int index_z = fft_grid_layout->index_to_g[index][2];
+          const int index_x = fft_grid_layout->gspace.index_to_g[index][0];
+          const int index_y = fft_grid_layout->gspace.index_to_g[index][1];
+          const int index_z = fft_grid_layout->gspace.index_to_g[index][2];
           const double complex my_value = buffer_2[index];
           const double complex ref_value =
               scale * cexp(-2.0 * I * pi *
@@ -1468,9 +1468,9 @@ int fft_test_3d_r2c_ray_halfspace(const int npts_global[3],
                fft_grid_layout->npts_gs_local * sizeof(double complex));
 
         for (int index = 0; index < my_number_of_elements_gs; index++) {
-          const int mx = fft_grid_layout->index_to_g[index][0];
-          const int my = fft_grid_layout->index_to_g[index][1];
-          const int mz = fft_grid_layout->index_to_g[index][2];
+          const int mx = fft_grid_layout->gspace.index_to_g[index][0];
+          const int my = fft_grid_layout->gspace.index_to_g[index][1];
+          const int mz = fft_grid_layout->gspace.index_to_g[index][2];
           buffer_2[index] = cexp(-2.0 * I * pi *
                                  (((double)mx) * nx / npts_global[0] +
                                   ((double)my) * ny / npts_global[1] +
