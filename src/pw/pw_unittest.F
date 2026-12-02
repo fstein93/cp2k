@@ -49,7 +49,7 @@ PROGRAM pw_unittest
    TYPE(mp_para_env_type), POINTER                     :: para_env
 
    CALL cp2k_init()
-   CALL fft_library_init(FFT_LIBRARY_BACKEND_DEFAULT, FFT_LIBRARY_FFTW_MODE_ESTIMATE, .TRUE., .TRUE., "", status)
+   CALL fft_library_init(FFT_LIBRARY_BACKEND_DEFAULT, FFT_LIBRARY_FFTW_MODE_ESTIMATE, .TRUE., .TRUE., "", status, .FALSE.)
    IF (status /= 0) ERROR STOP "FFT library initialization failed"
    logger => cp_get_default_logger()
    para_env => logger%para_env

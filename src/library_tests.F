@@ -582,7 +582,7 @@ CONTAINS
          ELSE
             EXIT
          END IF
-         CALL fft_library_init(backends(iall), fftw_plan_type, .TRUE., .TRUE., wisdom_file, status)
+         CALL fft_library_init(backends(iall), fftw_plan_type, .TRUE., .TRUE., wisdom_file, status, .FALSE.)
          IF (status /= 0) CYCLE
          n = 4
          zz = 0.0_dp
@@ -713,7 +713,7 @@ CONTAINS
 
       !..set fft lib
       CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, .TRUE., .TRUE., &
-                            globenv%fftw_wisdom_file_name, status)
+                            globenv%fftw_wisdom_file_name, status, .FALSE.)
       IF (status /= 0) THEN
          CPABORT("Initialization of the FFT library failed!")
       END IF
@@ -828,7 +828,7 @@ CONTAINS
 !..set fft lib
 
       CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, .TRUE., .TRUE., &
-                            globenv%fftw_wisdom_file_name, status)
+                            globenv%fftw_wisdom_file_name, status, .FALSE.)
       IF (status /= 0) THEN
          CPABORT("Initialization of the FFT library failed!")
       END IF

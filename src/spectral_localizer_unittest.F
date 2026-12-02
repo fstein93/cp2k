@@ -404,7 +404,7 @@ CONTAINS
          CALL offload_set_chosen_device(MOD(para_env%mepos, offload_get_device_count()))
       END IF
       CALL dbcsr_init_lib(para_env%get_handle(), io)
-      CALL fft_library_init(FFT_LIBRARY_BACKEND_DEFAULT, FFT_LIBRARY_FFTW_MODE_ESTIMATE, .TRUE., .TRUE., '', status)
+      CALL fft_library_init(FFT_LIBRARY_BACKEND_DEFAULT, FFT_LIBRARY_FFTW_MODE_ESTIMATE, .TRUE., .TRUE., '', status, .FALSE.)
       IF (status /= 0) CPABORT("FFT initalization step failed")
       nr = para_env%num_pe
       nc = 1
