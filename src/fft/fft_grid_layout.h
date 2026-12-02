@@ -22,7 +22,6 @@
 typedef struct {
   // Inverse incremental cell matrix in the convention used for |g|^2
   double dhmat[3][3];
-  double dhmat_inv[3][3];
   double volume;
   double dvolume;
   double dr[3];
@@ -79,7 +78,6 @@ typedef struct {
   int *yzp;
   int yzp_max;
   int *rays_per_process;
-  int my_number_of_rays;
   // maps of index in g-space to g-space vectors
   int (*index_to_g)[3];
   double *index_to_gsquared;
@@ -103,7 +101,6 @@ typedef struct {
   // Number of leading entries in index_to_*_pos that carry a negative
   // g_hat(3) and therefore have to be conjugated when moving between the
   // stored (legacy, n<=0) half and the r2c (+kz) buffer.
-  int number_of_cart_pos_conj;
   int number_of_ray_pos_conj;
   int (*index_to_cart_z0)[2];
   int (*index_to_ray_z0)[2];
@@ -114,8 +111,6 @@ typedef struct {
   cp_mpi_comm_t sub_comm[2];
   int proc_grid[2];
   int proc_coords[2];
-  int proc_grid_internal[4];
-  int proc_coords_internal[4];
   // distributions for each FFT step (real space/mixed-space 1 (rs), mixed space
   // 1/mixed space 2 (ms), mixed-space 2/g-space (gs)) first index is for the
   // process, the second for the coordinate, the third for start (0) / end(1)
@@ -141,14 +136,11 @@ typedef struct {
   bool g_arrays_materialized;
   // True only if FFT plans and execution maps were set up for this layout.
   bool fft_ready;
-  int g_arrays_ng;
   // Raw Fortran inverse cell matrix (column-major bytes) used to derive g.
   double h_inv_fortran[9];
   bool h_inv_fortran_set;
   // C-owned g_hatmap (mapped FFT indices), filled on demand.
   int *ghatmap;
-  int ghatmap_ng;
-  int ghatmap_nmaps;
 } fft_grid_layout;
 
 /*******************************************************************************
@@ -162,21 +154,12 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid);
  * \note If a grid layout was created using use_halfspace, only real-valued
  *grids in real-space can be created from this layout \author Frederick Stein
  ******************************************************************************/
-void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref);
 
-int grid_generate_g_space(fft_grid_layout *g);
 int grid_generate_local_g_space(fft_grid_layout *g);
 int grid_get_yzp_max(const fft_grid_layout *g);
 void grid_get_yzp(const fft_grid_layout *g, int *yzp);
 int grid_get_npts_gs_local(const fft_grid_layout *g);
-void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
-                           int *index_to_fft);
 void grid_get_g_hat(const fft_grid_layout *g, int *g_hat);
-void grid_compute_g_vectors(const int *g_hat, const int ng,
-                            const double *h_inv, double *g_out,
-                            double *gsquared_out);
-void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
-                            const int npts[3], int *ghatmap);
 void grid_get_g0_info(const fft_grid_layout *g, int *have_g0,
                       int *first_gne0);
 void grid_get_ghatmap(const fft_grid_layout *g, const int *g_hat,
@@ -192,9 +175,6 @@ int grid_enable_ray_distribution(fft_grid_layout *g, const int *xy_to_process,
                                  const int nlocal, const int (*index_to_g)[3],
                                  const double *gsquared);
 
-void fft_choose_proc_grid(const int number_of_processes,
-                          const int npts_global[3], const int *pgrid_guess,
-                          int proc_grid[2]);
 
 /*******************************************************************************
  * \brief Create a bookkeeping-only layout for a single-process local grid.
@@ -404,8 +384,6 @@ int64_t grid_get_npts_local(const fft_grid_layout *fft_grid);
  * \author Frederick Stein
  ******************************************************************************/
 void grid_dim_n_for_fft(const int n[3], const bool odd, int out[3]);
-void grid_dim_n_from_cutoff(const double *hmat, const double cutoff,
-                            int n[3]);
 void grid_dim_bounds_from_n(const int npts[3], int *bounds);
 double grid_dim_find_cutoff(const int npts[3], const double *h_inv);
 void grid_dim_init_setup(const double *hmat, const double cutoff,
@@ -413,10 +391,6 @@ void grid_dim_init_setup(const double *hmat, const double cutoff,
                          const bool fft_usage, const int ncommensurate,
                          const int icommensurate, const int *ref_npts,
                          const int *n_orig, int n[3]);
-bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
-                               const int pgrid1, const bool spherical,
-                               const bool halfspace, const int blocked_policy);
-void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode);
 void grid_get_pos_of_x(const fft_grid_layout *g, const int num_x,
                        int *pos_of_x);
 
