@@ -7,6 +7,7 @@
 
 #include "fft_redistribution.h"
 #include "../mpiwrap/cp_mpi.h"
+#include "fft_lib.h"
 #include "fft_timer.h"
 #include "fft_utils.h"
 #if defined(__OFFLOAD_CUDA) || defined(__OFFLOAD_HIP)
@@ -748,48 +749,40 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
                  const int *recv_counts, const int *recv_displacements,
                  const int number_of_processes, const cp_mpi_comm_t comm) {
   (void)number_of_processes;
-#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-  if (!cp_mpi_use_g2g()) {
-    /* Bounce the device buffers through pinned host memory. This is portable
-     * (no reliance on GPU-aware MPI) and correct regardless of how many ranks
-     * share a device. */
-    static double complex *host_send = NULL;
-    static double complex *host_recv = NULL;
-    static size_t host_capacity = 0;
-    size_t send_total = 0, recv_total = 0;
-    for (int p = 0; p < number_of_processes; p++) {
-      const size_t s = (size_t)send_displacements[p] + send_counts[p];
-      const size_t r = (size_t)recv_displacements[p] + recv_counts[p];
-      if (s > send_total)
-        send_total = s;
-      if (r > recv_total)
-        recv_total = r;
-    }
-    const size_t need = send_total > recv_total ? send_total : recv_total;
-    if (need > host_capacity) {
-      if (host_send != NULL)
-        offload_host_free(host_send);
-      if (host_recv != NULL)
-        offload_host_free(host_recv);
-      offload_host_malloc((void **)&host_send, need * sizeof(double complex));
-      offload_host_malloc((void **)&host_recv, need * sizeof(double complex));
-      host_capacity = need;
-    }
-    offloadStream_t stream = (offloadStream_t)fft_gpu_get_stream();
-    offloadMemcpyAsyncDtoH(host_send, send_buffer,
-                           send_total * sizeof(double complex), stream);
-    offloadStreamSynchronize(stream);
-    cp_mpi_alltoallv_double_complex(host_send, send_counts, send_displacements,
-                                    host_recv, recv_counts, recv_displacements,
+#if defined(__USE_GPU_AWARE_MPI)
+  if (cp_mpi_use_g2g()) {
+    /* GPU-aware MPI: hand the device buffers directly to MPI. */
+    cp_mpi_alltoallv_double_complex(send_buffer, send_counts, send_displacements,
+                                    recv_buffer, recv_counts, recv_displacements,
                                     comm);
-    offloadMemcpyAsyncHtoD(recv_buffer, host_recv,
-                           recv_total * sizeof(double complex), stream);
     return;
   }
 #endif
-  cp_mpi_alltoallv_double_complex(send_buffer, send_counts, send_displacements,
-                                  recv_buffer, recv_counts, recv_displacements,
+  /* No GPU-aware MPI (or disabled at runtime): stage the communication through
+   * the host buffers owned by the FFT library. This is portable and correct
+   * regardless of how many ranks share a device. */
+  size_t send_total = 0, recv_total = 0;
+  for (int p = 0; p < number_of_processes; p++) {
+    const size_t s = (size_t)send_displacements[p] + send_counts[p];
+    const size_t r = (size_t)recv_displacements[p] + recv_counts[p];
+    if (s > send_total)
+      send_total = s;
+    if (r > recv_total)
+      recv_total = r;
+  }
+  const size_t need = send_total > recv_total ? send_total : recv_total;
+  ensure_buffer_size((int)need);
+  double complex *host_send = get_buffer_1();
+  double complex *host_recv = get_buffer_2();
+  offloadStream_t stream = (offloadStream_t)fft_gpu_get_stream();
+  offloadMemcpyAsyncDtoH(host_send, send_buffer,
+                         send_total * sizeof(double complex), stream);
+  offloadStreamSynchronize(stream);
+  cp_mpi_alltoallv_double_complex(host_send, send_counts, send_displacements,
+                                  host_recv, recv_counts, recv_displacements,
                                   comm);
+  offloadMemcpyAsyncHtoD(recv_buffer, host_recv,
+                         recv_total * sizeof(double complex), stream);
 }
 
 void collect_y_and_distribute_x_blocked_comm_device(
