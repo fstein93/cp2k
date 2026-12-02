@@ -40,6 +40,7 @@ MODULE pw_grids
         fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
         fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_is_blocked_state, fft_grid_get_cell_info, &
         fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell, &
+        fft_grid_get_npts_gs_local, fft_grid_get_npts_gs_global, fft_grid_get_npts_local, &
         fft_grid_is_associated, fft_grid_get_grid_span, &
         fft_grid_get_spherical, fft_grid_get_cutoff
    USE kinds,                           ONLY: dp,&
@@ -275,9 +276,8 @@ CONTAINS
                                                             my_ncommensurate
       INTEGER, DIMENSION(2)                              :: my_rs_dims
       INTEGER, DIMENSION(3)                              :: n
-      INTEGER, DIMENSION(2)                              :: pgrid
       LOGICAL                                            :: my_fft_usage, my_odd, &
-                                                            my_spherical, use_ray, blocked_used
+                                                            my_spherical, use_ray
       INTEGER                                            :: blocked_local
       INTEGER                                            :: n_gs_local, info_first_gne0, info_grid_span
       INTEGER(KIND=int_8)                                :: n_gs_global, n_local
@@ -405,21 +405,26 @@ CONTAINS
       IF (PRESENT(ref_grid)) THEN
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
-              blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
+              blocked_local, &
               external_local_bounds=bounds_local, ref=ref_grid%fft_grid, &
               fft_usage=my_fft_usage)
          pw_grid%reference = ref_grid%id_nr
       ELSE IF (PRESENT(bounds_local)) THEN
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
-              blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
+              blocked_local, &
               external_local_bounds=bounds_local, fft_usage=my_fft_usage)
       ELSE
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
               my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
-              blocked_local, use_ray, blocked_used, pgrid, n_gs_local, n_gs_global, n_local, &
+              blocked_local, &
               fft_usage=my_fft_usage)
       END IF
+
+      use_ray = fft_grid_is_ray_distributed(pw_grid%fft_grid)
+      n_gs_local = fft_grid_get_npts_gs_local(pw_grid%fft_grid)
+      n_gs_global = fft_grid_get_npts_gs_global(pw_grid%fft_grid)
+      n_local = fft_grid_get_npts_local(pw_grid%fft_grid)
 
       CALL fft_grid_get_comm(pw_grid%fft_grid, pw_grid%para%group)
       IF (pw_grid%para%group%num_pe > 1) THEN
