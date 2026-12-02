@@ -114,7 +114,14 @@ void cp_mpi_init(int *argc, char ***argv, bool use_g2g) {
  * \brief Whether GPU-to-GPU (GPU-aware) MPI has been requested.
  * \author Frederick Stein
  ******************************************************************************/
-bool cp_mpi_use_g2g(void) { return cp_mpi_g2g; }
+bool cp_mpi_use_g2g(void) {
+#if defined(__USE_GPU_AWARE_MPI)
+  return cp_mpi_g2g;
+#else
+  /* Without a GPU-aware MPI, device buffers can never be passed to MPI. */
+  return false;
+#endif
+}
 
 /*******************************************************************************
  * \brief Set whether GPU-to-GPU (GPU-aware) MPI may be used for device buffers.
