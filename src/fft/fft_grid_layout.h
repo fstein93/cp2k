@@ -37,9 +37,8 @@ typedef struct {
  * \author Frederick Stein
  ******************************************************************************/
 typedef struct {
-  // Global number of points and its g-space counterpart
+  // Global number of points
   int npts_global[3];
-  int npts_global_gspace[3];
   // Whether to use only one half of g-space
   // If used, then complex-valued real-space grids are not possible anymore
   bool use_halfspace;
@@ -152,6 +151,13 @@ typedef struct {
     bool h_inv_fortran_set;
   } fft;
 } fft_grid_layout;
+
+/* The g-space point counts are derived from the real-space counts: with
+ * half-space storage only the first half of the x dimension is kept. */
+#define GRID_NPTS_GSPACE(g)                                                    \
+  ((const int[3]){(g)->use_halfspace ? (g)->npts_global[0] / 2 + 1            \
+                                     : (g)->npts_global[0],                   \
+                  (g)->npts_global[1], (g)->npts_global[2]})
 
 /*******************************************************************************
  * \brief Frees a FFT grid.

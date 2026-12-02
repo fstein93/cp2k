@@ -42,7 +42,7 @@ int fft_test_transpose_blocked(const int npts_global[3],
   // For redistribution, the first size is local entirely and taken from g-space
   // as the bounds used here are for the real space before any partial FFT
   const int my_number_of_elements_rs =
-      fft_grid_layout->npts_global_gspace[0] * my_sizes_rs[1] * my_sizes_rs[2];
+      GRID_NPTS_GSPACE(fft_grid_layout)[0] * my_sizes_rs[1] * my_sizes_rs[2];
 
   int (*my_bounds_ms)[2] = fft_grid_layout->proc2local_ms[my_process];
   int my_sizes_ms[3];
@@ -192,9 +192,9 @@ int fft_test_transpose_blocked(const int npts_global[3],
                use_halfspace) collapse(3)
   for (int ny = 0; ny < my_sizes_rs[1]; ny++) {
     for (int nz = 0; nz < my_sizes_rs[2]; nz++) {
-      for (int nx = 0; nx < fft_grid_layout->npts_global_gspace[0]; nx++) {
+      for (int nx = 0; nx < GRID_NPTS_GSPACE(fft_grid_layout)[0]; nx++) {
         buffer_1[(ny * my_sizes_rs[2] + nz) *
-                     fft_grid_layout->npts_global_gspace[0] +
+                     GRID_NPTS_GSPACE(fft_grid_layout)[0] +
                  nx] = ((nx + my_bounds_rs[0][0]) * npts_global[1] +
                         (ny + my_bounds_rs[1][0])) +
                        I * (nz + my_bounds_rs[2][0]);
@@ -275,10 +275,10 @@ int fft_test_transpose_blocked(const int npts_global[3],
                use_halfspace) collapse(3) reduction(max : max_error)
   for (int ny = 0; ny < my_sizes_rs[1]; ny++) {
     for (int nz = 0; nz < my_sizes_rs[2]; nz++) {
-      for (int nx = 0; nx < fft_grid_layout->npts_global_gspace[0]; nx++) {
+      for (int nx = 0; nx < GRID_NPTS_GSPACE(fft_grid_layout)[0]; nx++) {
         const double complex my_value =
             buffer_2[(ny * my_sizes_rs[2] + nz) *
-                         fft_grid_layout->npts_global_gspace[0] +
+                         GRID_NPTS_GSPACE(fft_grid_layout)[0] +
                      nx];
         const double complex ref_value =
             ((nx + my_bounds_rs[0][0]) * npts_global[1] +
@@ -535,7 +535,7 @@ int fft_test_transpose_ray(const int npts_global[3],
   }
 
   memset(buffer_1, 0,
-         fft_grid_ray_layout->npts_global_gspace[2] *
+         GRID_NPTS_GSPACE(fft_grid_ray_layout)[2] *
              fft_grid_ray_layout->rays_per_process[my_process] *
              sizeof(double complex));
   memset(buffer_2, 0, product3(my_sizes_ms_ray) * sizeof(double complex));
@@ -579,7 +579,7 @@ int fft_test_transpose_ray(const int npts_global[3],
       // Check whether there is a ray with the given index pair
       if (fft_grid_ray_layout
               ->xy_to_process[(index_x + my_bounds_ms_ray[0][0]) *
-                                  fft_grid_ray_layout->npts_global_gspace[1] +
+                                  GRID_NPTS_GSPACE(fft_grid_ray_layout)[1] +
                               (index_y + my_bounds_ms_ray[1][0])] >= 0) {
         for (int index_z = 0; index_z < my_sizes_ms_ray[2]; index_z++) {
           const double complex my_value =
@@ -665,7 +665,7 @@ int fft_test_transpose_ray(const int npts_global[3],
 #pragma omp parallel for default(none) collapse(2)                             \
     shared(fft_grid_ray_layout, buffer_2, my_sizes_ms_ray, npts_global,        \
                ray_index_offset, my_process) reduction(max : max_error)
-  for (int index_z = 0; index_z < fft_grid_ray_layout->npts_global_gspace[2];
+  for (int index_z = 0; index_z < GRID_NPTS_GSPACE(fft_grid_ray_layout)[2];
        index_z++) {
     for (int xy_ray = 0;
          xy_ray < fft_grid_ray_layout->rays_per_process[my_process]; xy_ray++) {
