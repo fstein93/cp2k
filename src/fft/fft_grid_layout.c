@@ -1190,10 +1190,6 @@ int grid_get_npts_gs_local(const fft_grid_layout *g) {
   return g->npts_gs_local;
 }
 
-void grid_get_index_to_g(const fft_grid_layout *g, int *index_to_g) {
-  cp_assert(g != NULL && index_to_g != NULL);
-  memcpy(index_to_g, g->index_to_g, (size_t)g->npts_gs_local * sizeof(int[3]));
-}
 void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
                            int *index_to_fft) {
   cp_assert(g != NULL && g_hat != NULL && index_to_fft != NULL);
@@ -1301,11 +1297,6 @@ void grid_get_local_index_to_ref_grid(fft_grid_layout *g,
   free(values);
 }
 
-void grid_get_gsquared(const fft_grid_layout *g, double *gsquared) {
-  cp_assert(g != NULL && gsquared != NULL);
-  memcpy(gsquared, g->index_to_gsquared,
-         (size_t)g->npts_gs_local * sizeof(double));
-}
 
 /*******************************************************************************
  * \brief Computes the shifted integer frequency indices (l, m, n) of all local
@@ -1764,14 +1755,6 @@ void grid_set_spherical(fft_grid_layout *g, const bool spherical) {
   g->spherical = spherical;
 }
 
-void grid_set_yz_mapping(fft_grid_layout *g, const int *yz_to_process) {
-  cp_assert(g != NULL && yz_to_process != NULL);
-  const size_t size = (size_t)g->npts_global[0] * (size_t)g->npts_global[1];
-  free(g->yz_to_process);
-  g->yz_to_process = malloc(size * sizeof(int));
-  cp_assert(g->yz_to_process != NULL);
-  memcpy(g->yz_to_process, yz_to_process, size * sizeof(int));
-}
 
 int grid_finalize_distribution(fft_grid_layout *g, const bool use_ray,
                                const int *xy_to_process, const int nlocal,
@@ -2890,29 +2873,9 @@ void grid_create_fft_grid_layout_from_reference(
   fft_stop_timer(handle);
 }
 
-/*******************************************************************************
- * \brief Retains a grid layout.
- * \author Frederick Stein
- ******************************************************************************/
-void grid_retain_fft_grid_layout(fft_grid_layout *fft_grid) {
-  cp_assert(fft_grid != NULL);
-  cp_assert(fft_grid->ref_counter > 0);
-  fft_grid->ref_counter++;
-}
 
-/*******************************************************************************
- * \brief Set the h-matrix of a grid layout.
- * \author Frederick Stein
- ******************************************************************************/
-void fft_grid_set_hmat(fft_grid_layout *fft_grid, const double hmat[3][3]) {
-  cp_assert(fft_grid != NULL);
-  for (int dir = 0; dir < 3; dir++) {
-    for (int dir2 = 0; dir2 < 3; dir2++) {
-      fft_grid->cell_info.dhmat[dir][dir2] =
-          hmat[dir][dir2] * fft_grid->npts_global[dir2];
-    }
-  }
-}
+
+
 
 /*******************************************************************************
  * \brief Update the cell metrics from the Fortran inverse cell matrix.
@@ -3098,78 +3061,6 @@ bool grid_has_z0_halfplane(const fft_grid_layout *fft_grid) {
   return fft_grid->z0_halfplane;
 }
 
-void grid_print_grid_layout_info(const fft_grid_layout *layout,
-                                 bool print_distribution) {
-  if (cp_mpi_comm_rank(layout->comm) == 0) {
-    fprintf(stdout, "Grid ID: %i\n", layout->grid_id);
-    fprintf(stdout, "Reference Grid ID: %i\n", layout->ref_grid_id);
-    fprintf(stdout, "Global sizes: %i %i %i\n", layout->npts_global[0],
-            layout->npts_global[1], layout->npts_global[2]);
-    for (int dir = 0; dir < 3; dir++)
-      fprintf(stdout, "Grid spacing %i: %f %f %f\n", dir,
-              layout->cell_info.dhmat[dir][0], layout->cell_info.dhmat[dir][1],
-              layout->cell_info.dhmat[dir][2]);
-    fprintf(stdout, "Use half space: %i\n", layout->use_halfspace);
-    fprintf(stdout, "Use ray distribution: %i\n", layout->ray_distribution);
-    fprintf(stdout, "Process grid: %i %i\n", layout->proc_grid[0],
-            layout->proc_grid[1]);
-    if (print_distribution) {
-      for (int process = 0; process < cp_mpi_comm_size(layout->comm);
-           process++) {
-        fprintf(stdout, "Local dimensions RS %i: %i %i/%i %i/%i %i\n", process,
-                layout->proc2local_rs[process][0][0],
-                layout->proc2local_rs[process][0][0] +
-                    layout->proc2local_rs[process][0][1] - 1,
-                layout->proc2local_rs[process][1][0],
-                layout->proc2local_rs[process][1][0] +
-                    layout->proc2local_rs[process][1][1] - 1,
-                layout->proc2local_rs[process][2][0],
-                layout->proc2local_rs[process][2][0] +
-                    layout->proc2local_rs[process][2][1] - 1);
-      }
-      for (int process = 0; process < cp_mpi_comm_size(layout->comm);
-           process++) {
-        fprintf(stdout, "Local dimensions MS %i: %i %i/%i %i/%i %i\n", process,
-                layout->proc2local_ms[process][0][0],
-                layout->proc2local_ms[process][0][0] +
-                    layout->proc2local_ms[process][0][1] - 1,
-                layout->proc2local_ms[process][1][0],
-                layout->proc2local_ms[process][1][0] +
-                    layout->proc2local_ms[process][1][1] - 1,
-                layout->proc2local_ms[process][2][0],
-                layout->proc2local_ms[process][2][0] +
-                    layout->proc2local_ms[process][2][1] - 1);
-      }
-      for (int process = 0; process < cp_mpi_comm_size(layout->comm);
-           process++) {
-        fprintf(stdout, "Local dimensions GS %i: %i %i/%i %i/%i %i\n", process,
-                layout->proc2local_gs[process][0][0],
-                layout->proc2local_gs[process][0][0] +
-                    layout->proc2local_gs[process][0][1] - 1,
-                layout->proc2local_gs[process][1][0],
-                layout->proc2local_gs[process][1][0] +
-                    layout->proc2local_gs[process][1][1] - 1,
-                layout->proc2local_gs[process][2][0],
-                layout->proc2local_gs[process][2][0] +
-                    layout->proc2local_gs[process][2][1] - 1);
-      }
-      if (layout->ray_distribution) {
-        for (int index_x = 0; index_x < layout->npts_global_gspace[0];
-             index_x++) {
-          for (int index_y = 0; index_y < layout->npts_global_gspace[0];
-               index_y++) {
-            fprintf(
-                stdout, "xy-pair %i %i is on process %i\n", index_x, index_y,
-                layout->xy_to_process[index_x * layout->npts_global_gspace[1] +
-                                      index_y]);
-          }
-        }
-      }
-    }
-    fflush(stdout);
-  }
-  cp_mpi_barrier(layout->comm);
-}
 
 /*******************************************************************************
  * \brief Performs a forward 3D-FFT to the sorted format.
@@ -3910,19 +3801,7 @@ bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
   return use_ray;
 }
 
-/*******************************************************************************
- * \brief Whether the distributed layout is blocked (port of the SELECT CASE
- *        in pw_grid_distribute using the cartesian process grid).
- * \author Frederick Stein
- ******************************************************************************/
-bool grid_is_blocked(const int blocked_policy, const int cart0,
-                     const int cart1, const int num_pe) {
-  if (blocked_policy == 0)
-    return false;
-  if (blocked_policy == 1)
-    return true;
-  return !((cart0 == num_pe) && (cart1 == 1));
-}
+
 
 /*******************************************************************************
  * \brief Generate the g-space distribution and the associated bookkeeping

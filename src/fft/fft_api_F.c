@@ -855,69 +855,9 @@ void fft_3d_c2r_local_inplace_F(const int fft_size[3], const int number_of_ffts,
                    grid);
 }
 
-/*******************************************************************************
- * \brief Create a FFT grid layout.
- * \author Frederick Stein
- ******************************************************************************/
-void fft_create_grid_F(fft_grid_layout **fft_grid, const int comm_F,
-                       const int npts_global[3], const double dh_inv[3][3],
-                       const bool use_halfspace, const double cutoff,
-                       const int *pgrid_guess, const int *external_local_bounds,
-                       const bool use_ray_distribution) {
-  int local_bounds[6];
-  int *local_bounds_ptr = NULL;
-  if (external_local_bounds != NULL) {
-    local_bounds_ptr = local_bounds;
-    local_bounds[0] = external_local_bounds[4];
-    local_bounds[1] = external_local_bounds[5];
-    local_bounds[2] = external_local_bounds[2];
-    local_bounds[3] = external_local_bounds[3];
-    local_bounds[4] = external_local_bounds[0];
-    local_bounds[5] = external_local_bounds[1];
-  }
-  grid_create_fft_grid_layout(
-      fft_grid, cp_mpi_comm_f2c(comm_F),
-      (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
-      (const double[3][3]){{dh_inv[2][2], dh_inv[2][1], dh_inv[2][0]},
-                           {dh_inv[1][2], dh_inv[1][1], dh_inv[1][0]},
-                           {dh_inv[0][2], dh_inv[0][1], dh_inv[0][0]}},
-      use_halfspace, cutoff, pgrid_guess, local_bounds_ptr,
-      use_ray_distribution);
-  // Keep the raw Fortran inverse cell matrix so that the C side can derive the
-  // Cartesian g vectors with the exact same bytes as the legacy path.
-  memcpy((*fft_grid)->h_inv_fortran, dh_inv, 9 * sizeof(double));
-  (*fft_grid)->h_inv_fortran_set = true;
-}
 
-/*******************************************************************************
- * \brief Create a FFT grid layout from a reference grid layout.
- * \author Frederick Stein
- ******************************************************************************/
-void fft_create_grid_from_reference_F(fft_grid_layout **fft_grid,
-                                      const int npts_global[3],
-                                      const double cutoff,
-                                      const int *external_local_bounds,
-                                      const fft_grid_layout *fft_grid_ref,
-                                      const bool use_ray_distribution) {
-  cp_assert(fft_grid_ref != NULL);
-  int local_bounds[6];
-  int *local_bounds_ptr = NULL;
-  if (external_local_bounds != NULL) {
-    local_bounds_ptr = local_bounds;
-    local_bounds[0] = external_local_bounds[4];
-    local_bounds[1] = external_local_bounds[5];
-    local_bounds[2] = external_local_bounds[2];
-    local_bounds[3] = external_local_bounds[3];
-    local_bounds[4] = external_local_bounds[0];
-    local_bounds[5] = external_local_bounds[1];
-  }
-  grid_create_fft_grid_layout_from_reference(
-      fft_grid, (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
-      cutoff, local_bounds_ptr, fft_grid_ref, use_ray_distribution);
-  memcpy((*fft_grid)->h_inv_fortran, fft_grid_ref->h_inv_fortran,
-         9 * sizeof(double));
-  (*fft_grid)->h_inv_fortran_set = fft_grid_ref->h_inv_fortran_set;
-}
+
+
 
 /*******************************************************************************
  * \brief Create and fully distribute a grid in one call: process-grid choice,
@@ -997,23 +937,9 @@ void fft_grid_create_distributed_F(
   proc_grid_out[1] = proc_grid[1];
 }
 
-/*******************************************************************************
- * \brief Get the global number of points in each direction.
- * \author Frederick Stein
- ******************************************************************************/
-void fft_grid_get_npts_global_F(const fft_grid_layout *fft_grid,
-                                int *npts_global) {
-  cp_assert(fft_grid != NULL);
-  memcpy(npts_global, fft_grid->npts_global, 3 * sizeof(int));
-}
 
-/*******************************************************************************
- * \brief Update the cell metrics of a grid layout from cell_h_inv.
- ******************************************************************************/
-void fft_grid_update_cell_F(fft_grid_layout *fft_grid,
-                            const double dh_inv[3][3]) {
-  grid_update_cell_info(fft_grid, dh_inv);
-}
+
+
 
 /*******************************************************************************
  * \brief Set cell metrics directly from the cell matrix and its inverse.
@@ -1104,27 +1030,9 @@ void fft_grid_get_proc2local_rs_F(const fft_grid_layout *fft_grid,
          6 * cp_mpi_comm_size(fft_grid->comm) * sizeof(int));
 }
 
-/*******************************************************************************
- * \brief Get the process-to-local-bounds mapping in mixed space.
- * \author Frederick Stein
- ******************************************************************************/
-void fft_grid_get_proc2local_ms_F(const fft_grid_layout *fft_grid,
-                                  int *proc2local_ms) {
-  cp_assert(fft_grid != NULL);
-  memcpy(proc2local_ms, fft_grid->proc2local_ms,
-         6 * cp_mpi_comm_size(fft_grid->comm) * sizeof(int));
-}
 
-/*******************************************************************************
- * \brief Get the process-to-local-bounds mapping in reciprocal space.
- * \author Frederick Stein
- ******************************************************************************/
-void fft_grid_get_proc2local_gs_F(const fft_grid_layout *fft_grid,
-                                  int *proc2local_gs) {
-  cp_assert(fft_grid != NULL);
-  memcpy(proc2local_gs, fft_grid->proc2local_gs,
-         6 * cp_mpi_comm_size(fft_grid->comm) * sizeof(int));
-}
+
+
 
 /*******************************************************************************
  * \brief Fetch the number of yz rays per process from the FFT grid layout.
@@ -1133,27 +1041,9 @@ void fft_grid_get_proc2local_gs_F(const fft_grid_layout *fft_grid,
  * \return whether the layout provides a ray distribution.
  ******************************************************************************/
 
-/*******************************************************************************
- * \brief Choose the process grid used for a given global grid.
- ******************************************************************************/
-void fft_choose_proc_grid_F(const int npts_global[3],
-                            const int number_of_processes,
-                            const int *pgrid_guess, int proc_grid[2]) {
-  fft_choose_proc_grid(
-      number_of_processes,
-      (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
-      pgrid_guess, proc_grid);
-}
 
-/*******************************************************************************
- * \brief Fetch the process grid of a layout.
- ******************************************************************************/
-void fft_grid_get_proc_grid_F(const fft_grid_layout *fft_grid,
-                              int proc_grid[2]) {
-  cp_assert(fft_grid != NULL);
-  proc_grid[0] = fft_grid->proc_grid[0];
-  proc_grid[1] = fft_grid->proc_grid[1];
-}
+
+
 
 /*******************************************************************************
  * \brief Query the ray-distribution mode of a layout.
@@ -1200,14 +1090,7 @@ int fft_grid_get_npts_gs_local_F(const fft_grid_layout *fft_grid) {
   return grid_get_npts_gs_local(fft_grid);
 }
 
-void fft_grid_get_index_to_g_F(const fft_grid_layout *fft_grid,
-                               int *index_to_g) {
-  grid_get_index_to_g(fft_grid, index_to_g);
-}
-void fft_grid_get_index_to_fft_F(const fft_grid_layout *fft_grid,
-                                 const int *g_hat, int *index_to_fft) {
-  grid_get_index_to_fft(fft_grid, g_hat, index_to_fft);
-}
+
 
 void fft_grid_get_local_index_to_ref_grid_F(fft_grid_layout *fft_grid,
                                             const fft_grid_layout *ref,
@@ -1218,63 +1101,15 @@ void fft_grid_get_local_index_to_ref_grid_F(fft_grid_layout *fft_grid,
                                    index_to_ref_grid);
 }
 
-void fft_grid_get_gsquared_F(const fft_grid_layout *fft_grid,
-                             double *gsquared) {
-  grid_get_gsquared(fft_grid, gsquared);
-}
 
-void fft_grid_get_g_hat_F(const fft_grid_layout *fft_grid, int *g_hat) {
-  grid_get_g_hat(fft_grid, g_hat);
-}
 
-void fft_grid_compute_g_vectors_F(const int *g_hat, const int ng,
-                                  const double *h_inv, double *g_out,
-                                  double *gsquared_out) {
-  grid_compute_g_vectors(g_hat, ng, h_inv, g_out, gsquared_out);
-}
 
-void fft_grid_get_local_ghatmap_F(const int *g_hat, const int ng,
-                                  const int nmaps, const int *npts,
-                                  int *ghatmap) {
-  grid_get_local_ghatmap(g_hat, ng, nmaps, npts, ghatmap);
-}
 
-int fft_grid_generate_g_space_F(fft_grid_layout *fft_grid) {
-  cp_assert(fft_grid != NULL);
-  return grid_generate_g_space(fft_grid);
-}
-int fft_grid_generate_local_g_space_F(fft_grid_layout *fft_grid) {
-  cp_assert(fft_grid != NULL);
-  return grid_generate_local_g_space(fft_grid);
-}
 
-void fft_grid_prepare_ray_mapping_F(fft_grid_layout *fft_grid,
-                                    const fft_grid_layout *ref) {
-  cp_assert(fft_grid != NULL);
-  grid_prepare_ray_mapping(fft_grid, ref);
-}
 
-void fft_grid_set_spherical_F(fft_grid_layout *fft_grid, const bool spherical) {
-  cp_assert(fft_grid != NULL);
-  grid_set_spherical(fft_grid, spherical);
-}
 
-void fft_grid_set_yz_mapping_F(fft_grid_layout *fft_grid,
-                               const int *yz_to_process) {
-  cp_assert(fft_grid != NULL && yz_to_process != NULL);
-  grid_set_yz_mapping(fft_grid, yz_to_process);
-}
 
-int fft_grid_get_xy_to_process_F(const fft_grid_layout *fft_grid,
-                                 int *xy_to_process) {
-  cp_assert(fft_grid != NULL);
-  if (fft_grid->xy_to_process == NULL)
-    return 0;
-  memcpy(xy_to_process, fft_grid->xy_to_process,
-         fft_grid->npts_global_gspace[0] * fft_grid->npts_global_gspace[1] *
-             sizeof(int));
-  return 1;
-}
+
 
 /*******************************************************************************
  * \brief Free a FFT grid layout.
@@ -1292,10 +1127,6 @@ void fft_grid_dim_n_for_fft_F(const int n[3], const bool odd, int out[3]) {
   grid_dim_n_for_fft(n, odd, out);
 }
 
-void fft_grid_dim_n_from_cutoff_F(const double *hmat, const double cutoff,
-                                  int n[3]) {
-  grid_dim_n_from_cutoff(hmat, cutoff, n);
-}
 
 void fft_grid_dim_bounds_from_n_F(const int npts[3], int *bounds) {
   grid_dim_bounds_from_n(npts, bounds);
@@ -1314,34 +1145,14 @@ void fft_grid_dim_init_setup_F(const double *hmat, const double cutoff,
                       icommensurate, ref_npts, n_orig, n);
 }
 
-bool fft_grid_use_ray_distribution_F(const int num_pe, const int pgrid0,
-                                     const int pgrid1, const bool spherical,
-                                     const bool halfspace,
-                                     const int blocked_policy) {
-  return grid_use_ray_distribution(num_pe, pgrid0, pgrid1, spherical, halfspace,
-                                   blocked_policy);
-}
 
-bool fft_grid_is_blocked_F(const int blocked_policy, const int cart0,
-                           const int cart1, const int num_pe) {
-  return grid_is_blocked(blocked_policy, cart0, cart1, num_pe);
-}
 
-void fft_grid_distribute_g_space_F(fft_grid_layout *g, const bool is_local_mode,
-                                   int *n_gs_local, int64_t *n_gs_global,
-                                   int64_t *n_local) {
-  grid_distribute_g_space(g, is_local_mode, n_gs_local, n_gs_global, n_local);
-}
 
 void fft_grid_get_pos_of_x_F(const fft_grid_layout *g, const int num_x,
                              int *pos_of_x) {
   grid_get_pos_of_x(g, num_x, pos_of_x);
 }
 
-void fft_grid_get_g0_info_F(const fft_grid_layout *g, int *have_g0,
-                            int *first_gne0) {
-  grid_get_g0_info(g, have_g0, first_gne0);
-}
 
 void fft_grid_get_ghatmap_F(const fft_grid_layout *g, const int *g_hat,
                             const int npts[3], const int nmaps, int *ghatmap) {
