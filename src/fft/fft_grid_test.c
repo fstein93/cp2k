@@ -143,7 +143,7 @@ static int info_check(const double dhmat[3][3], const int npts_global[3],
   bool ok = true;
   for (int dir = 0; dir < 3; dir++) {
     ok = ok && npts[dir] == g->npts_global[2 - dir];
-    ok = ok && npts_gspace[dir] == g->npts_global_gspace[2 - dir];
+    ok = ok && npts_gspace[dir] == GRID_NPTS_GSPACE(g)[2 - dir];
   }
   ok = ok && half == g->use_halfspace && sph == g->spherical &&
        cut == g->cutoff && ray == g->ray_distribution &&
