@@ -37,6 +37,11 @@ static void scatter_pos_to_buffer(double complex *restrict buffer,
                                   const int number_of_pos,
                                   const int number_of_conj,
                                   const double complex *restrict grid_gs) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "scatter_pos_to_buffer");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
 #pragma omp parallel for default(none) shared(                                 \
         number_of_conj, index_to_pos, buffer, grid_gs)
   for (int i = 0; i < number_of_conj; i++)
@@ -45,6 +50,7 @@ static void scatter_pos_to_buffer(double complex *restrict buffer,
         number_of_pos, number_of_conj, index_to_pos, buffer, grid_gs)
   for (int i = number_of_conj; i < number_of_pos; i++)
     buffer[index_to_pos[i][1]] = grid_gs[index_to_pos[i][0]];
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -59,6 +65,11 @@ static void scatter_buffer_to_pos(const double complex *restrict buffer,
                                   const int number_of_conj,
                                   double complex *restrict grid_gs,
                                   const double scaling_factor) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "scatter_buffer_to_pos");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
 #pragma omp parallel for default(none) shared(                                 \
         number_of_conj, index_to_pos, buffer, grid_gs, scaling_factor)
   for (int i = 0; i < number_of_conj; i++)
@@ -70,18 +81,25 @@ static void scatter_buffer_to_pos(const double complex *restrict buffer,
   for (int i = number_of_conj; i < number_of_pos; i++)
     grid_gs[index_to_pos[i][0]] =
         scaling_factor * buffer[index_to_pos[i][1]];
+  fft_stop_timer(fft_timer_handle);
 }
 
 static void apply_z0_mirror(double complex *restrict buffer,
                             const double complex *restrict grid_gs,
                             int (*index_to_z0)[2],
                             const int number_of_z0_points) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "apply_z0_mirror");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   if (index_to_z0 == NULL || number_of_z0_points <= 0)
-    return;
+    { fft_stop_timer(fft_timer_handle); return; }
 #pragma omp parallel for default(none) shared(                                 \
         number_of_z0_points, index_to_z0, grid_gs, buffer)
   for (int i = 0; i < number_of_z0_points; i++)
     buffer[index_to_z0[i][1]] = conj(grid_gs[index_to_z0[i][0]]);
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -93,6 +111,11 @@ void fft_register_3d_blocked(const int npts_global[3],
                              int (*proc2local_ms)[3][2],
                              int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_blocked");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -235,6 +258,7 @@ void fft_register_3d_blocked(const int npts_global[3],
     fft_register_3d_local(false, npts_global, 1, false, false, grid_buffer_1,
                           grid_buffer_2);
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -247,6 +271,11 @@ void fft_register_3d_r2c_blocked(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_r2c_blocked");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -460,6 +489,7 @@ void fft_register_3d_r2c_blocked(const int npts_global[3],
           npts_global_gspace[0], false, false, grid_buffer_1, grid_buffer_2);
     }
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -469,6 +499,11 @@ void fft_register_3d_r2c_blocked(const int npts_global[3],
 void fft_register_3d_ray(const int npts_global[3], int (*proc2local_rs)[3][2],
                          int (*proc2local_ms)[3][2], int *rays_per_process,
                          cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_ray");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -597,6 +632,7 @@ void fft_register_3d_ray(const int npts_global[3], int (*proc2local_rs)[3][2],
     fft_register_3d_local(false, npts_global, 1, false, false, grid_buffer_2,
                           grid_buffer_1);
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -609,6 +645,11 @@ void fft_register_3d_r2c_ray(const int npts_global[3],
                              int (*proc2local_ms)[3][2], int *rays_per_process,
                              cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_r2c_ray");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -829,6 +870,7 @@ void fft_register_3d_r2c_ray(const int npts_global[3],
           npts_global_gspace[0], false, false, grid_buffer_2, grid_buffer_1);
     }
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
