@@ -70,6 +70,7 @@ bool fft_lib_has_compound_operations();
  * \author Frederick Stein
  ******************************************************************************/
 void ensure_buffer_size(const int size);
+void ensure_host_buffer_size(const int size);
 
 /*******************************************************************************
  * \brief Get the first internal buffer

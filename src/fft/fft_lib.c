@@ -41,6 +41,9 @@ bool fft_lib_use_cufftmp = false;
 double complex *buffer_1 = NULL;
 double complex *buffer_2 = NULL;
 int buffer_size = -1;
+// Capacity of the host-side buffers (may exceed buffer_size when they were
+// grown for host staging without touching the device buffers).
+int host_buffer_size = -1;
 
 /*******************************************************************************
  * \brief Start an FFT timer from a printf-style label.
@@ -157,6 +160,7 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
     fft_allocate_complex(1, &buffer_1);
     fft_allocate_complex(1, &buffer_2);
     buffer_size = 1;
+    host_buffer_size = 1;
   } else {
     fft_finalize_lib(NULL);
     return status;
@@ -188,6 +192,7 @@ void fft_finalize_lib(const char *wisdom_file) {
   buffer_1 = NULL;
   buffer_2 = NULL;
   buffer_size = -1;
+  host_buffer_size = -1;
   if (fft_lib_choice == FFT_LIB_GPU && fft_lib_use_cufftmp) {
     fft_cufftmp_mpi_finalize_lib();
   }
@@ -264,6 +269,7 @@ void ensure_buffer_size(const int size) {
     fft_allocate_complex(size, &buffer_1);
     fft_allocate_complex(size, &buffer_2);
     buffer_size = size;
+    host_buffer_size = size;
   }
   if (fft_lib_choice == FFT_LIB_GPU) {
     fft_gpu_ensure_buffer_size(size);
@@ -274,6 +280,25 @@ void ensure_buffer_size(const int size) {
  * \brief Get the first internal buffer
  * \author Frederick Stein
  ******************************************************************************/
+/*******************************************************************************
+ * \brief Ensure that the host-side buffers have a required size without
+ *        touching the device buffers (used for host staging).
+ * \author Frederick Stein
+ ******************************************************************************/
+void ensure_host_buffer_size(const int size) {
+  if (host_buffer_size < size) {
+    if (buffer_1 != NULL)
+      fft_free_complex(buffer_1);
+    if (buffer_2 != NULL)
+      fft_free_complex(buffer_2);
+    buffer_1 = NULL;
+    buffer_2 = NULL;
+    fft_allocate_complex(size, &buffer_1);
+    fft_allocate_complex(size, &buffer_2);
+    host_buffer_size = size;
+  }
+}
+
 double complex *get_buffer_1() { return buffer_1; }
 
 /*******************************************************************************
