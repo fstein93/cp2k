@@ -364,6 +364,55 @@ void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
       src, dst, pairs, n, scale, conj, reverse);
 }
 
+// Fused variant: scatter up to three index-pair sections in a single launch.
+__global__ void scatter_pairs_multi_kernel(
+    const double *src, double *dst, const int *pairs0, const int n0,
+    const bool conj0, const int *pairs1, const int n1, const bool conj1,
+    const int *pairs2, const int n2, const bool conj2, const double scale,
+    const bool reverse) {
+  int i = blockIdx.x * blockDim.x + threadIdx.x;
+  const int total = n0 + n1 + n2;
+  if (i >= total)
+    return;
+  const int *pairs;
+  bool conj;
+  if (i < n0) {
+    pairs = pairs0;
+    conj = conj0;
+  } else if (i < n0 + n1) {
+    i -= n0;
+    pairs = pairs1;
+    conj = conj1;
+  } else {
+    i -= n0 + n1;
+    pairs = pairs2;
+    conj = conj2;
+  }
+  const int s = reverse ? pairs[2 * i] : pairs[2 * i + 1];
+  const int d = reverse ? pairs[2 * i + 1] : pairs[2 * i];
+  double re = src[2 * s];
+  double im = src[2 * s + 1];
+  if (conj)
+    im = -im;
+  dst[2 * d] = scale * re;
+  dst[2 * d + 1] = scale * im;
+}
+
+void fft_gpu_launch_scatter_pairs_multi(
+    const double *src, double *dst, const int *pairs0, const int n0,
+    const bool conj0, const int *pairs1, const int n1, const bool conj1,
+    const int *pairs2, const int n2, const bool conj2, const double scale,
+    const bool reverse, offloadStream_t stream) {
+  const int total = n0 + n1 + n2;
+  if (total <= 0)
+    return;
+  const int threadsPerBlock = 256;
+  const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
+  scatter_pairs_multi_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
+      src, dst, pairs0, n0, conj0, pairs1, n1, conj1, pairs2, n2, conj2, scale,
+      reverse);
+}
+
 __global__ void scale_complex(double *data, const double scale,
                               const int ngpts) {
   const int igpt = blockIdx.x * blockDim.x + threadIdx.x;
