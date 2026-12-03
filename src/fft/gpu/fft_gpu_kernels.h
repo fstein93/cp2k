@@ -97,6 +97,11 @@ void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
                                   const int *pairs, const int n,
                                   const double scale, const bool conj,
                                   const bool reverse, offloadStream_t stream);
+void fft_gpu_launch_scatter_pairs_multi(
+    const double *src, double *dst, const int *pairs0, const int n0,
+    const bool conj0, const int *pairs1, const int n1, const bool conj1,
+    const int *pairs2, const int n2, const bool conj2, const double scale,
+    const bool reverse, offloadStream_t stream);
 
 
 void fft_gpu_launch_transpose_2d(const double *src, double *dst,
