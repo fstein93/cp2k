@@ -77,12 +77,8 @@ typedef struct {
   int buffer_size;
   // Info on the cell
   fft_cell_info cell_info;
-  // ID for comparison and referencing grids
-  struct {
-    int grid_id;
-    int ref_grid_id;
-    int ref_counter;
-  } ids;
+  // Reference counter for shared/referenced grids.
+  int ref_counter;
   // Grid properties only used internally
   struct {
     bool use_mpi_backend;

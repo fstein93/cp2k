@@ -22,8 +22,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int current_grid_id = 1;
-
 static void build_z0_mirror_maps(fft_grid_layout *g);
 
 static double squared_length_of_g_vector(const int g[3], double h_inv[3][3]);
@@ -310,9 +308,9 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "free_grid_layout");
   const int handle = fft_start_timer(routine_name);
   if (fft_grid != NULL) {
-    cp_assert((fft_grid->ids.ref_counter) > 0);
-    fft_grid->ids.ref_counter--;
-    if (fft_grid->ids.ref_counter == 0) {
+    cp_assert((fft_grid->ref_counter) > 0);
+    fft_grid->ref_counter--;
+    if (fft_grid->ref_counter == 0) {
       /* The host-side index maps referenced by the device cache are about to be
        * freed, so drop any cached device copies to avoid stale hits. */
       fft_gpu_map_cache_flush();
@@ -1947,10 +1945,7 @@ void grid_create_local_layout(fft_grid_layout **fft_grid,
   cp_assert(fft_grid != NULL);
   fft_grid_layout *g = calloc(1, sizeof(fft_grid_layout));
   cp_assert(g != NULL);
-  g->ids.grid_id = current_grid_id;
-  g->ids.ref_grid_id = current_grid_id;
-  current_grid_id++;
-  g->ids.ref_counter = 1;
+  g->ref_counter = 1;
   memcpy(g->npts_global, npts_global, 3 * sizeof(int));
   g->use_halfspace = false;
   g->props.fft_usage = true;
@@ -1985,10 +1980,7 @@ void grid_create_extended_copy(fft_grid_layout **fft_grid,
   cp_assert(fft_grid != NULL && fft_grid_ref != NULL);
   fft_grid_layout *g = calloc(1, sizeof(fft_grid_layout));
   cp_assert(g != NULL);
-  g->ids.grid_id = current_grid_id;
-  g->ids.ref_grid_id = fft_grid_ref->ids.grid_id;
-  current_grid_id++;
-  g->ids.ref_counter = 1;
+  g->ref_counter = 1;
   g->ray_distribution = false;
   g->use_halfspace = fft_grid_ref->use_halfspace;
   g->props.fft_usage = fft_grid_ref->props.fft_usage;
@@ -2067,10 +2059,7 @@ static void grid_create_fft_grid_layout_internal(
   const int number_of_processes = cp_mpi_comm_size(comm);
   const int my_process = cp_mpi_comm_rank(comm);
 
-  my_fft_grid->ids.grid_id = current_grid_id;
-  my_fft_grid->ids.ref_grid_id = current_grid_id;
-  current_grid_id++;
-  my_fft_grid->ids.ref_counter = 1;
+  my_fft_grid->ref_counter = 1;
   my_fft_grid->ray_distribution = false;
 
   my_fft_grid->use_halfspace = use_halfspace;
@@ -2669,10 +2658,7 @@ void grid_create_fft_grid_layout_from_reference(
   }
   my_fft_grid = calloc(1, sizeof(fft_grid_layout));
 
-  my_fft_grid->ids.grid_id = current_grid_id;
-  my_fft_grid->ids.ref_grid_id = fft_grid_ref->ids.grid_id;
-  current_grid_id++;
-  my_fft_grid->ids.ref_counter = 1;
+  my_fft_grid->ref_counter = 1;
 
   my_fft_grid->ray_distribution = use_ray_distribution;
 
@@ -3306,7 +3292,7 @@ void fft_3d_fw_with_layout(const double complex *restrict grid_rs,
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
   cp_assert(grid_layout != NULL);
-  cp_assert(grid_layout->ids.ref_counter > 0);
+  cp_assert(grid_layout->ref_counter > 0);
   cp_assert(grid_layout->fft.fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -3367,7 +3353,7 @@ void fft_3d_fw_with_layout_to_cart(const double complex *restrict grid_rs,
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
   cp_assert(grid_layout != NULL);
-  cp_assert(grid_layout->ids.ref_counter > 0);
+  cp_assert(grid_layout->ref_counter > 0);
   cp_assert(grid_layout->fft.fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -3406,7 +3392,7 @@ void fft_3d_fw_r2c_with_layout_to_cart(const double *restrict grid_rs,
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
   cp_assert(grid_layout != NULL);
-  cp_assert(grid_layout->ids.ref_counter > 0);
+  cp_assert(grid_layout->ref_counter > 0);
   cp_assert(grid_layout->fft.fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -3468,7 +3454,7 @@ void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
   cp_assert(grid_layout != NULL);
-  cp_assert(grid_layout->ids.ref_counter > 0);
+  cp_assert(grid_layout->ref_counter > 0);
   cp_assert(grid_layout->fft.fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -3586,7 +3572,7 @@ void fft_3d_bw_with_layout(const double complex *restrict grid_gs,
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
   cp_assert(grid_layout != NULL);
-  cp_assert(grid_layout->ids.ref_counter > 0);
+  cp_assert(grid_layout->ref_counter > 0);
   cp_assert(grid_layout->fft.fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -3647,7 +3633,7 @@ void fft_3d_bw_with_layout_from_cart(const double complex *restrict grid_gs,
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
   cp_assert(grid_layout != NULL);
-  cp_assert(grid_layout->ids.ref_counter > 0);
+  cp_assert(grid_layout->ref_counter > 0);
   cp_assert(grid_layout->fft.fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -3687,7 +3673,7 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
   cp_assert(grid_layout != NULL);
-  cp_assert(grid_layout->ids.ref_counter > 0);
+  cp_assert(grid_layout->ref_counter > 0);
   cp_assert(grid_layout->fft.fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -3803,7 +3789,7 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
   cp_assert(grid_layout != NULL);
-  cp_assert(grid_layout->ids.ref_counter > 0);
+  cp_assert(grid_layout->ref_counter > 0);
   cp_assert(grid_layout->fft.fft_ready && "FFT grid was not set up for FFTs");
 
   ensure_buffer_size(grid_layout->buffer_size);

@@ -427,49 +427,6 @@ static inline void gpu_complex_to_real_host(const double complex *src,
   offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double), FFT_STREAM);
 }
 
-static inline void gpu_2d_r2c_local_host(
-    const int fft_size[2], const int number_of_ffts, const bool transpose_in,
-    const bool transpose_out, double *grid_in, double complex *grid_out) {
-  fft_gpu_2d_r2c_local(grid_in, (double *)grid_out, true, fft_size,
-                       number_of_ffts, transpose_in, transpose_out);
-}
-
-static inline void gpu_2d_c2r_local_host(
-    const int fft_size[2], const int number_of_ffts, const bool transpose_in,
-    const bool transpose_out, double complex *grid_in, double *grid_out) {
-  fft_gpu_2d_r2c_local((const double *)grid_in, grid_out, false, fft_size,
-                       number_of_ffts, transpose_in, transpose_out);
-}
-
-static inline void gpu_3d_r2c_local_host(
-    const int fft_size[3], const int number_of_ffts, const bool transpose_in,
-    const bool transpose_out, double *grid_in, double complex *grid_out) {
-  fft_gpu_3d_r2c_local(grid_in, (double *)grid_out, true, fft_size,
-                       number_of_ffts, transpose_in, transpose_out);
-}
-
-static inline void gpu_3d_c2r_local_host(
-    const int fft_size[3], const int number_of_ffts, const bool transpose_in,
-    const bool transpose_out, double complex *grid_in, double *grid_out) {
-  fft_gpu_3d_r2c_local((const double *)grid_in, grid_out, false, fft_size,
-                       number_of_ffts, transpose_in, transpose_out);
-}
-
-/*******************************************************************************
- * \brief Registers all FFTs using a blocked distribution.
- * \author Frederick Stein
- ******************************************************************************/
-
-/*******************************************************************************
- * \brief Registers all FFTs using a blocked distribution.
- * \author Frederick Stein
- ******************************************************************************/
-
-/*******************************************************************************
- * \brief Registers all FFTs using a blocked distribution.
- * \author Frederick Stein
- ******************************************************************************/
-
 /*******************************************************************************
  * \brief Registers all FFTs using a blocked distribution.
  * \author Frederick Stein
@@ -488,11 +445,8 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
-  void *fft_stream = fft_gpu_get_stream();
 
   int (*my_bounds_rs)[2] = proc2local_rs[my_process];
   int (*my_bounds_ms)[2] = proc2local_ms[my_process];
@@ -599,7 +553,7 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
 }
 
 /*******************************************************************************
- * \brief Registers all FFTs using a blocked distribution.
+ * \brief Registers the blocked R2C FFT plan.
  * \author Frederick Stein
  ******************************************************************************/
 void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
@@ -618,11 +572,8 @@ void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
-  void *fft_stream = fft_gpu_get_stream();
 
   int (*my_bounds_rs)[2] = proc2local_rs[my_process];
   int (*my_bounds_ms)[2] = proc2local_ms[my_process];
@@ -772,11 +723,8 @@ void fft_register_3d_gpu_ray(const int npts_global[3],
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
-  void *fft_stream = fft_gpu_get_stream();
 
   // Collect the local sizes (for buffer sizes and FFT dimensions)
   int fft_sizes_rs[3] = {proc2local_rs[my_process][0][1],
@@ -900,11 +848,8 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
-  void *fft_stream = fft_gpu_get_stream();
 
   // Collect the local sizes (for buffer sizes and FFT dimensions)
   int fft_sizes_rs[3] = {proc2local_rs[my_process][0][1],
@@ -1217,7 +1162,6 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
   const double scaling_factor = 1.0 / ((double)number_of_points);
   const int number_of_points_to_scale =
       index_to_cart != NULL ? npts_gs_local : product3(fft_sizes_gs);
-  const int stride_size = 1;
 
   // We use different data distribution schemes depending on the availability of
   // a distributed FFT library because FFTW requires the data to the different
@@ -1566,8 +1510,6 @@ fft_done:
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
   void *fft_stream = fft_gpu_get_stream();
@@ -1598,7 +1540,6 @@ fft_done:
   const double scaling_factor = 1.0 / ((double)number_of_points);
   const int number_of_points_to_scale =
       index_to_cart != NULL ? npts_gs_local : product3(fft_sizes_gs);
-  const int stride_size = 1;
 
   // We use different data distribution schemes depending on the availability of
   // a distributed FFT library because FFTW requires the data to the different
@@ -1860,7 +1801,6 @@ void fft_3d_gpu_fw_r2c_blocked(
       index_to_cart_pos != NULL
           ? number_of_negative_points + number_of_positive_points
           : product3(fft_sizes_gs);
-  const int stride_size = 1;
 
   // We use different data distribution schemes depending on the availability of
   // a distributed FFT library because FFTW requires the data to the different
@@ -2134,8 +2074,6 @@ fw_r2c_done:
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
   void *fft_stream = fft_gpu_get_stream();
@@ -2168,7 +2106,6 @@ fw_r2c_done:
       index_to_cart_pos != NULL
           ? number_of_negative_points + number_of_positive_points
           : product3(fft_sizes_gs);
-  const int stride_size = 1;
 
   // We use different data distribution schemes depending on the availability of
   // a distributed FFT library because FFTW requires the data to the different
@@ -2300,7 +2237,6 @@ fw_r2c_done:
     }
 
   } else if (proc_grid[1] > 1) {
-    double complex *grid_result = NULL;
     if (fft_sizes_rs[2] > 0) {
       // Perform the first FFT
 
@@ -2350,7 +2286,6 @@ fw_r2c_done:
               number_of_points_to_scale * sizeof(double complex));
     }
   } else {
-    double complex *grid_result = NULL;
     if (fft_sizes_rs[2] > 0) {
       // Perform the first FFT
 
@@ -2780,8 +2715,6 @@ bw_done:
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
   void *fft_stream = fft_gpu_get_stream();
@@ -3308,8 +3241,6 @@ bw_c2r_done:
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
   void *fft_stream = fft_gpu_get_stream();
@@ -4166,8 +4097,6 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
   void *fft_stream = fft_gpu_get_stream();
@@ -4591,8 +4520,6 @@ void fft_3d_gpu_fw_r2c_ray(
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
   void *fft_stream = fft_gpu_get_stream();
@@ -4833,9 +4760,6 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
   int fft_sizes_rs[3] = {proc2local_rs[my_process][0][1],
                          proc2local_rs[my_process][1][1],
                          proc2local_rs[my_process][2][1]};
-  int fft_sizes_ms[3] = {proc2local_ms[my_process][0][1],
-                         proc2local_ms[my_process][1][1],
-                         proc2local_ms[my_process][2][1]};
   int number_of_local_xy_rays = rays_per_process[my_process];
 
   int proc_grid[2];
@@ -4994,8 +4918,6 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
   void *fft_stream = fft_gpu_get_stream();
@@ -5434,8 +5356,6 @@ void fft_3d_gpu_bw_c2r_ray(
 
   const int my_process = cp_mpi_comm_rank(comm);
 
-  double complex *grid_buffer_1 = get_buffer_1();
-  double complex *grid_buffer_2 = get_buffer_2();
   double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
   double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
   void *fft_stream = fft_gpu_get_stream();
