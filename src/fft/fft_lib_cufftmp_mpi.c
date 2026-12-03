@@ -827,18 +827,93 @@ void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
                          dev_in, dev_out);
 }
 
+/* The blocked driver stores the real-space grid in the CP2K (x,y,z) layout
+ * (x slowest, z contiguous) and the reciprocal grid in the native g-space
+ * layout.  These two entry points fold the required xyz->zyx axis permutation
+ * into the cuFFTMp descriptor pack/unpack, so the caller no longer needs a
+ * separate full-volume transpose. */
 void fft_cufftmp_mpi_3d_r2c_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
     void *dev_out) {
-  cufftmp_execute_device(3, npts_global, CUFFTMP_R2C, true, 1, comm, dev_in,
-                         dev_out);
+  if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
+    return;
+  cufftmp_plan_entry *e =
+      cufftmp_get_plan(3, npts_global, CUFFTMP_R2C, true, comm);
+  const int nx = npts_global[2];
+  const int ny = npts_global[1];
+  const int nz = e->l0;
+  const cufftXtSubFormat consumed_format =
+      e->consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
+                            : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
+  const size_t in_bytes = e->consumed_elems * sizeof(double);
+  const size_t out_bytes = e->produced_elems * 2 * sizeof(double);
+
+  cudaLibXtDesc *desc = NULL;
+  cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
+                "cufftXtMalloc");
+  cp_assert(desc->descriptor->size[0] >= in_bytes);
+  cp_assert(desc->descriptor->size[0] >= out_bytes);
+
+  /* Pack the natural real-space layout into the distributed input format:
+   * (x,y,z) -> (z,y,x). */
+  fft_gpu_launch_transpose_xyz2zyx(
+      (const double *)dev_in, (double *)desc->descriptor->data[0], nx, ny, nz,
+      ny, nz, ny, nx, 1, 0);
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+
+  cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, CUFFT_FORWARD),
+                "cufftXtExecDescriptor");
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+
+  cp_assert(e->produced_elems == (size_t)e->n0 * e->l1 * e->seg_out);
+  fft_gpu_launch_packed_block_transpose(
+      (const double *)desc->descriptor->data[0], (double *)dev_out, e->n0,
+      e->l1, e->seg_out, e->seg_out, e->host_last_out, 1, 0);
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+
+  cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 }
 
 void fft_cufftmp_mpi_3d_c2r_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
     void *dev_out) {
-  cufftmp_execute_device(3, npts_global, CUFFTMP_C2R, false, 1, comm, dev_in,
-                         dev_out);
+  if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
+    return;
+  cufftmp_plan_entry *e =
+      cufftmp_get_plan(3, npts_global, CUFFTMP_C2R, false, comm);
+  const int nx = npts_global[2];
+  const int ny = npts_global[1];
+  const int nz = e->l0;
+  const cufftXtSubFormat consumed_format =
+      e->consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
+                            : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
+  const size_t in_bytes = e->consumed_elems * 2 * sizeof(double);
+  const size_t out_bytes = e->produced_elems * sizeof(double);
+
+  cudaLibXtDesc *desc = NULL;
+  cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
+                "cufftXtMalloc");
+  cp_assert(desc->descriptor->size[0] >= in_bytes);
+  cp_assert(desc->descriptor->size[0] >= out_bytes);
+
+  /* Pack the native g-space layout into the distributed output format. */
+  fft_gpu_launch_packed_block_transpose(
+      (const double *)dev_in, (double *)desc->descriptor->data[0], e->n0,
+      e->l1, e->seg_out, e->host_last_out, e->seg_out, 0, 0);
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+
+  cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, CUFFT_INVERSE),
+                "cufftXtExecDescriptor");
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+
+  /* Unpack the real-space result and apply the inverse axis permutation:
+   * (z,y,x) -> (x,y,z). */
+  fft_gpu_launch_transpose_xyz2zyx(
+      (const double *)desc->descriptor->data[0], (double *)dev_out, nz, ny, nx,
+      ny, nx, ny, nz, 1, 0);
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+
+  cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 }
 
 void fft_cufftmp_mpi_2d_distributed_device(const bool direction,

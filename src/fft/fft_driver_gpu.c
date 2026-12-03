@@ -1937,48 +1937,38 @@ void fft_3d_gpu_fw_r2c_blocked(
         void *fft_stream = fft_gpu_get_stream();
         const int rs_vol = (int)product3(fft_sizes_rs);
         const int gs_vol = (int)product3(fft_sizes_gs);
-        const int gspace0 = npts_global_gspace[0];
         int l0, l0s, l1, l1s;
         const int req_r2c = fft_cufftmp_mpi_3d_distributed_sizes_r2c(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], &l0, &l0s, &l1, &l1s);
-        const long long dst_real_extent =
-            (long long)(npts_global[1] - 1) * 2 * gspace0 +
-            (long long)(fft_sizes_rs[2] - 1) * fft_sizes_rs[1] * (2 * gspace0) +
-            npts_global[0];
-        fft_gpu_ensure_buffer_size(imax(
-            imax(gs_vol, req_r2c),
-            imax((rs_vol + 1) / 2, (int)((dst_real_extent + 1) / 2))));
+        fft_gpu_ensure_buffer_size(
+            imax(imax(gs_vol, req_r2c), (rs_vol + 1) / 2));
         double complex *d1 = fft_gpu_get_buffer_1();
         double complex *d2 = fft_gpu_get_buffer_2();
         FFT_H2D(d1, grid_rs, (size_t)rs_vol * sizeof(double));
-        fft_gpu_launch_transpose_xyz2zyx(
-            (const double *)d1, (double *)d2, npts_global[0],
-            npts_global[1], fft_sizes_rs[2], fft_sizes_rs[1],
-            fft_sizes_rs[2], fft_sizes_rs[1], 2 * gspace0, 1, FFT_STREAM);
         offloadStreamSynchronize((offloadStream_t)fft_stream);
         fft_cufftmp_mpi_3d_r2c_distributed_device(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
-            sub_comm[0], (const double *)d2, d1);
+            sub_comm[0], (const double *)d1, d2);
         if (index_to_cart_pos != NULL && index_to_cart_neg != NULL) {
           const int npts_halfspace =
               number_of_positive_points + number_of_negative_points;
           if (number_of_positive_points > 0)
-            reorder_scatter_pairs(d1, d2, (const int(*)[2])index_to_cart_pos,
+            reorder_scatter_pairs(d2, d1, (const int(*)[2])index_to_cart_pos,
                                   number_of_positive_points, scaling_factor,
                                   false, fft_stream);
           if (number_of_negative_points > 0)
-            reorder_scatter_pairs(d1, d2, (const int(*)[2])index_to_cart_neg,
+            reorder_scatter_pairs(d2, d1, (const int(*)[2])index_to_cart_neg,
                                   number_of_negative_points, scaling_factor,
                                   true, fft_stream);
-          FFT_D2H(grid_gs, d2,
+          FFT_D2H(grid_gs, d1,
                   (size_t)npts_halfspace * sizeof(double complex));
         } else {
           fft_gpu_launch_transpose_2d(
-              (const double *)d1, (double *)d2, fft_sizes_gs[0],
+              (const double *)d2, (double *)d1, fft_sizes_gs[0],
               fft_sizes_gs[1] * fft_sizes_gs[2], fft_sizes_gs[0],
               fft_sizes_gs[1] * fft_sizes_gs[2], 2, FFT_STREAM);
-          FFT_D2H(grid_gs, d2, (size_t)gs_vol * sizeof(double complex));
+          FFT_D2H(grid_gs, d1, (size_t)gs_vol * sizeof(double complex));
         }
         goto fw_r2c_done;
       }
@@ -3151,7 +3141,6 @@ void fft_3d_gpu_bw_c2r_blocked(
             imax(imax(gs_vol, req_c2r), (rs_vol + 1) / 2));
         double complex *d1 = fft_gpu_get_buffer_1();
         double complex *d2 = fft_gpu_get_buffer_2();
-        double complex *dreal, *dtmp;
         if (index_to_cart_pos != NULL) {
           if (npos > 0)
             FFT_H2D(d2, grid_gs, (size_t)npos * sizeof(double complex));
@@ -3165,8 +3154,7 @@ void fft_3d_gpu_bw_c2r_blocked(
           fft_cufftmp_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
               sub_comm[0], d1, (double *)d2);
-          dreal = d2;
-          dtmp = d1;
+          FFT_D2H(grid_rs, d2, (size_t)rs_vol * sizeof(double));
         } else {
           FFT_H2D(d1, grid_gs, (size_t)gs_vol * sizeof(double complex));
           fft_gpu_launch_transpose_2d(
@@ -3177,15 +3165,8 @@ void fft_3d_gpu_bw_c2r_blocked(
           fft_cufftmp_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
               sub_comm[0], d2, (double *)d1);
-          dreal = d1;
-          dtmp = d2;
+          FFT_D2H(grid_rs, d1, (size_t)rs_vol * sizeof(double));
         }
-        fft_gpu_launch_transpose_xyz2zyx(
-            (const double *)dreal, (double *)dtmp, fft_sizes_rs[2],
-            fft_sizes_rs[1], npts_global[0], fft_sizes_rs[1],
-            2 * npts_global_gspace[0], fft_sizes_rs[1], fft_sizes_rs[2], 1,
-            FFT_STREAM);
-        FFT_D2H(grid_rs, dtmp, (size_t)rs_vol * sizeof(double));
         goto bw_c2r_done;
       }
 #endif
