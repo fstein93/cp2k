@@ -48,6 +48,9 @@ void cleanup_redistribution(fft_redistribution_t *redistribution) {
   free(redistribution->displacements_yz_ray_z);
   free(redistribution->xy_to_proc_ray_y);
   free(redistribution->xy_to_proc_ray_z);
+  free(redistribution->ray_xy_segments);
+  redistribution->ray_xy_segments = NULL;
+  redistribution->ray_xy_segments_count = 0;
   fft_stop_timer(fft_timer_handle);
 }
 
@@ -275,6 +278,20 @@ void prepare_redistribution(
       }
       cp_assert(ray_position * my_bounds[2][1] ==
                 redistribution->counts_yz_ray_y[process]);
+    }
+
+    const int number_of_xy =
+        redistribution->my_size_x_gs * redistribution->npts_global_gspace[1];
+    redistribution->ray_xy_segments_count = number_of_xy;
+    redistribution->ray_xy_segments =
+        malloc((size_t)number_of_xy * 3 * sizeof(int));
+    cp_assert(redistribution->ray_xy_segments != NULL);
+    for (int xy = 0; xy < number_of_xy; xy++) {
+      redistribution->ray_xy_segments[3 * xy] =
+          xy * redistribution->my_size_z_rs;
+      redistribution->ray_xy_segments[3 * xy + 1] =
+          redistribution->xy_to_proc_ray_y[xy] * redistribution->my_size_z_rs;
+      redistribution->ray_xy_segments[3 * xy + 2] = redistribution->my_size_z_rs;
     }
   }
   fft_stop_timer(fft_timer_handle);
@@ -1198,6 +1215,45 @@ void collect_xy_and_distribute_z_ray_unpack_device(
     }
   }
 #endif
+  fft_stop_timer(fft_timer_handle);
+}
+
+void collect_z_and_distribute_xy_ray_pack_transposed_device(
+    const double complex *restrict grid, double complex *restrict send_buffer,
+    const fft_redistribution_t *redistribution, void *stream_in) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_rt_pack_device");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
+  const int nsegments = redistribution->ray_xy_segments_count;
+  if (nsegments > 0) {
+    int *map_dev = fft_gpu_get_device_map(redistribution->ray_xy_segments,
+                                          3 * nsegments, FFT_STREAM);
+    fft_gpu_launch_ray_segment_copy((const double *)grid,
+                                    (double *)send_buffer, map_dev, nsegments,
+                                    1, FFT_STREAM);
+  }
+  fft_stop_timer(fft_timer_handle);
+}
+
+void collect_xy_and_distribute_z_ray_unpack_transposed_device(
+    const double complex *restrict recv_buffer,
+    double complex *restrict transposed,
+    const fft_redistribution_t *redistribution, void *stream_in) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_rt_unpack_device");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
+  const int nsegments = redistribution->ray_xy_segments_count;
+  if (nsegments > 0) {
+    int *map_dev = fft_gpu_get_device_map(redistribution->ray_xy_segments,
+                                          3 * nsegments, FFT_STREAM);
+    fft_gpu_launch_ray_segment_copy((const double *)recv_buffer,
+                                    (double *)transposed, map_dev, nsegments,
+                                    0, FFT_STREAM);
+  }
   fft_stop_timer(fft_timer_handle);
 }
 

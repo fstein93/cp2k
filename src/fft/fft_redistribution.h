@@ -38,6 +38,10 @@ typedef struct {
   int *counts_yz_ray_z;
   int rays_z;
   int (*xy_to_proc_ray_z)[3];
+  // Segment map {src_offset, dst_offset, length} converting between the
+  // cuFFTMp transposed layout and the local z-major ray layout.
+  int *ray_xy_segments;
+  int ray_xy_segments_count;
 } fft_redistribution_t;
 
 void prepare_redistribution(
@@ -240,6 +244,15 @@ void collect_xy_and_distribute_z_ray_pack_device(
     const fft_redistribution_t *redistribution, void *stream);
 
 void collect_xy_and_distribute_z_ray_unpack_device(
+    const double complex *restrict recv_buffer,
+    double complex *restrict transposed,
+    const fft_redistribution_t *redistribution, void *stream);
+
+void collect_z_and_distribute_xy_ray_pack_transposed_device(
+    const double complex *restrict grid, double complex *restrict send_buffer,
+    const fft_redistribution_t *redistribution, void *stream);
+
+void collect_xy_and_distribute_z_ray_unpack_transposed_device(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
     const fft_redistribution_t *redistribution, void *stream);
