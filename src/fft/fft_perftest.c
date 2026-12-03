@@ -10,6 +10,7 @@
 #include "fft_grid_layout.h"
 #include "fft_lib.h"
 #include "fft_timer.h"
+#include "fft_utils.h"
 
 #include <math.h>
 #include <omp.h>
@@ -113,9 +114,11 @@ static void run_test_r2c(const int fft_size[3], const int number_of_runs,
   double *grid_rs = NULL;
   fft_allocate_double(my_bound_rs[0][1] * my_bound_rs[1][1] * my_bound_rs[2][1],
                       &grid_rs);
+  const int my_bound_gs_size =
+      my_bound_gs[0][1] * my_bound_gs[1][1] * my_bound_gs[2][1];
   double complex *grid_gs = NULL;
-  fft_allocate_complex(
-      my_bound_gs[0][1] * my_bound_gs[1][1] * my_bound_gs[2][1], &grid_gs);
+  fft_allocate_complex(imax(grid_layout->npts_gs_local, my_bound_gs_size),
+                       &grid_gs);
 
   memset(grid_rs, 0,
          my_bound_rs[0][1] * my_bound_rs[1][1] * my_bound_rs[2][1] *
