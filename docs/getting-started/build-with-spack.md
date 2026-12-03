@@ -87,6 +87,24 @@ longer work, you will need to be a bit more specific:
 spack load cp2k +cuda
 ```
 
+#### FFTW-MPI and cuFFTMp
+
+FFTW-MPI is available through the opt-in `fftw_mpi` variant. It requires the FFTW
+provider to be built with MPI support (the recipe then requests `fftw+mpi`) and is
+not available with MKL's FFTW3 interface:
+
+```bash
+spack install cp2k +mpi +fftw_mpi ^fftw+mpi
+```
+
+The legacy `cuda_fft` variant is mapped to the CMake option `CP2K_ENABLE_FFT_GPU`
+(its default is unchanged), so use `+cuda_fft` to enable the CUDA FFT backend.
+
+cuFFTMp is **not** managed by the Spack recipe (same as cuSOLVERMp). Build against an
+external NVIDIA HPC SDK installation by configuring CP2K with CMake and passing
+`-DCP2K_USE_CUFFTMP=ON`, `-DCP2K_CUFFTMP_ROOT=<...>/math_libs/<cuda>/targets/x86_64-linux`
+and `-DCP2K_CUFFTMP_NVSHMEM_ROOT=<...>/comm_libs/<cuda>/nvshmem_cufftmp_compat`.
+
 ### Managing Dependencies
 
 Sometimes you need to control dependencies too. Dependencies are also [Spack] packages, and their

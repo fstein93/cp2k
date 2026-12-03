@@ -706,82 +706,18 @@ CONTAINS
       CPASSERT(ALL(pw_grid%npts_local == expected_bounds(2, :) - expected_bounds(1, :) + 1))
    END SUBROUTINE pw_grid_check_distribution
 
-<<<<<<< HEAD
-! **************************************************************************************************
-!> \brief ...
-!> \param pw_grid ...
-!> \param blocked ...
-!> \param use_ray_distribution ...
-
-
-! **************************************************************************************************
-!> \brief ...
-!> \param h_inv ...
-!> \param pw_grid ...
-
-! **************************************************************************************************
-!> \brief Sort g-vectors according to length
-!> \param pw_grid ...
-!> \param h_inv Inverse cell matrix used to form the Cartesian vectors.
-!> \param ref_grid ...
-!> \par History
-!>      JGH (20-12-2000) : allocate idx, ng = SIZE ( pw_grid % gsq ) the
-!>                         sorting is local and independent from parallelisation
-!>                         WARNING: Global ordering depends now on the number
-!>                                  of cpus.
-!>      JGH (28-02-2001) : check for ordering against reference grid
-!>      JGH (01-05-2001) : sort spherical cutoff grids also within shells
-!>                         reference grids for non-spherical cutoffs
-!>      JGH (20-06-2001) : do not sort non-spherical grids
-!>      JGH (19-02-2003) : Order all grids, this makes subgrids also for
-!>                         non-spherical cutoffs possible
-!>      JGH (21-02-2003) : Introduce gather array for general reference grids
-!> \author apsi
-!>      Christopher Mundy
-! **************************************************************************************************
-   SUBROUTINE pw_grid_sort(pw_grid, h_inv, ref_grid)
-=======
    SUBROUTINE pw_grid_sort(pw_grid, ref_grid)
->>>>>>> 236a9c21ff (Some simplifications to setup the cell definitions)
 
       ! Argument
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
-      REAL(dp), INTENT(IN)                               :: h_inv(3, 3)
       TYPE(pw_grid_type), INTENT(IN), OPTIONAL           :: ref_grid
 
       CHARACTER(LEN=*), PARAMETER                        :: routineN = 'pw_grid_sort'
 
-      INTEGER                                            :: handle, i, ng
-      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: cidx_ref, idx
-      INTEGER, ALLOCATABLE, DIMENSION(:, :)              :: int_tmp
-      REAL(KIND=dp)                                      :: length
+      INTEGER                                            :: handle
+      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: cidx_ref
 
       CALL timeset(routineN, handle)
-
-      ng = SIZE(pw_grid%gsq)
-
-      ! In distributed mode the G-space is already sorted by the C backend.
-      IF (pw_grid%para%mode /= PW_MODE_DISTRIBUTED) THEN
-         ALLOCATE (idx(ng))
-
-         ! grids are (locally) ordered by length of G-vectors
-         CALL sort_lengths(pw_grid%gsq, idx)
-         ! Gather the Miller indices while the sorted shell blocks are still hot.
-         ALLOCATE (int_tmp(3, ng))
-         CALL sort_shells(pw_grid%gsq, pw_grid%g_hat, idx, int_tmp)
-         CALL MOVE_ALLOC(int_tmp, pw_grid%g_hat)
-
-         DEALLOCATE (idx)
-      END IF
-
-      ! Form the Cartesian vectors directly in their final order.
-!$OMP PARALLEL DO DEFAULT(NONE) SHARED(ng, pw_grid, h_inv) PRIVATE(length) IF(ng > sort_grain)
-      DO i = 1, ng
-         CALL pw_vec_length(h_inv, pw_grid%g(1, i), pw_grid%g(2, i), pw_grid%g(3, i), length, &
-                            pw_grid%g_hat(1, i), pw_grid%g_hat(2, i), pw_grid%g_hat(3, i))
-      END DO
-!$OMP END PARALLEL DO
-
 
       IF (PRESENT(ref_grid)) THEN
          CALL fft_grid_get_local_index_to_ref_grid(pw_grid%fft_grid, ref_grid%fft_grid, &
