@@ -1963,8 +1963,6 @@ void fft_3d_gpu_fw_r2c_blocked(
         if (index_to_cart_pos != NULL && index_to_cart_neg != NULL) {
           const int npts_halfspace =
               number_of_positive_points + number_of_negative_points;
-          FFT_H2D(d2, grid_gs,
-                  (size_t)npts_halfspace * sizeof(double complex));
           if (number_of_positive_points > 0)
             reorder_scatter_pairs(d1, d2, (const int(*)[2])index_to_cart_pos,
                                   number_of_positive_points, scaling_factor,
