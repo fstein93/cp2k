@@ -582,42 +582,60 @@ if(CP2K_USE_ACCEL MATCHES "CUDA")
       [=[
 #include <mpi.h>
 #include <cuda_runtime.h>
+#include <stdlib.h>
+
+#define TEST_N (1 << 18)
 
 int main(int argc, char **argv) {
   MPI_Init(&argc, &argv);
-  int size = 0;
+  int rank = 0, size = 0;
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
   MPI_Comm_size(MPI_COMM_WORLD, &size);
+  const size_t total = (size_t)TEST_N * (size_t)size;
   double *send = NULL;
   double *recv = NULL;
-  if (cudaMalloc((void **)&send, sizeof(double)) != cudaSuccess) {
-    MPI_Finalize();
+  double *host = malloc(total * sizeof(double));
+  int *send_counts = malloc((size_t)size * sizeof(int));
+  int *send_displs = malloc((size_t)size * sizeof(int));
+  int *recv_counts = malloc((size_t)size * sizeof(int));
+  int *recv_displs = malloc((size_t)size * sizeof(int));
+  if (host == NULL || send_counts == NULL || send_displs == NULL ||
+      recv_counts == NULL || recv_displs == NULL)
     return 2;
-  }
-  if (cudaMalloc((void **)&recv, sizeof(double)) != cudaSuccess) {
-    cudaFree(send);
-    MPI_Finalize();
+  if (cudaMalloc((void **)&send, total * sizeof(double)) != cudaSuccess)
     return 2;
-  }
-  const double one = 1.0;
-  if (cudaMemcpy(send, &one, sizeof(double), cudaMemcpyHostToDevice) !=
-      cudaSuccess) {
-    cudaFree(send);
-    cudaFree(recv);
-    MPI_Finalize();
+  if (cudaMalloc((void **)&recv, total * sizeof(double)) != cudaSuccess)
     return 2;
+  for (size_t i = 0; i < total; i++)
+    host[i] = 100.0 * rank + (double)(i % 17);
+  for (int i = 0; i < size; i++) {
+    send_counts[i] = TEST_N;
+    send_displs[i] = i * TEST_N;
+    recv_counts[i] = TEST_N;
+    recv_displs[i] = i * TEST_N;
   }
-  const int rc =
-      MPI_Allreduce(send, recv, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
-  double sum = 0.0;
-  cudaMemcpy(&sum, recv, sizeof(double), cudaMemcpyDeviceToHost);
+  cudaMemcpy(send, host, total * sizeof(double), cudaMemcpyHostToDevice);
+  const int rc = MPI_Alltoallv(send, send_counts, send_displs, MPI_DOUBLE, recv,
+                               recv_counts, recv_displs, MPI_DOUBLE,
+                               MPI_COMM_WORLD);
+  cudaMemcpy(host, recv, total * sizeof(double), cudaMemcpyDeviceToHost);
+  int ok = 1;
+  for (int src = 0; src < size; src++)
+    for (int j = 0; j < TEST_N; j += 257)
+      if (host[(size_t)src * TEST_N + j] !=
+          100.0 * src + (double)(((size_t)rank * TEST_N + j) % 17))
+        ok = 0;
   cudaFree(send);
   cudaFree(recv);
+  free(host);
+  free(send_counts);
+  free(send_displs);
+  free(recv_counts);
+  free(recv_displs);
   MPI_Finalize();
   if (rc != MPI_SUCCESS)
     return 3;
-  if (sum != (double)size)
-    return 4;
-  return 0;
+  return ok ? 0 : 4;
 }
 ]=])
     try_compile(
@@ -634,6 +652,20 @@ int main(int argc, char **argv) {
         OUTPUT_VARIABLE _cp2k_gpu_mpi_out
         ERROR_VARIABLE _cp2k_gpu_mpi_err
         TIMEOUT 60)
+      if(NOT _cp2k_gpu_mpi_run EQUAL 0
+         AND MPI_C_LIBRARY_VERSION_STRING MATCHES "Open MPI")
+        # Open MPI's default OB1 path cannot pass device buffers. The UCX PML
+        # supports them; retry with it before declaring the MPI not GPU-aware.
+        execute_process(
+          COMMAND ${CMAKE_COMMAND} -E env OMPI_MCA_pml=ucx OMPI_MCA_osc=ucx
+                  ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
+                  ${MPIEXEC_PREFLAGS}
+                  "${_cp2k_gpu_mpi_dir}/gpu_aware_mpi_test"
+          RESULT_VARIABLE _cp2k_gpu_mpi_run
+          OUTPUT_VARIABLE _cp2k_gpu_mpi_out
+          ERROR_VARIABLE _cp2k_gpu_mpi_err
+          TIMEOUT 60)
+      endif()
       if(_cp2k_gpu_mpi_run EQUAL 0)
         set(CP2K_HAVE_GPU_AWARE_MPI
             TRUE
