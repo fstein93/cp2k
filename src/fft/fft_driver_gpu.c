@@ -72,6 +72,21 @@ static inline void reorder_scatter_pairs_reverse(
                                scale, conj, true, FFT_STREAM);
 }
 
+// Fused scatter of up to three index-pair sections in one kernel launch.
+static inline void reorder_scatter_pairs_multi(
+    const double complex *src, double complex *dst, const int (*idx0)[2],
+    const int n0, const bool conj0, const int (*idx1)[2], const int n1,
+    const bool conj1, const int (*idx2)[2], const int n2, const bool conj2,
+    const double scale, const bool reverse, void *fft_stream) {
+  (void)fft_stream;
+  int *map0 = fft_gpu_get_device_map((const int *)idx0, 2 * n0, FFT_STREAM);
+  int *map1 = fft_gpu_get_device_map((const int *)idx1, 2 * n1, FFT_STREAM);
+  int *map2 = fft_gpu_get_device_map((const int *)idx2, 2 * n2, FFT_STREAM);
+  fft_gpu_launch_scatter_pairs_multi((const double *)src, (double *)dst, map0,
+                                     n0, conj0, map1, n1, conj1, map2, n2,
+                                     conj2, scale, reverse, FFT_STREAM);
+}
+
 // Largest source index (plus one) referenced by a scatter-pairs map.  The
 // host g-space buffer may be smaller than the padded FFT buffer (in
 // particular for half-space grids), so H2D transfers must be bounded by this
@@ -4462,19 +4477,12 @@ void fft_3d_gpu_fw_r2c_ray(
     offloadMemsetAsync(dev2, 0,
                        (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs(dev1, dev2, index_to_ray_pos,
-                            number_of_positive_conj, scaling_factor, true,
-                            fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs(dev1, dev2,
-                            index_to_ray_pos + number_of_positive_conj,
-                            number_of_positive_points - number_of_positive_conj,
-                            scaling_factor, false, fft_stream);
-    if (number_of_negative_points > 0)
-      reorder_scatter_pairs(dev1, dev2, index_to_ray_neg,
-                            number_of_negative_points, scaling_factor, true,
-                            fft_stream);
+    reorder_scatter_pairs_multi(
+        dev1, dev2, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_neg, number_of_negative_points, true,
+        scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, dev2,
             (number_of_positive_points + number_of_negative_points) *
                 sizeof(double complex));
@@ -4514,12 +4522,10 @@ void fft_3d_gpu_fw_r2c_ray(
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
-    reorder_scatter_pairs(grid_buffer_dev_2, grid_buffer_dev_1,
-                          index_to_ray_pos, number_of_positive_points,
-                          scaling_factor, false, fft_stream);
-    reorder_scatter_pairs(grid_buffer_dev_2, grid_buffer_dev_1,
-                          index_to_ray_neg, number_of_negative_points,
-                          scaling_factor, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos, number_of_positive_points, false,
+        index_to_ray_neg, number_of_negative_points, true, NULL, 0,
+        false, scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, grid_buffer_dev_1,
             (number_of_positive_points + number_of_negative_points) *
                 sizeof(double complex));
@@ -4558,19 +4564,12 @@ void fft_3d_gpu_fw_r2c_ray(
     offloadMemsetAsync(dev2, 0,
                        (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs(dev1, dev2, index_to_ray_pos,
-                            number_of_positive_conj, scaling_factor, true,
-                            fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs(dev1, dev2,
-                            index_to_ray_pos + number_of_positive_conj,
-                            number_of_positive_points - number_of_positive_conj,
-                            scaling_factor, false, fft_stream);
-    if (number_of_negative_points > 0)
-      reorder_scatter_pairs(dev1, dev2, index_to_ray_neg,
-                            number_of_negative_points, scaling_factor, true,
-                            fft_stream);
+    reorder_scatter_pairs_multi(
+        dev1, dev2, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_neg, number_of_negative_points, true,
+        scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, dev2,
             (number_of_positive_points + number_of_negative_points) *
                 sizeof(double complex));
@@ -4691,12 +4690,10 @@ void fft_3d_gpu_fw_r2c_ray(
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
-    reorder_scatter_pairs(grid_buffer_dev_2, grid_buffer_dev_1,
-                          index_to_ray_pos, number_of_positive_points,
-                          scaling_factor, false, fft_stream);
-    reorder_scatter_pairs(grid_buffer_dev_2, grid_buffer_dev_1,
-                          index_to_ray_neg, number_of_negative_points,
-                          scaling_factor, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos, number_of_positive_points, false,
+        index_to_ray_neg, number_of_negative_points, true, NULL, 0,
+        false, scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, grid_buffer_dev_1,
             (number_of_positive_points + number_of_negative_points) *
                 sizeof(double complex));
@@ -4734,12 +4731,10 @@ void fft_3d_gpu_fw_r2c_ray(
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
-    reorder_scatter_pairs(grid_buffer_dev_2, grid_buffer_dev_1,
-                          index_to_ray_pos, number_of_positive_points,
-                          scaling_factor, false, fft_stream);
-    reorder_scatter_pairs(grid_buffer_dev_2, grid_buffer_dev_1,
-                          index_to_ray_neg, number_of_negative_points,
-                          scaling_factor, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos, number_of_positive_points, false,
+        index_to_ray_neg, number_of_negative_points, true, NULL, 0,
+        false, scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, grid_buffer_dev_1,
             (number_of_positive_points + number_of_negative_points) *
                 sizeof(double complex));
@@ -4787,12 +4782,10 @@ void fft_3d_gpu_fw_r2c_ray(
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
-    reorder_scatter_pairs(grid_buffer_dev_2, grid_buffer_dev_1,
-                          index_to_ray_pos, number_of_positive_points,
-                          scaling_factor, false, fft_stream);
-    reorder_scatter_pairs(grid_buffer_dev_2, grid_buffer_dev_1,
-                          index_to_ray_neg, number_of_negative_points,
-                          scaling_factor, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos, number_of_positive_points, false,
+        index_to_ray_neg, number_of_negative_points, true, NULL, 0,
+        false, scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, grid_buffer_dev_1,
             (number_of_positive_points + number_of_negative_points) *
                 sizeof(double complex));
@@ -4816,12 +4809,10 @@ void fft_3d_gpu_fw_r2c_ray(
     offloadMemsetAsync(
         grid_buffer_dev_2, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
-    reorder_scatter_pairs(grid_buffer_dev_1, grid_buffer_dev_2,
-                          index_to_ray_pos, number_of_positive_points,
-                          scaling_factor, false, fft_stream);
-    reorder_scatter_pairs(grid_buffer_dev_1, grid_buffer_dev_2,
-                          index_to_ray_neg, number_of_negative_points,
-                          scaling_factor, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_1, grid_buffer_dev_2, index_to_ray_pos, number_of_positive_points, false,
+        index_to_ray_neg, number_of_negative_points, true, NULL, 0,
+        false, scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, grid_buffer_dev_2,
             (number_of_positive_points + number_of_negative_points) *
                 sizeof(double complex));
@@ -5310,19 +5301,12 @@ void fft_3d_gpu_bw_c2r_ray(
                        number_of_local_xy_rays * npts_global[2] *
                            sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs_reverse(
-          dev2, dev1, index_to_ray_pos, number_of_positive_conj, 1.0, true,
-          fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs_reverse(
-          dev2, dev1, index_to_ray_pos + number_of_positive_conj,
-          number_of_positive_points - number_of_positive_conj, 1.0, false,
-          fft_stream);
-    if (number_of_ray_z0_points > 0)
-      reorder_scatter_pairs_reverse(dev2, dev1, index_to_ray_z0,
-                                    number_of_ray_z0_points, 1.0, true,
-                                    fft_stream);
+    reorder_scatter_pairs_multi(
+        dev2, dev1, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_z0, number_of_ray_z0_points, true, 1.0, true,
+        fft_stream);
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
                             dev1, dev2);
@@ -5353,20 +5337,12 @@ void fft_3d_gpu_bw_c2r_ray(
                        number_of_local_xy_rays * npts_global[2] *
                            sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos,
-          number_of_positive_conj, 1.0, true, fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1,
-          index_to_ray_pos + number_of_positive_conj,
-          number_of_positive_points - number_of_positive_conj, 1.0, false,
-          fft_stream);
-    if (number_of_ray_z0_points > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_z0,
-          number_of_ray_z0_points, 1.0, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_z0, number_of_ray_z0_points, true, 1.0, true,
+        fft_stream);
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
@@ -5424,19 +5400,12 @@ void fft_3d_gpu_bw_c2r_ray(
                        number_of_local_xy_rays * npts_global[2] *
                            sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs_reverse(
-          dev2, dev1, index_to_ray_pos, number_of_positive_conj, 1.0, true,
-          fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs_reverse(
-          dev2, dev1, index_to_ray_pos + number_of_positive_conj,
-          number_of_positive_points - number_of_positive_conj, 1.0, false,
-          fft_stream);
-    if (number_of_ray_z0_points > 0)
-      reorder_scatter_pairs_reverse(dev2, dev1, index_to_ray_z0,
-                                    number_of_ray_z0_points, 1.0, true,
-                                    fft_stream);
+    reorder_scatter_pairs_multi(
+        dev2, dev1, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_z0, number_of_ray_z0_points, true, 1.0, true,
+        fft_stream);
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
                             dev1, dev2);
@@ -5526,20 +5495,12 @@ void fft_3d_gpu_bw_c2r_ray(
                        number_of_local_xy_rays * npts_global[2] *
                            sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos,
-          number_of_positive_conj, 1.0, true, fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1,
-          index_to_ray_pos + number_of_positive_conj,
-          number_of_positive_points - number_of_positive_conj, 1.0, false,
-          fft_stream);
-    if (number_of_ray_z0_points > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_z0,
-          number_of_ray_z0_points, 1.0, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_z0, number_of_ray_z0_points, true, 1.0, true,
+        fft_stream);
 
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
@@ -5587,20 +5548,12 @@ void fft_3d_gpu_bw_c2r_ray(
                        number_of_local_xy_rays * npts_global[2] *
                            sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos,
-          number_of_positive_conj, 1.0, true, fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1,
-          index_to_ray_pos + number_of_positive_conj,
-          number_of_positive_points - number_of_positive_conj, 1.0, false,
-          fft_stream);
-    if (number_of_ray_z0_points > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_z0,
-          number_of_ray_z0_points, 1.0, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_z0, number_of_ray_z0_points, true, 1.0, true,
+        fft_stream);
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
@@ -5636,20 +5589,12 @@ void fft_3d_gpu_bw_c2r_ray(
                        number_of_local_xy_rays * npts_global[2] *
                            sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos,
-          number_of_positive_conj, 1.0, true, fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1,
-          index_to_ray_pos + number_of_positive_conj,
-          number_of_positive_points - number_of_positive_conj, 1.0, false,
-          fft_stream);
-    if (number_of_ray_z0_points > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_z0,
-          number_of_ray_z0_points, 1.0, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_z0, number_of_ray_z0_points, true, 1.0, true,
+        fft_stream);
 
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
@@ -5695,20 +5640,12 @@ void fft_3d_gpu_bw_c2r_ray(
     offloadMemsetAsync(grid_buffer_dev_2, 0,
                        product3(npts_global_gspace) * sizeof(double complex),
                        FFT_STREAM);
-    if (number_of_positive_conj > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_1, grid_buffer_dev_2, index_to_ray_pos,
-          number_of_positive_conj, 1.0, true, fft_stream);
-    if (number_of_positive_points > number_of_positive_conj)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_1, grid_buffer_dev_2,
-          index_to_ray_pos + number_of_positive_conj,
-          number_of_positive_points - number_of_positive_conj, 1.0, false,
-          fft_stream);
-    if (number_of_ray_z0_points > 0)
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_1, grid_buffer_dev_2, index_to_ray_z0,
-          number_of_ray_z0_points, 1.0, true, fft_stream);
+    reorder_scatter_pairs_multi(
+        grid_buffer_dev_1, grid_buffer_dev_2, index_to_ray_pos, number_of_positive_conj, true,
+        index_to_ray_pos + number_of_positive_conj,
+        number_of_positive_points - number_of_positive_conj, false,
+        index_to_ray_z0, number_of_ray_z0_points, true, 1.0, true,
+        fft_stream);
 
     // second FFT (z_d,x,y) -> (y,z_d,x)
     fft_gpu_2d_local_device(false,
