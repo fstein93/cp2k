@@ -867,6 +867,7 @@ static void build_yz_to_process(fft_grid_layout *g) {
   free(g->dist.yz_to_process);
   g->dist.yz_to_process = malloc(size * sizeof(int));
   cp_assert(g->dist.yz_to_process != NULL);
+  #pragma omp parallel for
   for (size_t i = 0; i < size; i++)
     g->dist.yz_to_process[i] = -1;
 

@@ -1164,7 +1164,7 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
         grid_gs[index] = scaling_factor * grid_buffer_1[index_to_cart[index]];
       }
     } else {
-#pragma omp parallel for default(none)                                         \
+#pragma omp parallel for simd default(none)                                    \
     shared(number_of_points_to_scale, grid_gs, grid_buffer_1, scaling_factor)
       for (int index = 0; index < number_of_points_to_scale; index++) {
         grid_gs[index] = scaling_factor * grid_buffer_1[index];
