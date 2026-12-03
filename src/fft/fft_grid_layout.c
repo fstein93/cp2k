@@ -117,7 +117,7 @@ static void compute_cell_info(fft_cell_info *ci, const int npts_global[3]) {
 // depends on the cell shape
 
 typedef struct {
-  double value;
+  uint64_t key; // order-preserving monotonic encoding of the value
   int index;
 } double_index_pair;
 
@@ -174,47 +174,62 @@ static inline uint64_t double_sort_key(const double value) {
                                        : (key | 0x8000000000000000ULL);
 }
 
+static inline double double_from_sort_key(const uint64_t key) {
+  uint64_t u = (key & 0x8000000000000000ULL)
+                   ? (key & ~0x8000000000000000ULL)
+                   : ~key;
+  double v;
+  memcpy(&v, &u, sizeof(v));
+  return v;
+}
+
 static void sort_pairs_radix(double_index_pair *a, double_index_pair *scratch,
                              const int n) {
   if (n <= 1)
     return;
-  int max_threads = omp_get_max_threads();
-  int *counts = calloc((size_t)max_threads * 256, sizeof(int));
-  int *offsets = malloc((size_t)max_threads * 256 * sizeof(int));
+  const int max_threads = omp_get_max_threads();
+  // Wider digits need fewer passes but larger per-thread bucket tables. Use
+  // them for the common small/medium thread counts.
+  const int radix_bits = (max_threads <= 16 && n >= (1 << 18)) ? 16 : 11;
+  const int radix_size = 1 << radix_bits;
+  const int radix_mask = radix_size - 1;
+  const int radix_passes = (64 + radix_bits - 1) / radix_bits;
+  int *counts = calloc((size_t)max_threads * radix_size, sizeof(int));
+  int *offsets = malloc((size_t)max_threads * radix_size * sizeof(int));
   cp_assert(counts != NULL && offsets != NULL);
   double_index_pair *in = a;
   double_index_pair *out = scratch;
-  const int passes = 8;
-#pragma omp parallel shared(a, scratch, counts, offsets, in, out, n, passes)  \
+#pragma omp parallel shared(a, scratch, counts, offsets, in, out, n,              \
+                            radix_bits, radix_size, radix_mask, radix_passes)   \
     num_threads(max_threads)
   {
     const int tid = omp_get_thread_num();
     const int nt = omp_get_num_threads();
     const int lo = (int)((int64_t)n * tid / nt);
     const int hi = (int)((int64_t)n * (tid + 1) / nt);
-    int *local_counts = counts + (size_t)tid * 256;
-    int *local_offsets = offsets + (size_t)tid * 256;
-    for (int pass = 0; pass < passes; pass++) {
-      const int shift = pass * 8;
-      for (int b = 0; b < 256; b++)
+    int *local_counts = counts + (size_t)tid * radix_size;
+    int *local_offsets = offsets + (size_t)tid * radix_size;
+    for (int pass = 0; pass < radix_passes; pass++) {
+      const int shift = pass * radix_bits;
+      for (int b = 0; b < radix_size; b++)
         local_counts[b] = 0;
 #pragma omp barrier
       for (int i = lo; i < hi; i++)
-        local_counts[(double_sort_key(in[i].value) >> shift) & 0xFF]++;
+        local_counts[(in[i].key >> shift) & radix_mask]++;
 #pragma omp barrier
 #pragma omp single
       {
         int running = 0;
-        for (int b = 0; b < 256; b++) {
+        for (int b = 0; b < radix_size; b++) {
           for (int t = 0; t < nt; t++) {
-            offsets[(size_t)t * 256 + b] = running;
-            running += counts[(size_t)t * 256 + b];
+            offsets[(size_t)t * radix_size + b] = running;
+            running += counts[(size_t)t * radix_size + b];
           }
         }
       }
 #pragma omp barrier
       for (int i = lo; i < hi; i++) {
-        const uint64_t digit = (double_sort_key(in[i].value) >> shift) & 0xFF;
+        const int digit = (int)((in[i].key >> shift) & radix_mask);
         out[local_offsets[digit]++] = in[i];
       }
 #pragma omp barrier
@@ -245,17 +260,18 @@ static void sort_g_vectors(fft_grid_layout *my_fft_grid) {
   if (ng == 0)
     { fft_stop_timer(fft_timer_handle); return; }
   double_index_pair *g_square_index_pair =
-      calloc((size_t)ng, sizeof(double_index_pair));
+      malloc((size_t)ng * sizeof(double_index_pair));
   cp_assert(g_square_index_pair != NULL);
 #pragma omp parallel for default(none)                                         \
     shared(my_fft_grid, g_square_index_pair, ng)
   for (int index = 0; index < ng; index++) {
     const int *index_g = my_fft_grid->gspace.index_to_g[index];
-    g_square_index_pair[index].value = squared_length_of_g_vector(
-        (const int[3]){shifted_index_from_c_index(my_fft_grid, index_g[0], 0),
-                       shifted_index_from_c_index(my_fft_grid, index_g[1], 1),
-                       shifted_index_from_c_index(my_fft_grid, index_g[2], 2)},
-        my_fft_grid->cell_info.dhmat);
+    g_square_index_pair[index].key = double_sort_key(
+        squared_length_of_g_vector(
+            (const int[3]){shifted_index_from_c_index(my_fft_grid, index_g[0], 0),
+                           shifted_index_from_c_index(my_fft_grid, index_g[1], 1),
+                           shifted_index_from_c_index(my_fft_grid, index_g[2], 2)},
+            my_fft_grid->cell_info.dhmat));
     g_square_index_pair[index].index = index;
   }
 
@@ -267,7 +283,7 @@ static void sort_g_vectors(fft_grid_layout *my_fft_grid) {
 
   // Gather the sorted indices into a temporary and write the squared lengths
   // directly into their final destination.
-  int (*index_to_g_sorted)[3] = calloc((size_t)ng, sizeof(int[3]));
+  int (*index_to_g_sorted)[3] = malloc((size_t)ng * sizeof(int[3]));
   cp_assert(index_to_g_sorted != NULL);
 #pragma omp parallel for default(none) shared(                                 \
         my_fft_grid, index_to_g_sorted, g_square_index_pair, ng)
@@ -277,11 +293,10 @@ static void sort_g_vectors(fft_grid_layout *my_fft_grid) {
            3 * sizeof(int));
     if (my_fft_grid->index_to_gsquared != NULL)
       my_fft_grid->index_to_gsquared[index] =
-          g_square_index_pair[index].value;
+          double_from_sort_key(g_square_index_pair[index].key);
   }
-  memcpy(my_fft_grid->gspace.index_to_g, &index_to_g_sorted[0][0],
-         (size_t)ng * sizeof(int[3]));
-  free(index_to_g_sorted);
+  free(my_fft_grid->gspace.index_to_g);
+  my_fft_grid->gspace.index_to_g = index_to_g_sorted;
   free(g_square_index_pair);
   fft_stop_timer(fft_timer_handle);
 }
