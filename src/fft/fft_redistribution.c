@@ -313,6 +313,7 @@ void collect_y_and_distribute_x_blocked_pack(
   // Reorder the input data to enable MPI_alltoall
   const int number_of_yz_pairs =
       redistribution->my_size_y_rs * redistribution->my_size_z_rs;
+  #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     const int current_send_size_0 = proc2local_x_ms[process][1];
     double complex *send_buffer =
@@ -381,6 +382,7 @@ void collect_x_and_distribute_y_blocked_unpack(
   const int number_of_yz_pairs =
       redistribution->my_size_y_rs * redistribution->my_size_z_rs;
 
+  #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     const int current_recv_size_0 = proc2local_x_ms[process][1];
     double complex *transposed_ptr = grid + proc2local_x_ms[process][0];
@@ -413,6 +415,7 @@ void collect_z_and_distribute_y_blocked_transpose_pack(
          redistribution->my_size_x_gs * redistribution->npts_global_gspace[1] *
              redistribution->my_size_z_rs * sizeof(double complex));
 
+  #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     // Setup arrays
     const int send_size_1 = proc2local_y_gs[process][1];
@@ -448,6 +451,7 @@ void collect_y_and_distribute_z_blocked_transpose_unpack(
   const int handle = fft_start_timer(routine_name);
   const int number_of_processes = redistribution->process_grid[0];
 
+  #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     const int recv_size_1 = proc2local_y_gs[process][1];
     double complex *transposed_ptr =
@@ -485,6 +489,7 @@ void collect_z_and_distribute_y_blocked_pack(
          redistribution->my_size_x_gs * redistribution->npts_global_gspace[1] *
              redistribution->my_size_z_rs * sizeof(double complex));
 
+  #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     const double complex *grid_ptr = grid + proc2local_y_gs[process][0];
     double complex *send_buffer =
@@ -558,6 +563,7 @@ void collect_y_and_distribute_z_blocked_unpack(
 
   const int number_of_xz_pairs =
       redistribution->my_size_x_gs * redistribution->my_size_z_rs;
+  #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     const int recv_size_1 = proc2local_y_gs[process][1];
     double complex *transp = grid + proc2local_y_gs[process][0];
@@ -585,9 +591,11 @@ void collect_z_and_distribute_xy_ray_pack(
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_r_pack");
   const int handle = fft_start_timer(routine_name);
 
+  #pragma omp parallel for
   for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
                                       redistribution->npts_global_gspace[1];
        xy_pair++) {
+    #pragma omp simd
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
       send_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
                       redistribution->my_size_z_rs +
@@ -634,6 +642,7 @@ void collect_z_and_distribute_xy_ray_unpack(
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_r_unpack");
   const int handle = fft_start_timer(routine_name);
 
+  #pragma omp parallel for
   for (int ray_position = 0; ray_position < redistribution->rays_z;
        ray_position++) {
     memcpy(transposed + redistribution->xy_to_proc_ray_z[ray_position][0],
@@ -657,6 +666,7 @@ void collect_xy_and_distribute_z_ray_pack(
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_r_pack");
   const int handle = fft_start_timer(routine_name);
 
+  #pragma omp parallel for
   for (int ray_position = 0; ray_position < redistribution->rays_z;
        ray_position++) {
     memcpy(send_buffer + redistribution->xy_to_proc_ray_z[ray_position][1],
@@ -702,9 +712,11 @@ void collect_xy_and_distribute_z_ray_unpack(
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_r_unpack");
   const int handle = fft_start_timer(routine_name);
 
+  #pragma omp parallel for
   for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
                                       redistribution->npts_global_gspace[1];
        xy_pair++) {
+    #pragma omp simd
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
       transposed[index_z * redistribution->my_size_x_gs *
                      redistribution->npts_global_gspace[1] +
@@ -730,9 +742,11 @@ void collect_z_and_distribute_xy_ray_pack_transposed(
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_rt_pack");
   const int handle = fft_start_timer(routine_name);
 
+  #pragma omp parallel for
   for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
                                       redistribution->npts_global_gspace[1];
        xy_pair++) {
+    #pragma omp simd
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
       send_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
                       redistribution->my_size_z_rs +
@@ -757,9 +771,11 @@ void collect_xy_and_distribute_z_ray_unpack_transposed(
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_rt_unpack");
   const int handle = fft_start_timer(routine_name);
 
+  #pragma omp parallel for
   for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
                                       redistribution->npts_global_gspace[1];
        xy_pair++) {
+    #pragma omp simd
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
       transposed[index_z + xy_pair * redistribution->my_size_z_rs] =
           recv_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
