@@ -323,10 +323,72 @@ static void run_test_ray_r2c(const int fft_size[3], const int number_of_runs,
   }
 }
 
+static void run_test_grid_creation(const int fft_size[3],
+                                   const int number_of_runs,
+                                   const bool use_halfspace,
+                                   const bool full_pipeline,
+                                   const int blocked_policy) {
+  const double dh_inv[3][3] = {
+      {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+  const int rs_dims[2] = {0, 0};
+
+  double min_time = -1.0, sum_time = 0.0, sum_time_squared = 0.0;
+  for (int run = 0; run < number_of_runs; run++) {
+    fft_grid_layout *grid_layout = NULL;
+    cp_mpi_barrier(cp_mpi_get_comm_world());
+    const double begin = omp_get_wtime();
+    if (full_pipeline) {
+      grid_create_fft_grid_layout_ex(
+          &grid_layout, cp_mpi_get_comm_world(), fft_size, dh_inv, dh_inv, 1.0,
+          use_halfspace, false, -1.0, rs_dims, NULL, blocked_policy, NULL,
+          true);
+    } else {
+      grid_create_fft_grid_layout(&grid_layout, cp_mpi_get_comm_world(),
+                                  fft_size, dh_inv, use_halfspace, -1.0, NULL,
+                                  NULL, false);
+    }
+    cp_mpi_barrier(cp_mpi_get_comm_world());
+    const double current_time = omp_get_wtime() - begin;
+    min_time = min_time < 0.0 ? current_time : fmin(min_time, current_time);
+    sum_time += current_time;
+    sum_time_squared += current_time * current_time;
+    grid_free_fft_grid_layout(grid_layout);
+  }
+
+  if (cp_mpi_comm_rank(cp_mpi_get_comm_world()) == 0) {
+    printf("Grid creation (%s, %s%s) size %i %i %i : min %f, avg %f (stdev "
+           "%f)\n",
+           full_pipeline ? "full" : "layout",
+           use_halfspace ? "halfspace" : "fullspace",
+           full_pipeline ? (blocked_policy ? ", blocked" : ", ray") : "",
+           fft_size[0], fft_size[1], fft_size[2], min_time,
+           sum_time / number_of_runs,
+           sqrt((sum_time_squared - sum_time * sum_time / number_of_runs) /
+                (number_of_runs - 1)));
+    fflush(stdout);
+  }
+}
+
 void run_perftests(const int backend, const int planning_mode,
                    const bool use_mpi, const bool use_guru,
                    const double threshold) {
+  static bool grid_creation_benchmarked = false;
   fft_init_lib(backend, planning_mode, use_mpi, use_guru, NULL);
+
+  if (!grid_creation_benchmarked) {
+    grid_creation_benchmarked = true;
+    run_test_grid_creation((const int[3]){128, 128, 128}, 5, false, false, 0);
+    run_test_grid_creation((const int[3]){128, 128, 128}, 5, false, true, 1);
+    run_test_grid_creation((const int[3]){128, 128, 128}, 5, true, true, 0);
+    run_test_grid_creation((const int[3]){256, 256, 256}, 3, false, true, 1);
+    run_test_grid_creation((const int[3]){256, 256, 256}, 3, true, true, 0);
+  }
+
+  if (getenv("CP2K_FFT_PERFTEST_GRID_ONLY") != NULL) {
+    fft_finalize_timer();
+    fft_finalize_lib(NULL);
+    return;
+  }
 
   // Reduced set for profiling.
   run_test_c2c((const int[3]){500, 500, 500}, 10);
