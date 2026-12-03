@@ -884,12 +884,39 @@ static void build_final_yzp(fft_grid_layout *g) {
   g->dist.yzp_max = max_nray;
 }
 
+static void update_buffer_size_from_redistribution(fft_grid_layout *g) {
+  if (g == NULL || g->redistribution == NULL)
+    return;
+  const fft_redistribution_t *r = g->redistribution;
+  const int np = cp_mpi_comm_size(g->comm);
+  int *counts[6] = {r->counts_xy_x,          r->counts_xy_y,
+                    r->counts_yz_y,          r->counts_yz_z,
+                    r->counts_yz_ray_y,      r->counts_yz_ray_z};
+  int *disps[6] = {r->displacements_xy_x,    r->displacements_xy_y,
+                   r->displacements_yz_y,    r->displacements_yz_z,
+                   r->displacements_yz_ray_y, r->displacements_yz_ray_z};
+  const int lens[6] = {g->proc_grid[1], g->proc_grid[1], g->proc_grid[0],
+                       g->proc_grid[0], np, np};
+  int need = g->buffer_size;
+  for (int a = 0; a < 6; a++) {
+    if (counts[a] == NULL || disps[a] == NULL)
+      continue;
+    for (int p = 0; p < lens[a]; p++) {
+      const int end = disps[a][p] + counts[a][p];
+      if (end > need)
+        need = end;
+    }
+  }
+  g->buffer_size = need;
+}
+
 static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
                                                  const int *xy_to_process,
                                                  const int nlocal,
                                                  const int (*index_to_g)[3],
                                                  const double *gsquared,
-                                                 const bool register_plans) {
+                                                 const bool register_plans,
+                                                 const bool sort_input) {
   cp_assert(g != NULL);
   cp_assert(xy_to_process != NULL);
   cp_assert(index_to_g != NULL);
@@ -987,7 +1014,8 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
     g->gspace.index_to_ray = calloc(nlocal, sizeof(int));
   }
 
-  sort_g_vectors(g);
+  if (sort_input)
+    sort_g_vectors(g);
   g->gspace.number_of_ray_pos_conj = 0;
   if (g->use_halfspace) {
     const int npos = g->gspace.number_of_positive_gs_points;
@@ -1053,6 +1081,7 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
                          g->proc2local_y_rs, g->proc2local_y_gs,
                          g->proc2local_z_rs, g->rays_per_process, g->dist.ray_to_xy,
                          g->comm, g->sub_comm);
+  update_buffer_size_from_redistribution(g);
   if (register_plans)
     fft_register_3d(g);
   build_yz_to_process(g);
@@ -1065,7 +1094,7 @@ int grid_enable_ray_distribution(fft_grid_layout *g, const int *xy_to_process,
                                  const int nlocal, const int (*index_to_g)[3],
                                  const double *gsquared) {
   return grid_enable_ray_distribution_internal(g, xy_to_process, nlocal,
-                                               index_to_g, gsquared, true);
+                                               index_to_g, gsquared, true, true);
 }
 
 /*******************************************************************************
@@ -1776,7 +1805,7 @@ static int grid_generate_g_space(fft_grid_layout *g) {
   cp_assert(mapping != NULL);
   memcpy(mapping, g->xy_to_process, map_size * sizeof(int));
   const int status = grid_enable_ray_distribution_internal(
-      g, mapping, nlocal, (const int (*)[3])index_to_g, gsquared, false);
+      g, mapping, nlocal, (const int (*)[3])index_to_g, gsquared, false, true);
   free(mapping);
   free(index_to_g);
   free(gsquared);
@@ -2123,6 +2152,11 @@ static void grid_create_fft_grid_layout_internal(
   else
     my_fft_grid->ray_distribution = use_ray_distribution;
 
+  // For distributed ray grids the g-space is (re)generated later by
+  // grid_distribute_g_space, so skip the provisional generation/sort here.
+  const bool defer_gspace =
+      decide_ray && number_of_processes > 1 && my_fft_grid->ray_distribution;
+  if (!defer_gspace) {
   int (*bounds_gs)[2] = my_fft_grid->proc2local_gs[my_process];
 
   int number_of_positive_gs_points =
@@ -2318,6 +2352,7 @@ static void grid_create_fft_grid_layout_internal(
       my_fft_grid->proc2local_y_rs, my_fft_grid->proc2local_y_gs,
       my_fft_grid->proc2local_z_rs, my_fft_grid->rays_per_process,
       my_fft_grid->dist.ray_to_xy, my_fft_grid->comm, my_fft_grid->sub_comm);
+  update_buffer_size_from_redistribution(my_fft_grid);
 
   fft_register_3d(my_fft_grid);
   my_fft_grid->fft.fft_ready = true;
@@ -2395,14 +2430,15 @@ static void grid_create_fft_grid_layout_internal(
       }
     }
     cp_assert(index == nlocal);
-    grid_enable_ray_distribution(my_fft_grid, xy_to_process, nlocal, index_to_g,
-                                 gsquared);
+    grid_enable_ray_distribution_internal(my_fft_grid, xy_to_process, nlocal,
+                                         index_to_g, gsquared, true, false);
     free(xy_to_process);
     free(index_to_g);
     free(gsquared);
   }
 
   build_z0_mirror_maps(my_fft_grid);
+  }
 
   *fft_grid = my_fft_grid;
 
@@ -2446,6 +2482,12 @@ void grid_create_fft_grid_layout_ex(
 
   const bool is_local_mode = (number_of_processes == 1);
   grid_distribute_g_space(*fft_grid, is_local_mode);
+  if (!is_local_mode && (*fft_grid)->ray_distribution) {
+    // The g-space was generated by grid_distribute_g_space above, so the FFT
+    // plans are registered only now.
+    fft_register_3d(*fft_grid);
+    (*fft_grid)->fft.fft_ready = true;
+  }
   grid_update_cell_info(*fft_grid, dh_inv);
   grid_set_cell_info_from_hmat(*fft_grid, hmat, dh_inv, cell_deth);
   grid_materialize_g_arrays(*fft_grid);
@@ -2850,6 +2892,7 @@ void grid_create_fft_grid_layout_from_reference(
       my_fft_grid->proc2local_y_rs, my_fft_grid->proc2local_y_gs,
       my_fft_grid->proc2local_z_rs, my_fft_grid->rays_per_process,
       my_fft_grid->dist.ray_to_xy, my_fft_grid->comm, my_fft_grid->sub_comm);
+  update_buffer_size_from_redistribution(my_fft_grid);
 
   fft_register_3d(my_fft_grid);
   my_fft_grid->fft.fft_ready = true;
