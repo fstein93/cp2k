@@ -464,6 +464,11 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_gpu_blocked");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   (void)sub_comm;
 
   const int my_process = cp_mpi_comm_rank(comm);
@@ -575,6 +580,7 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
     fft_gpu_register_3d_local(false, npts_global, 1, false, false,
                               grid_buffer_dev_1, grid_buffer_dev_2);
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -588,6 +594,11 @@ void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
                                      int (*proc2local_gs)[3][2],
                                      cp_mpi_comm_t comm,
                                      const cp_mpi_comm_t sub_comm[2]) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_gpu_r2c_blocked");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   (void)sub_comm;
 
   const int my_process = cp_mpi_comm_rank(comm);
@@ -725,6 +736,7 @@ void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
                               npts_global_gspace[0], false, false,
                               grid_buffer_dev_1, grid_buffer_dev_2);
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -736,6 +748,11 @@ void fft_register_3d_gpu_ray(const int npts_global[3],
                              int (*proc2local_ms)[3][2], int *rays_per_process,
                              cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_gpu_ray");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   (void)sub_comm;
 
   const int my_process = cp_mpi_comm_rank(comm);
@@ -846,6 +863,7 @@ void fft_register_3d_gpu_ray(const int npts_global[3],
     fft_gpu_register_3d_local(false, npts_global, 1, false, false,
                               grid_buffer_dev_2, grid_buffer_dev_1);
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -858,6 +876,11 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int *rays_per_process, cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_gpu_r2c_ray");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   (void)sub_comm;
 
   const int my_process = cp_mpi_comm_rank(comm);
@@ -1001,6 +1024,7 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
                               npts_global_gspace[0], false, false,
                               grid_buffer_dev_2, grid_buffer_dev_1);
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -1088,6 +1112,11 @@ static void ray_bw_c2c_2d_device_d2d(
     const double complex *dev_in, bool is_complex, const int fft_sizes_rs[3],
     const int npts_global[3], int number_of_ffts, const cp_mpi_comm_t sub_comm,
     double complex *grid_rs, void *fft_stream) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_bw_c2c_2d_device_d2d");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   const int rs_vol = (int)product3(fft_sizes_rs);
   int l0, l0s, l1, l1s;
   const int req = fft_cufftmp_mpi_2d_distributed_sizes(
@@ -1118,6 +1147,7 @@ static void ray_bw_c2c_2d_device_d2d(
                                    FFT_STREAM);
     FFT_D2H(grid_rs, dout, (size_t)rs_vol * sizeof(double));
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
@@ -3505,6 +3535,11 @@ static void ray_fw_c2c_2d_device(const double complex *grid_rs,
                                  const int npts_global[3], int number_of_ffts,
                                  const cp_mpi_comm_t sub_comm,
                                  double complex *grid_out) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_fw_c2c_2d_device");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   void *fft_stream = fft_gpu_get_stream();
   const int rs_vol = (int)product3(fft_sizes_rs);
   int l0, l0s, l1, l1s;
@@ -3551,6 +3586,7 @@ static void ray_fw_c2c_2d_device(const double complex *grid_rs,
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, din, dout);
   FFT_D2H(grid_out, dout, (size_t)req * sizeof(double complex));
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -3564,6 +3600,11 @@ static void ray_fw_r2c_2d_device(const double *grid_rs,
                                  int number_of_ffts,
                                  const cp_mpi_comm_t sub_comm,
                                  double complex *grid_out) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_fw_r2c_2d_device");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   void *fft_stream = fft_gpu_get_stream();
   const int rs_vol = (int)product3(fft_sizes_rs);
   const int gspace0 = npts_global_gspace[0];
@@ -3598,6 +3639,7 @@ static void ray_fw_r2c_2d_device(const double *grid_rs,
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       d2, d1);
   FFT_D2H(grid_out, d1, (size_t)req * sizeof(double complex));
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -3609,6 +3651,11 @@ static void ray_bw_c2c_2d_device(const double complex *grid_in,
                                  const int npts_global[3], int number_of_ffts,
                                  const cp_mpi_comm_t sub_comm,
                                  double complex *grid_rs) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_bw_c2c_2d_device");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   void *fft_stream = fft_gpu_get_stream();
   const int rs_vol = (int)product3(fft_sizes_rs);
   int l0, l0s, l1, l1s;
@@ -3641,6 +3688,7 @@ static void ray_bw_c2c_2d_device(const double complex *grid_in,
                                    FFT_STREAM);
     FFT_D2H(grid_rs, d2, (size_t)rs_vol * sizeof(double));
   }
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -3654,6 +3702,11 @@ static void ray_bw_c2r_2d_device(const double complex *grid_in,
                                  int number_of_ffts,
                                  const cp_mpi_comm_t sub_comm,
                                  double *grid_rs) {
+  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
+  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
+  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_bw_c2r_2d_device");
+  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+
   void *fft_stream = fft_gpu_get_stream();
   const int rs_vol = (int)product3(fft_sizes_rs);
   const int gspace0 = npts_global_gspace[0];
@@ -3689,6 +3742,7 @@ static void ray_bw_c2r_2d_device(const double complex *grid_in,
         fft_sizes_rs[2], 2 * gspace0, fft_sizes_rs[2], fft_sizes_rs[1],
         fft_sizes_rs[2], 1, FFT_STREAM);
   FFT_D2H(grid_rs, d1, (size_t)rs_vol * sizeof(double));
+  fft_stop_timer(fft_timer_handle);
 }
 #else
 /* Host-staged fallbacks used when cuFFTMp is not compiled in. */
