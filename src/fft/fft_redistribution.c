@@ -771,7 +771,7 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
       recv_total = r;
   }
   const size_t need = send_total > recv_total ? send_total : recv_total;
-  ensure_buffer_size((int)need);
+  ensure_host_buffer_size((int)need);
   double complex *host_send = get_buffer_1();
   double complex *host_recv = get_buffer_2();
   offloadStream_t stream = (offloadStream_t)fft_gpu_get_stream();
