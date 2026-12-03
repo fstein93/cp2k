@@ -550,6 +550,14 @@ int fft_cufftmp_mpi_init_lib(void) {
 void fft_cufftmp_mpi_finalize_lib(void) {
   for (int i = 0; i < CUFFTMP_CACHE_SIZE; i++) {
     if (plan_cache[i].used) {
+      if (plan_cache[i].desc != NULL)
+        cufftXtFree(plan_cache[i].desc);
+      if (plan_cache[i].ro != NULL)
+        offload_host_free(plan_cache[i].ro);
+      if (plan_cache[i].dev_ro != NULL)
+        cudaFree(plan_cache[i].dev_ro);
+      if (plan_cache[i].dev_map != NULL)
+        cudaFree(plan_cache[i].dev_map);
       cufftDestroy(plan_cache[i].plan);
       plan_cache[i].used = false;
     }
