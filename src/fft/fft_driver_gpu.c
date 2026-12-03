@@ -4880,69 +4880,39 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
   // require the implementation of the Guru interface which is not available
   // with all implementations of the FFTW interface
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
-    memset(grid_buffer_1, 0,
-           number_of_local_xy_rays * npts_global[2] * sizeof(double complex));
-    gpu_scatter_index_host(grid_gs, index_to_ray, grid_buffer_1, number_of_local_gpts);
-    offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
-    if (fft_lib_use_mpi()) {
-      // Perform the first FFT in z-direction
-      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
-                   npts_global[2], npts_global[2], grid_buffer_1,
-                   grid_buffer_2);
-
-      // Perform second redistribution and transpose
-      // (z,xy_d) -> (x_d,y,z_d)
-      collect_xy_and_distribute_z_ray_pack(grid_buffer_2, grid_buffer_1,
-                                           redistribution);
-      collect_xy_and_distribute_z_ray_comm(grid_buffer_1, grid_buffer_2,
-                                           redistribution, comm);
-      collect_xy_and_distribute_z_ray_unpack_transposed(
-          grid_buffer_2, grid_buffer_1, redistribution);
-
-      if (fft_sizes_rs[2] > 0) {
-        // (x_d,y,z_d) -> (y_d,x,z_d) -> (x,y,z_d) on device
-        ray_bw_c2c_2d_device(grid_buffer_1, is_complex, fft_sizes_rs,
-                             npts_global, fft_sizes_rs[2], sub_comm[1],
-                             grid_rs);
-      }
+    void *fft_stream = fft_gpu_get_stream();
+    const int rs_vol = product3(fft_sizes_rs);
+    int l0, l0s, l1, l1s;
+    const int req = fft_cufftmp_mpi_2d_distributed_sizes(
+        (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
+        sub_comm[1], &l0, &l0s, &l1, &l1s);
+    fft_gpu_ensure_buffer_size(imax(rs_vol, req));
+    double complex *dev1 = fft_gpu_get_buffer_1();
+    double complex *dev2 = fft_gpu_get_buffer_2();
+    FFT_H2D(dev2, grid_gs, number_of_local_gpts * sizeof(double complex));
+    offloadMemsetAsync(
+        dev1, 0, (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+        FFT_STREAM);
+    reorder_scatter_index(dev2, dev1, index_to_ray, number_of_local_gpts, 1.0,
+                          false, fft_stream);
+    fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
+                            false, false, npts_global[2], npts_global[2],
+                            dev1, dev2);
+    collect_xy_and_distribute_z_ray_pack_device(dev2, dev1, redistribution,
+                                                fft_stream);
+    offloadStreamSynchronize((offloadStream_t)fft_stream);
+    collect_xy_and_distribute_z_ray_comm_device(dev1, dev2, redistribution,
+                                                comm);
+    collect_xy_and_distribute_z_ray_unpack_transposed_device(
+        dev2, dev1, redistribution, fft_stream);
+    ray_bw_c2c_2d_device_resident(dev1, dev2, fft_sizes_rs, npts_global,
+                                  fft_sizes_rs[2], sub_comm[1]);
+    if (is_complex) {
+      FFT_D2H(grid_rs, dev1, rs_vol * sizeof(double complex));
     } else {
-      // Perform the first FFT (xy_d,z) -> (z,xy_d)
-      fft_gpu_1d_local(false, npts_global[2], number_of_local_xy_rays, false, false,
-                   npts_global[2], npts_global[2], grid_buffer_1,
-                   grid_buffer_2);
-
-      // Perform transpose (z,xy_d) -> (z_d,x_d,y)
-      collect_xy_and_distribute_z_ray_pack(grid_buffer_2, grid_buffer_1,
-                                           redistribution);
-      collect_xy_and_distribute_z_ray_comm(grid_buffer_1, grid_buffer_2,
-                                           redistribution, comm);
-      collect_xy_and_distribute_z_ray_unpack(grid_buffer_2, grid_buffer_1,
-                                             redistribution);
-
-      // Perform the second FFT (z_d,x_d,y) -> (y,z_d,x_d)
-      fft_gpu_1d_local(false, npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                   false, true, npts_global[1],
-                   fft_sizes_ms[0] * fft_sizes_ms[2], grid_buffer_1,
-                   grid_buffer_2);
-
-      // Perform second transpose (y,z_d,x_d) -> (y_d,z_d,x)
-      collect_x_and_distribute_y_blocked_comm(grid_buffer_2, grid_buffer_1,
-                                              redistribution, sub_comm[1]);
-
-      // Perform second transpose (y,z_d,x_d) -> (y_d,z_d,x)
-      collect_x_and_distribute_y_blocked_unpack(
-          grid_buffer_1, grid_buffer_2, redistribution, proc2local_x_gs);
-
-      // Perform the third FFT (y_d,z_d,x) -> (x,y_d,z_d)
-      fft_gpu_1d_local(false, npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
-                   false, true, npts_global[0],
-                   fft_sizes_rs[1] * fft_sizes_rs[2], grid_buffer_2,
-                   is_complex ? grid_rs : grid_buffer_1);
-
-      if (!is_complex) {
-        gpu_complex_to_real_host(grid_buffer_1, (double *)grid_rs, product3(fft_sizes_rs));
-        offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
-      }
+      fft_gpu_launch_complex_to_real((const double *)dev1, (double *)dev2,
+                                     rs_vol, FFT_STREAM);
+      FFT_D2H(grid_rs, dev2, rs_vol * sizeof(double));
     }
   } else if (proc_grid[0] > 1) {
     double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
