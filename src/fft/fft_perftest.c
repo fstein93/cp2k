@@ -376,12 +376,21 @@ void run_perftests(const int backend, const int planning_mode,
   fft_init_lib(backend, planning_mode, use_mpi, use_guru, NULL);
 
   if (getenv("CP2K_FFT_PERFTEST_PROFILE") != NULL) {
-    run_test_c2c((const int[3]){128, 128, 128}, 3);
-    run_test_r2c((const int[3]){128, 128, 128}, 3, false);
-    run_test_r2c((const int[3]){128, 128, 128}, 3, true);
-    run_test_ray_c2c((const int[3]){128, 128, 128}, 3);
-    run_test_ray_r2c((const int[3]){128, 128, 128}, 3, false);
-    run_test_ray_r2c((const int[3]){128, 128, 128}, 3, true);
+    int profile_size = 128;
+    int profile_runs = 3;
+    const char *size_env = getenv("CP2K_FFT_PERFTEST_SIZE");
+    const char *runs_env = getenv("CP2K_FFT_PERFTEST_RUNS");
+    if (size_env != NULL)
+      profile_size = atoi(size_env);
+    if (runs_env != NULL)
+      profile_runs = atoi(runs_env);
+    const int fft_size[3] = {profile_size, profile_size, profile_size};
+    run_test_c2c(fft_size, profile_runs);
+    run_test_r2c(fft_size, profile_runs, false);
+    run_test_r2c(fft_size, profile_runs, true);
+    run_test_ray_c2c(fft_size, profile_runs);
+    run_test_ray_r2c(fft_size, profile_runs, false);
+    run_test_ray_r2c(fft_size, profile_runs, true);
     fft_print_timing_report(threshold, cp_mpi_get_comm_world());
     fft_finalize_timer();
     fft_finalize_lib(NULL);
