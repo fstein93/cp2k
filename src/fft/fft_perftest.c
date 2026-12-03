@@ -375,6 +375,19 @@ void run_perftests(const int backend, const int planning_mode,
   static bool grid_creation_benchmarked = false;
   fft_init_lib(backend, planning_mode, use_mpi, use_guru, NULL);
 
+  if (getenv("CP2K_FFT_PERFTEST_PROFILE") != NULL) {
+    run_test_c2c((const int[3]){128, 128, 128}, 3);
+    run_test_r2c((const int[3]){128, 128, 128}, 3, false);
+    run_test_r2c((const int[3]){128, 128, 128}, 3, true);
+    run_test_ray_c2c((const int[3]){128, 128, 128}, 3);
+    run_test_ray_r2c((const int[3]){128, 128, 128}, 3, false);
+    run_test_ray_r2c((const int[3]){128, 128, 128}, 3, true);
+    fft_print_timing_report(threshold, cp_mpi_get_comm_world());
+    fft_finalize_timer();
+    fft_finalize_lib(NULL);
+    return;
+  }
+
   if (!grid_creation_benchmarked) {
     grid_creation_benchmarked = true;
     run_test_grid_creation((const int[3]){128, 128, 128}, 5, false, false, 0);
