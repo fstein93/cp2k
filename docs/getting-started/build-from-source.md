@@ -305,9 +305,15 @@ Packages: all | ace | cosma | deepmd | dftd4 | dlaf | elpa | gauxc | greenx | hd
           libgint | libint2 | libsmeagol | libtorch | libvdwxc | libxs | mimic | openpmd | pexsi | plumed |
           sirius | spfft | spglib | spla | tblite | trexio | vori 
 
-Features: cray_pm_accel_energy | cusolver_mp | dbm_gpu | elpa_gpu | grid_gpu | libxc_gpu | fft_gpu |
-          spla_gemm_offloading | unified_memory
+Features: cray_pm_accel_energy | cusolver_mp | cufftmp | dbm_gpu | elpa_gpu | grid_gpu | libxc_gpu |
+          fft_gpu | fftw_mpi | spla_gemm_offloading | unified_memory
 ```
+
+FFTW-MPI is opt-in: enable it with `-ef fftw_mpi` and a standalone FFTW built with
+MPI support (MKL's FFTW3 interface has no FFTW-MPI). cuFFTMp is also opt-in and is
+taken from an existing installation, e.g.
+`-ef cufftmp --cufftmp=/path/to/hpc_sdk/.../math_libs/<cuda>/targets/x86_64-linux`
+(use `--nvshmem=...` if the cuFFTMp-compatible NVSHMEM is not detected automatically).
 
 </details><br>
 

@@ -947,6 +947,13 @@ if(NOT CP2K_BLAS_VENDOR MATCHES "MKL" OR CP2K_USE_FFTW3_WITH_MKL)
   endif()
 else()
   message("-- Using the MKL implementation of FFTW3.")
+  if(CP2K_ENABLE_FFTW3_MPI_SUPPORT)
+    message(
+      WARNING
+        "FFTW3-MPI support was requested but MKL's FFTW3 interface has no MPI "
+        "interface. FFTW3-MPI will be disabled. Use a standalone FFTW3 built "
+        "with --enable-mpi to enable it.")
+  endif()
   foreach(DIR ${CP2K_BLAS_INCLUDE_DIRS})
     if(EXISTS ${DIR}/fftw)
       list(APPEND CP2K_FFTW3_INCLUDE_DIRS ${DIR}/fftw)
@@ -1179,7 +1186,7 @@ message("  - LAPACK\n"
 
 message("  - FFTW3\n" "    - Include directories: ${CP2K_FFTW3_INCLUDE_DIRS}\n"
         "    - Libraries: ${CP2K_FFTW3_LINK_LIBRARIES}\n")
-if(CP2K_ENABLE_FFTW3_MPI_SUPPORT)
+if(CP2K_ENABLE_FFTW3_MPI_SUPPORT_)
   message("  - FFTW3-MPI\n")
 endif()
 
@@ -1422,7 +1429,7 @@ message(
   "-          Dependencies not included in this build                 -\n"
   "-                                                                  -\n"
   "--------------------------------------------------------------------\n")
-if(NOT CP2K_ENABLE_FFTW3_MPI_SUPPORT)
+if(NOT CP2K_ENABLE_FFTW3_MPI_SUPPORT_)
   message("  - FFTW3-MPI\n")
 endif()
 

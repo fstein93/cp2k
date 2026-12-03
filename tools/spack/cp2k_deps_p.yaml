@@ -115,6 +115,7 @@ spack:
     fftw:
       require:
         - "+openmp"
+        - "+mpi"
 
     gauxc:
       require:

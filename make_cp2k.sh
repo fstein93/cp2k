@@ -222,6 +222,10 @@ CRAY="no"
 CUDA_SM_CODE=0
 GCC_VERSION="auto"
 GPU_MODEL="none"
+CUFFTMP_PREFIX=""
+NVSHMEM_PREFIX=""
+USE_FFTW_MPI="OFF"
+USE_CUFFTMP="OFF"
 GROMACS_VERSION=""
 HELP="no"
 INSTALL_MESSAGE="NEVER"
@@ -513,6 +517,14 @@ while [[ $# -gt 0 ]]; do
             CMAKE_FEATURE_FLAGS_GPU+=" -DCP2K_USE_${2^^}=${ON_OFF}"
             SED_PATTERN_LIST+=" -e '/\s*-\s+\"cusolvermp@/ ${SUBST}"
             ;;
+          fftw_mpi)
+            USE_FFTW_MPI="${ON_OFF}"
+            CMAKE_FEATURE_FLAGS+=" -DCP2K_ENABLE_FFTW3_MPI_SUPPORT=${ON_OFF}"
+            ;;
+          cufftmp)
+            USE_CUFFTMP="${ON_OFF}"
+            CMAKE_FEATURE_FLAGS_GPU+=" -DCP2K_USE_CUFFTMP=${ON_OFF}"
+            ;;
           cray_pm_accel_energy | spla_gemm_offloading | unified_memory)
             CMAKE_FEATURE_FLAGS_GPU+=" -DCP2K_USE_${2^^}=${ON_OFF}"
             ;;
@@ -782,6 +794,22 @@ while [[ $# -gt 0 ]]; do
       VERBOSE_SPACK="--verbose"
       shift 1
       ;;
+    --cufftmp=*)
+      CUFFTMP_PREFIX="${1#*=}"
+      shift 1
+      ;;
+    --cufftmp)
+      CUFFTMP_PREFIX="${CUFFTMP_ROOT:-}"
+      shift 1
+      ;;
+    --nvshmem=*)
+      NVSHMEM_PREFIX="${1#*=}"
+      shift 1
+      ;;
+    --nvshmem)
+      NVSHMEM_PREFIX="${CUFFTMP_NVSHMEM_ROOT:-${NVSHMEM_ROOT:-}}"
+      shift 1
+      ;;
     --)
       shift 1
       break
@@ -952,6 +980,8 @@ if [[ "${HELP}" == "yes" ]]; then
   echo " --help                : Print this help information"
   echo " --gcc_version         : Use the specified GCC version (default: automatically decided by spack)"
   echo " --gpu_model           : Select GPU model (default: none)"
+  echo " --cufftmp=<prefix>    : Prefix of an external cuFFTMp installation (needs -ef cufftmp)"
+  echo " --nvshmem=<prefix>    : Prefix of the cuFFTMp-compatible NVSHMEM installation (needs -ef cufftmp)"
   echo " --install_path        : Define the CP2K installation path (default: ./install)"
   echo " -j                    : Maximum number of processes (CPU cores) used in parallel"
   echo "                         (default: number of available CPU cores independent of OMP_NUM_THREADS)"
@@ -986,7 +1016,8 @@ if [[ "${HELP}" == "yes" ]]; then
   echo "          libgint | libint2 | libsmeagol | libtorch | libvdwxc | libxs | mimic | openpmd | pexsi | plumed |"
   echo "          sirius | spfft | spglib | spla | tblite | trexio | vori "
   echo ""
-  echo "Features: cray_pm_accel_energy | cusolver_mp | dbm_gpu | elpa_gpu | grid_gpu | libxc_gpu | fft_gpu |"
+  echo "Features: cray_pm_accel_energy | cusolver_mp | cufftmp | dbm_gpu | elpa_gpu | grid_gpu | libxc_gpu |"
+  echo "          fft_gpu | fftw_mpi |"
   echo "          spla_gemm_offloading | unified_memory"
   echo ""
   exit
@@ -1145,6 +1176,36 @@ if [[ "${USE_CUSOLVER_MP}" == "ON" ]]; then
   fi
 fi
 
+# FFTW-MPI is opt-in and needs MPI plus a standalone FFTW built with MPI.
+if [[ "${USE_FFTW_MPI}" == "ON" ]]; then
+  if [[ "${MPI_MODE}" == "no" ]]; then
+    echo -e "ERROR: The feature FFTW_MPI is not available for building serial CP2K binaries (${CP2K_VERSION})\n"
+    exit 1
+  fi
+  if [[ "${CMAKE_FEATURE_FLAGS}" == *"-DCP2K_BLAS_VENDOR=MKL"* ]]; then
+    echo -e "ERROR: The feature FFTW_MPI is not available with MKL's FFTW3 interface. Use a standalone FFTW built with --enable-mpi.\n"
+    exit 1
+  fi
+fi
+
+# cuFFTMp requires both CUDA and MPI support.
+if [[ "${USE_CUFFTMP}" == "ON" ]]; then
+  if [[ "${MPI_MODE}" == "no" ]]; then
+    echo -e "ERROR: The feature CUFFTMP is not available for building serial CP2K binaries (${CP2K_VERSION})\n"
+    exit 1
+  fi
+  if ((CUDA_SM_CODE == 0)); then
+    echo -e "ERROR: The feature CUFFTMP requires CUDA support (specify --gpu_model)\n"
+    exit 1
+  fi
+  if [[ -n "${CUFFTMP_PREFIX}" ]]; then
+    CMAKE_FEATURE_FLAGS_GPU+=" -DCP2K_CUFFTMP_ROOT=${CUFFTMP_PREFIX}"
+  fi
+  if [[ -n "${NVSHMEM_PREFIX}" ]]; then
+    CMAKE_FEATURE_FLAGS_GPU+=" -DCP2K_CUFFTMP_NVSHMEM_ROOT=${NVSHMEM_PREFIX}"
+  fi
+fi
+
 # Check if CP2K_VERSION and the selected features are compatible
 case "${CP2K_VERSION}" in
   ssmp | ssmp-static)
@@ -1254,11 +1315,13 @@ export IMAGE_TAG=${IMAGE_TAG:-<IMAGE ID>}
 OPTIONS_CONFIG="ASE_VERSION BENCHMARK_PROFILE BUILD_DEPS BUILD_DEPS_ONLY BUILD_PATH BUILD_SHARED_LIBS
   CHECK_CONVENTIONS CMAKE_BUILD_PATH CMAKE_CUDA_FLAGS CMAKE_FEATURE_FLAGS CMAKE_FEATURE_FLAGS_GPU CMAKE_PRESET
   CONFIG_PATH CP2K_BUILD_TYPE CP2K_CONFIG_FILE CP2K_ENV CP2K_REVISION CP2K_ROOT CP2K_VERSION CRAY CUDA_HOME
-  CUDA_SM_CODE CUDA_VERSION DEPS_BUILD_TYPE Fortran_COMPILER_LAUNCHER GCC_VERSION GPU_MODEL GROMACS_VERSION
+  CUDA_SM_CODE CUDA_VERSION CUFFTMP_PREFIX DEPS_BUILD_TYPE Fortran_COMPILER_LAUNCHER GCC_VERSION GPU_MODEL
+  GROMACS_VERSION
   IMAGE_TAG IN_CONTAINER INSTALL_MESSAGE INSTALL_PREFIX MPI_MODE NUM_PACKAGES NUM_PROCS NVCC_VERSION
   REBUILD_CP2K RUN_BENCHMARK RUN_TEST SED_PATTERN_LIST SPACK_BUILD_PATH SPACK_CACHE SPACK_DISABLE_LOCAL_CONFIG
   SPACK_ROOT SPACK_USER_CACHE_PATH SPACK_USER_CONFIG_PATH SPACK_VERSION TEST_ASE TEST_COVERAGE TEST_GROMACS
-  TESTOPTS USE_CACHE USE_CUSOLVER_MP USE_EXTERNALS USE_MPI USE_OPENCL VERBOSE VERBOSE_FLAG VERBOSE_MAKEFILE
+  NVSHMEM_PREFIX TESTOPTS USE_CACHE USE_CUFFTMP USE_CUSOLVER_MP USE_EXTERNALS USE_FFTW_MPI USE_MPI USE_OPENCL
+  VERBOSE VERBOSE_FLAG VERBOSE_MAKEFILE
   VERBOSE_SPACK VERSION"
 
 # Print the resolved configuration and quit if requested. This has to happen

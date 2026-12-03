@@ -288,6 +288,72 @@ if [[ ! -f "${SPACK_BUILD_PATH}/BUILD_DEPENDENCIES_COMPLETED" ]]; then
     fi
   fi
 
+  # Enable opt-in FFTW-MPI and remap the legacy cuda_fft variant in the
+  # builtin cp2k recipe (keep this in sync with the in-repo Spack cache).
+  CP2K_PACKAGE_FILE="$(find -L "${SPACK_USER_CACHE_PATH}/package_repos" -path "*/builtin/packages/cp2k/package.py" -print -quit)"
+  if [[ -f "${CP2K_PACKAGE_FILE}" ]]; then
+    python3 - "${CP2K_PACKAGE_FILE}" <<'PYEOF'
+import sys
+
+path = sys.argv[1]
+with open(path) as handle:
+    text = handle.read()
+original = text
+
+
+def insert_after(anchor, addition):
+    global text
+    if addition.strip() in text:
+        return True
+    if text.count(anchor) != 1:
+        return False
+    text = text.replace(anchor, anchor + addition, 1)
+    return True
+
+
+ok = True
+ok &= insert_after(
+    '    variant("mpi_f08", default=False, description="Use MPI F08 module", when="+mpi")\n',
+    '    variant(\n'
+    '        "fftw_mpi",\n'
+    '        default=False,\n'
+    '        description="Enable FFTW-MPI distributed transforms",\n'
+    '        when="+mpi",\n'
+    '    )\n',
+)
+ok &= insert_after(
+    '    depends_on("fftw-api@3")\n',
+    '    depends_on("fftw+mpi", when="+fftw_mpi ^[virtuals=fftw-api] fftw")\n'
+    '    conflicts(\n'
+    '        "+fftw_mpi",\n'
+    '        when="^[virtuals=fftw-api] intel-oneapi-mkl",\n'
+    '        msg="FFTW-MPI requires an FFTW implementation built with MPI support; "\n'
+    '        "MKL\'s FFTW3 interface has no FFTW-MPI support",\n'
+    '    )\n',
+)
+ok &= insert_after(
+    '        if spec.satisfies("^[virtuals=fftw-api] fftw+openmp"):\n'
+    '            args += ["-DCP2K_USE_FFTW3_WITH_OPENMP=ON"]\n',
+    '\n'
+    '        if spec.satisfies("+fftw_mpi"):\n'
+    '            args += ["-DCP2K_ENABLE_FFTW3_MPI_SUPPORT=ON"]\n',
+)
+ok &= insert_after(
+    '            else:\n'
+    '                args += [self.define("CP2K_USE_ACCEL", "CUDA")]\n',
+    '\n'
+    '            args.append(self.define_from_variant("CP2K_ENABLE_FFT_GPU", "cuda_fft"))\n',
+)
+if text != original:
+    with open(path, "w") as handle:
+        handle.write(text)
+    print("The builtin spack recipe of cp2k has been patched for FFTW-MPI/cuda_fft")
+if not ok:
+    print("WARNING: could not fully patch the builtin cp2k recipe; check it manually")
+    sys.exit(0)
+PYEOF
+  fi
+
   # Add the local CP2K development Spack repository when missing
   export CP2K_REPO="cp2k_dev"
   if ! spack repo list | grep -q "${CP2K_REPO}"; then

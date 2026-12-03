@@ -259,11 +259,37 @@ if [ "${with_sirius}" = "__INSTALL__" ]; then
     CMAKE_OPTIONS+=" -DCP2K_USE_SIRIUS_DFTD4=ON"
   fi
 fi
+# FFTW-MPI is opt-in and requires an MPI-enabled standalone FFTW.
+if [ "${with_fftw_mpi:-no}" = "yes" ]; then
+  if [ "${mpi_mode}" = "no" ]; then
+    echo -e "\nERROR: FFTW-MPI requires MPI, but the toolchain was built without MPI.\n"
+    exit 1
+  fi
+  if [ "${with_fftw}" = "__DONTUSE__" ]; then
+    echo -e "\nERROR: FFTW-MPI requires a standalone FFTW (--with-fftw).\n"
+    exit 1
+  fi
+  CMAKE_OPTIONS+=" -DCP2K_ENABLE_FFTW3_MPI_SUPPORT=ON"
+fi
+
 # If GPU acceleration is used, add the option about GPU acceleration
 if [ "${ENABLE_CUDA}" = "__TRUE__" ]; then
   CMAKE_OPTIONS+=" -DCP2K_USE_ACCEL=CUDA -DCP2K_WITH_GPU=${GPU_VER}"
   if [ "${with_cusolvermp}" != "__DONTUSE__" ]; then
     CMAKE_OPTIONS+=" -DCP2K_USE_CUSOLVER_MP=ON"
+  fi
+  if [ "${with_cufftmp:-__DONTUSE__}" != "__DONTUSE__" ]; then
+    if [ "${mpi_mode}" = "no" ]; then
+      echo -e "\nERROR: cuFFTMp requires MPI, but the toolchain was built without MPI.\n"
+      exit 1
+    fi
+    CMAKE_OPTIONS+=" -DCP2K_USE_CUFFTMP=ON"
+    if [ -n "${CUFFTMP_ROOT:-}" ]; then
+      CMAKE_OPTIONS+=" -DCP2K_CUFFTMP_ROOT=${CUFFTMP_ROOT}"
+    fi
+    if [ -n "${CUFFTMP_NVSHMEM_ROOT:-}" ]; then
+      CMAKE_OPTIONS+=" -DCP2K_CUFFTMP_NVSHMEM_ROOT=${CUFFTMP_NVSHMEM_ROOT}"
+    fi
   fi
 elif [ "${ENABLE_HIP}" = "__TRUE__" ]; then
   CMAKE_OPTIONS+=" -DCP2K_USE_ACCEL=HIP -DCP2K_WITH_GPU=${GPU_VER}"

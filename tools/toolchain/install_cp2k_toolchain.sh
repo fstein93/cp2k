@@ -251,6 +251,10 @@ Specific options of --with-PKG:
                           Default = no
   --with-fftw             Enable FFTW3 library for fast fourier transform.
                           Default = install
+  --with-fftw-mpi         Enable FFTW3's MPI support. Requires a standalone
+                          FFTW built with --enable-mpi (MKL's FFTW3 interface
+                          has no MPI support).
+                          Default = no
   --with-libxc            Enable libxc for exchange-correlation in QuickStep
                           DFT (pure and hybrid functionals) calculations.
                           Default = install
@@ -367,6 +371,10 @@ Specific options of --with-PKG:
   --with-cusolvermp       NVIDIA cusolverMp: CUDA library for distributed dense
                           linear algebra.
                           Default = no
+  --with-cufftmp          NVIDIA cuFFTMp: CUDA library for distributed FFTs.
+                          Requires CUDA, MPI and the cuFFTMp-compatible NVSHMEM
+                          build (e.g. from the NVIDIA HPC SDK).
+                          Default = no
   --with-libgint          Enable the use of libGint for the calculation of the 
                           Hartree-Fock exchange on (nvidia) GPUs.
                           Default = no
@@ -430,7 +438,7 @@ tool_list="gcc intel amd cmake ninja"
 mpi_list="mpich openmpi intelmpi"
 math_list="mkl acml openblas"
 lib_list="fftw eigen libint libxc gauxc libxsmm libxs libxstream cosma scalapack
-          elpa dbcsr cusolvermp plumed spfft spla gsl spglib hdf5 libvdwxc sirius
+          elpa dbcsr cusolvermp cufftmp plumed spfft spla gsl spglib hdf5 libvdwxc sirius
           libvori libtorch deepmd ace dftd4 tblite pugixml libsmeagol fmt trexio
           libfci greenx gmp mcl libgint skala_ftorch libwignernj"
 package_list="${tool_list} ${mpi_list} ${math_list} ${lib_list}"
@@ -451,6 +459,7 @@ with_gcc="__SYSTEM__"
 # libs to turn on by default:
 with_dbcsr="__INSTALL__"
 with_fftw="__INSTALL__"
+with_fftw_mpi="no"
 with_eigen="__DONTUSE__"
 with_libint="__INSTALL__"
 with_libxsmm="__INSTALL__"
@@ -468,6 +477,7 @@ with_trexio="__DONTUSE__"
 with_libfci="__DONTUSE__"
 with_elpa="__INSTALL__"
 with_cusolvermp="__DONTUSE__"
+with_cufftmp="__DONTUSE__"
 with_libvdwxc="__DONTUSE__"
 with_spfft="__DONTUSE__"
 with_spla="__DONTUSE__"
@@ -617,7 +627,8 @@ while [ $# -ge 1 ]; do
           [ "${ii}" != "amd" ] &&
           [ "${ii}" != "mkl" ] &&
           [ "${ii}" != "acml" ] &&
-          [ "${ii}" != "cusolvermp" ]; then
+          [ "${ii}" != "cusolvermp" ] &&
+          [ "${ii}" != "cufftmp" ]; then
           eval "with_${ii}=__INSTALL__"
         fi
       done
@@ -797,6 +808,9 @@ Otherwise use option no."
     --with-skala-ftorch*)
       with_skala_ftorch=$(read_with "${1}")
       ;;
+    --with-fftw-mpi*)
+      with_fftw_mpi="yes"
+      ;;
     --with-fftw*)
       with_fftw=$(read_with "${1}")
       ;;
@@ -852,6 +866,9 @@ Otherwise use option no."
       ;;
     --with-cusolvermp*)
       with_cusolvermp=$(read_with "${1}" "__SYSTEM__")
+      ;;
+    --with-cufftmp*)
+      with_cufftmp=$(read_with "${1}" "__SYSTEM__")
       ;;
     --with-deepmd*)
       with_deepmd=$(read_with "${1}")
@@ -1213,8 +1230,14 @@ fi
 if [ "${MATH_MODE}" = "mkl" ]; then
   # Use standalone FFTW when FFTW-MPI wrappers are needed. Otherwise, use
   # MKL's FFTW3 interface and do not install a separate FFTW package.
-  if [ "${with_libvdwxc}" != "__DONTUSE__" ] && [ "${MPI_MODE}" != "no" ]; then
-    report_warning ${LINENO} "libvdwxc with MPI needs FFTW-MPI wrappers; enabling standalone FFTW."
+  if { [ "${with_libvdwxc}" != "__DONTUSE__" ] || [ "${with_fftw_mpi}" = "yes" ]; } &&
+    [ "${MPI_MODE}" != "no" ]; then
+    if [ "${with_libvdwxc}" != "__DONTUSE__" ]; then
+      report_warning ${LINENO} "libvdwxc with MPI needs FFTW-MPI wrappers; enabling standalone FFTW."
+    fi
+    if [ "${with_fftw_mpi}" = "yes" ]; then
+      report_warning ${LINENO} "FFTW-MPI was requested; enabling standalone FFTW instead of MKL's FFTW3 interface."
+    fi
     if [ "${with_fftw}" = "__DONTUSE__" ]; then
       with_fftw="__INSTALL__"
     fi
@@ -1237,6 +1260,25 @@ if [ "${MATH_MODE}" = "mkl" ]; then
 conflicts between bundled and externally linked oneMKL libraries. Please provide
 a compatible libtorch installation via --with-libtorch=system or
 --with-libtorch=<path>."
+  fi
+fi
+
+# FFTW-MPI and cuFFTMp require an MPI-enabled standalone FFTW / CUDA + MPI.
+if [ "${with_fftw_mpi}" = "yes" ]; then
+  if [ "${MPI_MODE}" = "no" ]; then
+    report_error ${LINENO} "FFTW-MPI requires MPI, but MPI is disabled."
+  fi
+  if [ "${with_fftw}" = "__DONTUSE__" ]; then
+    report_error ${LINENO} "FFTW-MPI requires a standalone FFTW installation (--with-fftw)."
+  fi
+fi
+
+if [ "${with_cufftmp}" != "__DONTUSE__" ]; then
+  if [ "${ENABLE_CUDA}" != "__TRUE__" ]; then
+    report_error ${LINENO} "cuFFTMp requires CUDA support (--enable-cuda)."
+  fi
+  if [ "${MPI_MODE}" = "no" ]; then
+    report_error ${LINENO} "cuFFTMp requires MPI, but MPI is disabled."
   fi
 fi
 
@@ -1395,6 +1437,7 @@ if [ "${MATH_MODE}" = "mkl" ]; then
   echo "MKL_FFTW=\"${MKL_FFTW}\"" >> "${INSTALLDIR}"/toolchain.conf
   echo "MKL_SCALAPACK=\"${MKL_SCALAPACK}\"" >> "${INSTALLDIR}"/toolchain.conf
 fi
+echo "with_fftw_mpi=\"${with_fftw_mpi}\"" >> "${INSTALLDIR}"/toolchain.conf
 echo "ENABLE_CUDA=\"${ENABLE_CUDA}\"" >> "${INSTALLDIR}"/toolchain.conf
 echo "ENABLE_GAUXC_CUTLASS=\"${ENABLE_GAUXC_CUTLASS}\"" >> "${INSTALLDIR}"/toolchain.conf
 echo "ENABLE_HIP=\"${ENABLE_HIP}\"" >> "${INSTALLDIR}"/toolchain.conf
