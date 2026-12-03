@@ -27,7 +27,6 @@ static int current_grid_id = 1;
 static void build_z0_mirror_maps(fft_grid_layout *g);
 
 static double squared_length_of_g_vector(const int g[3], double h_inv[3][3]);
-static int compare_double(const void *a, const void *b);
 static void sort_g_vectors(fft_grid_layout *my_fft_grid);
 static void setup_proc2local(fft_grid_layout *my_fft_grid,
                       const int *external_local_bounds);
@@ -167,86 +166,118 @@ static double squared_length_of_g_vector(const int g[3], double h_inv[3][3]) {
   return length_x * length_x + length_y * length_y + length_z * length_z;
 }
 
-static int compare_double(const void *a, const void *b) {
-  const double a_value = ((const double_index_pair *)a)->value;
-  const double b_value = ((const double_index_pair *)b)->value;
-  return (a_value > b_value ? 1 : (a_value < b_value ? -1 : 0));
+static inline uint64_t double_sort_key(const double value) {
+  double v = value == 0.0 ? 0.0 : value; // canonicalize -0.0
+  uint64_t key;
+  memcpy(&key, &v, sizeof(key));
+  return (key & 0x8000000000000000ULL) ? ~key
+                                       : (key | 0x8000000000000000ULL);
+}
+
+static void sort_pairs_radix(double_index_pair *a, double_index_pair *scratch,
+                             const int n) {
+  if (n <= 1)
+    return;
+  int max_threads = omp_get_max_threads();
+  int *counts = calloc((size_t)max_threads * 256, sizeof(int));
+  int *offsets = malloc((size_t)max_threads * 256 * sizeof(int));
+  cp_assert(counts != NULL && offsets != NULL);
+  double_index_pair *in = a;
+  double_index_pair *out = scratch;
+  const int passes = 8;
+#pragma omp parallel shared(a, scratch, counts, offsets, in, out, n, passes)  \
+    num_threads(max_threads)
+  {
+    const int tid = omp_get_thread_num();
+    const int nt = omp_get_num_threads();
+    const int lo = (int)((int64_t)n * tid / nt);
+    const int hi = (int)((int64_t)n * (tid + 1) / nt);
+    int *local_counts = counts + (size_t)tid * 256;
+    int *local_offsets = offsets + (size_t)tid * 256;
+    for (int pass = 0; pass < passes; pass++) {
+      const int shift = pass * 8;
+      for (int b = 0; b < 256; b++)
+        local_counts[b] = 0;
+#pragma omp barrier
+      for (int i = lo; i < hi; i++)
+        local_counts[(double_sort_key(in[i].value) >> shift) & 0xFF]++;
+#pragma omp barrier
+#pragma omp single
+      {
+        int running = 0;
+        for (int b = 0; b < 256; b++) {
+          for (int t = 0; t < nt; t++) {
+            offsets[(size_t)t * 256 + b] = running;
+            running += counts[(size_t)t * 256 + b];
+          }
+        }
+      }
+#pragma omp barrier
+      for (int i = lo; i < hi; i++) {
+        const uint64_t digit = (double_sort_key(in[i].value) >> shift) & 0xFF;
+        out[local_offsets[digit]++] = in[i];
+      }
+#pragma omp barrier
+#pragma omp single
+      {
+        double_index_pair *tmp = in;
+        in = out;
+        out = tmp;
+      }
+#pragma omp barrier
+    }
+  }
+  if (in != a)
+    memcpy(a, in, (size_t)n * sizeof(double_index_pair));
+  free(counts);
+  free(offsets);
 }
 
 static void sort_g_vectors(fft_grid_layout *my_fft_grid) {
   cp_assert(my_fft_grid != NULL);
   cp_assert(my_fft_grid->npts_gs_local >= 0);
-
-  if (my_fft_grid->npts_gs_local == 0)
+  const int ng = my_fft_grid->npts_gs_local;
+  if (ng == 0)
     return;
-
-  double *local_index2g_squared =
-      calloc(my_fft_grid->npts_gs_local, sizeof(double));
-#pragma omp parallel for default(none)                                         \
-    shared(my_fft_grid, local_index2g_squared)
-  for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
-    local_index2g_squared[index] = squared_length_of_g_vector(
-        (const int[3]){shifted_index_from_c_index(
-                           my_fft_grid, my_fft_grid->gspace.index_to_g[index][0], 0),
-                       shifted_index_from_c_index(
-                           my_fft_grid, my_fft_grid->gspace.index_to_g[index][1], 1),
-                       shifted_index_from_c_index(
-                           my_fft_grid, my_fft_grid->gspace.index_to_g[index][2], 2)},
-        my_fft_grid->cell_info.dhmat);
-  }
-
-  // Sort the indices according to the length of the vectors
   double_index_pair *g_square_index_pair =
-      calloc(my_fft_grid->npts_gs_local, sizeof(double_index_pair));
+      calloc((size_t)ng, sizeof(double_index_pair));
+  cp_assert(g_square_index_pair != NULL);
 #pragma omp parallel for default(none)                                         \
-    shared(my_fft_grid, g_square_index_pair, local_index2g_squared)
-  for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
-    g_square_index_pair[index].value = local_index2g_squared[index];
+    shared(my_fft_grid, g_square_index_pair, ng)
+  for (int index = 0; index < ng; index++) {
+    const int *index_g = my_fft_grid->gspace.index_to_g[index];
+    g_square_index_pair[index].value = squared_length_of_g_vector(
+        (const int[3]){shifted_index_from_c_index(my_fft_grid, index_g[0], 0),
+                       shifted_index_from_c_index(my_fft_grid, index_g[1], 1),
+                       shifted_index_from_c_index(my_fft_grid, index_g[2], 2)},
+        my_fft_grid->cell_info.dhmat);
     g_square_index_pair[index].index = index;
   }
-  qsort(g_square_index_pair, my_fft_grid->npts_gs_local,
-        sizeof(double_index_pair), compare_double);
 
-  // Apply the sorting to the index_to_g array
-  {
-    int (*index_to_g_sorted)[3] =
-        calloc(my_fft_grid->npts_gs_local, sizeof(int[3]));
-    double *gsquared_sorted =
-        calloc(my_fft_grid->npts_gs_local, sizeof(double));
+  double_index_pair *sort_scratch =
+      malloc((size_t)ng * sizeof(double_index_pair));
+  cp_assert(sort_scratch != NULL);
+  sort_pairs_radix(g_square_index_pair, sort_scratch, ng);
+  free(sort_scratch);
+
+  // Gather the sorted indices into a temporary and write the squared lengths
+  // directly into their final destination.
+  int (*index_to_g_sorted)[3] = calloc((size_t)ng, sizeof(int[3]));
+  cp_assert(index_to_g_sorted != NULL);
 #pragma omp parallel for default(none) shared(                                 \
-        my_fft_grid, index_to_g_sorted, gsquared_sorted, g_square_index_pair)
-    for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
-      memcpy(index_to_g_sorted[index],
-             my_fft_grid->gspace.index_to_g[g_square_index_pair[index].index],
-             3 * sizeof(int));
-      gsquared_sorted[index] = g_square_index_pair[index].value;
-    }
-    memcpy(my_fft_grid->gspace.index_to_g, &index_to_g_sorted[0][0],
-           my_fft_grid->npts_gs_local * sizeof(int[3]));
+        my_fft_grid, index_to_g_sorted, g_square_index_pair, ng)
+  for (int index = 0; index < ng; index++) {
+    memcpy(index_to_g_sorted[index],
+           my_fft_grid->gspace.index_to_g[g_square_index_pair[index].index],
+           3 * sizeof(int));
     if (my_fft_grid->index_to_gsquared != NULL)
-      memcpy(my_fft_grid->index_to_gsquared, gsquared_sorted,
-             my_fft_grid->npts_gs_local * sizeof(double));
-    free(index_to_g_sorted);
-    free(gsquared_sorted);
+      my_fft_grid->index_to_gsquared[index] =
+          g_square_index_pair[index].value;
   }
-
+  memcpy(my_fft_grid->gspace.index_to_g, &index_to_g_sorted[0][0],
+         (size_t)ng * sizeof(int[3]));
+  free(index_to_g_sorted);
   free(g_square_index_pair);
-  free(local_index2g_squared);
-
-  if (my_fft_grid->index_to_gsquared != NULL) {
-#pragma omp parallel for default(none) shared(my_fft_grid)
-    for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
-      my_fft_grid->index_to_gsquared[index] = squared_length_of_g_vector(
-          (const int[3]){
-              shifted_index_from_c_index(my_fft_grid,
-                                         my_fft_grid->gspace.index_to_g[index][0], 0),
-              shifted_index_from_c_index(my_fft_grid,
-                                         my_fft_grid->gspace.index_to_g[index][1], 1),
-              shifted_index_from_c_index(my_fft_grid,
-                                         my_fft_grid->gspace.index_to_g[index][2], 2)},
-          my_fft_grid->cell_info.dhmat);
-    }
-  }
 }
 
 void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
@@ -2196,6 +2227,8 @@ static void grid_create_fft_grid_layout_internal(
     my_fft_grid->gspace.local_index_to_ref_grid[index] = index;
   }
 
+  my_fft_grid->index_to_gsquared =
+      calloc((size_t)my_fft_grid->npts_gs_local, sizeof(double));
   sort_g_vectors(my_fft_grid);
 
   if (use_halfspace) {
@@ -2276,20 +2309,6 @@ static void grid_create_fft_grid_layout_internal(
             (index_g[2] - bounds_gs[2][0]);
       }
     }
-  }
-
-  my_fft_grid->index_to_gsquared =
-      calloc(my_fft_grid->npts_gs_local, sizeof(double));
-#pragma omp parallel for default(none) shared(my_fft_grid)
-  for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
-    my_fft_grid->index_to_gsquared[index] = squared_length_of_g_vector(
-        (const int[3]){shifted_index_from_c_index(
-                           my_fft_grid, my_fft_grid->gspace.index_to_g[index][0], 0),
-                       shifted_index_from_c_index(
-                           my_fft_grid, my_fft_grid->gspace.index_to_g[index][1], 1),
-                       shifted_index_from_c_index(
-                           my_fft_grid, my_fft_grid->gspace.index_to_g[index][2], 2)},
-        my_fft_grid->cell_info.dhmat);
   }
 
   my_fft_grid->redistribution = calloc(1, sizeof(fft_redistribution_t));
