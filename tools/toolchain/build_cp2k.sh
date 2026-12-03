@@ -348,6 +348,7 @@ elif [ "${ENABLE_HIP}" = "__TRUE__" ]; then
 elif [ "${ENABLE_OPENCL}" = "__TRUE__" ]; then
   CMAKE_OPTIONS+=" -DCP2K_USE_ACCEL=OPENCL"
 fi
+CMAKE_OPTIONS+=" -DCP2K_USE_SPLA_GEMM_OFFLOADING=OFF"
 
 # Set build directory
 BUILD_DIR="${CP2K_ROOT}/build"

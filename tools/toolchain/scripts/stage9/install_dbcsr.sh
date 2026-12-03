@@ -63,6 +63,46 @@ case "${with_dbcsr}" in
             "src/acc/libsmm_acc/parameters/parameters_${GPUVER}.json"
         fi
       fi
+      # DBCSR predates the Radeon 8060S (gfx1151). Teach it the new HIP
+      # architecture and reuse the closest available libsmm_acc parameters.
+      if [ "${ENABLE_HIP}" == "__TRUE__" ] && [ "${GPUVER}" == "Radeon8060S" ]; then
+        if ! grep -q "${GPUVER}" CMakeLists.txt; then
+          sed -i "s/set(SUPPORTED_HIP_ARCHITECTURES .*)/set(SUPPORTED_HIP_ARCHITECTURES Mi50 Mi100 Mi250 Mi300 Mi350 ${GPUVER})/" CMakeLists.txt
+          sed -i "/  set(GPU_ARCH_NUMBER_Mi350 gfx950)/a\\  set(GPU_ARCH_NUMBER_${GPUVER} ${ARCH_NUM})" CMakeLists.txt
+          cp src/acc/libsmm_acc/parameters/parameters_Mi300.json \
+            "src/acc/libsmm_acc/parameters/parameters_${GPUVER}.json"
+          sed -i "/    \"parameters_Mi350.json\": \"gfx950\",/a\\    \"parameters_${GPUVER}.json\": \"${ARCH_NUM}\"," \
+            src/acc/libsmm_acc/kernels/smm_acc.py
+          python3 - "${ARCH_NUM}" <<'PYEOF'
+import json
+import sys
+
+arch = sys.argv[1]
+fn = "src/acc/libsmm_acc/kernels/gpu_properties.json"
+with open(fn) as fhandle:
+    props = json.load(fhandle)
+if arch not in props:
+    props[arch] = {
+        "GPU_Architecture": "RDNA3.5",
+        "Product_Names": ["Radeon 8060S"],
+        "Threads_/_Warp": 32,
+        "Warps_/_Multiprocessor": 32,
+        "Threads_/_Multiprocessor": 2048,
+        "Thread_Blocks_/_Multiprocessor": 32,
+        "Max_Thread_Block_Size": 1024,
+        "Shared_Memory_/_Multiprocessor_(bytes)": 64000,
+        "Max_Shared_Memory_/_Block_(bytes)": 64000,
+        "Compute_Units": 40,
+        "Stream_Multiprocessors": 2560,
+        "Memory_Size_(GB)": 64,
+        "Memory_Interface_(bits)": 8192,
+    }
+    with open(fn, "w") as fhandle:
+        json.dump(props, fhandle, indent=4)
+        fhandle.write("\n")
+PYEOF
+        fi
+      fi
       mkdir build-cpu
       cd build-cpu
       CMAKE_OPTIONS="-DBUILD_TESTING=NO -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_VERBOSE_MAKEFILE=ON"
@@ -104,7 +144,7 @@ case "${with_dbcsr}" in
         echo "Installing from scratch into ${pkg_install_dir}-hip"
         mkdir build-hip
         cd build-hip
-        CMAKE_OPTIONS="${CMAKE_OPTIONS} -DUSE_ACCEL=hip -DWITH_GPU=Mi250"
+        CMAKE_OPTIONS="${CMAKE_OPTIONS} -DUSE_ACCEL=hip -DWITH_GPU=${GPUVER}"
         cmake \
           -DCMAKE_INSTALL_PREFIX=${pkg_install_dir}-hip \
           ${CMAKE_OPTIONS} .. \

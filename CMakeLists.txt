@@ -299,7 +299,8 @@ set(CP2K_SUPPORTED_HIP_ARCHITECTURES
     H100
     B200
     GB10
-    A40)
+    A40
+    Radeon8060S)
 
 set(CP2K_WITH_GPU
     "NONE"
@@ -466,6 +467,7 @@ if((CP2K_USE_ACCEL MATCHES CUDA) OR (CP2K_USE_ACCEL MATCHES HIP))
   set(CP2K_GPU_ARCH_NUMBER_Mi200 gfx90a)
   set(CP2K_GPU_ARCH_NUMBER_Mi250 gfx90a)
   set(CP2K_GPU_ARCH_NUMBER_Mi300 gfx942)
+  set(CP2K_GPU_ARCH_NUMBER_Radeon8060S gfx1151)
 
   # CMAKE_HIP_ARCHITECTURES and CMAKE_CUDA_ARCHITECTURES are the prefered
   # mechanism to set the GPU architecture. We still offer the CP2K_WITH_GPU
