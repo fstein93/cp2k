@@ -49,11 +49,18 @@ case "${with_openmpi}" in
         fi
       fi
 
+      OPENMPI_CUDA_OPTS=""
+      if [ "${cuda_aware_mpi:-__FALSE__}" = "__TRUE__" ]; then
+        [ -n "${CUDA_ROOT:-}" ] || report_error ${LINENO} "CUDA-aware MPI requires CUDA_ROOT."
+        [ -n "${UCX_ROOT:-}" ] || report_error ${LINENO} "CUDA-aware MPI requires UCX_ROOT."
+        OPENMPI_CUDA_OPTS="--with-cuda=${CUDA_ROOT} --with-ucx=${UCX_ROOT}"
+      fi
       ./configure CFLAGS="${CFLAGS}" \
         --prefix=${pkg_install_dir} \
         --libdir="${pkg_install_dir}/lib" \
         --enable-static \
         --with-libevent=internal \
+        ${OPENMPI_CUDA_OPTS} \
         > configure.log 2>&1 || tail_excerpt configure.log
       make -j $(get_nprocs) > make.log 2>&1 || tail_excerpt make.log
       make -j $(get_nprocs) install > install.log 2>&1 || tail_excerpt install.log

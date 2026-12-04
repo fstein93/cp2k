@@ -867,11 +867,18 @@ inline void grid_gpu_launch(const char *file, const int line, Kernel kernel,
             file, line, smem, smem_max);
     abort();
   }
+  // Clear any error left by unrelated CUDA callers so that a launch failure
+  // below is attributed to this kernel and not to an earlier API call.
+  (void)offloadGetLastError();
   kernel<<<blocks, threads, smem, stream>>>(args...);
   const offloadError_t error = offloadGetLastError();
   if (error != offloadSuccess) {
-    fprintf(stderr, "ERROR: \"%s\" when launching the kernel at %s:%d.\n",
-            offloadGetErrorName(error), file, line);
+    fprintf(stderr,
+            "ERROR: \"%s\" when launching the kernel at %s:%d "
+            "(blocks=(%u,%u,%u), threads=(%u,%u,%u), dynamic_smem=%zu, "
+            "static+dynamic_smem_max=%zu).\n",
+            offloadGetErrorName(error), file, line, blocks.x, blocks.y,
+            blocks.z, threads.x, threads.y, threads.z, smem, smem_max);
     abort();
   }
 }
