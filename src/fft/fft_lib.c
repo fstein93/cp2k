@@ -230,6 +230,8 @@ bool fft_lib_use_mpi() {
   }
 }
 
+bool fft_lib_uses_cufftmp() { return fft_lib_use_cufftmp; }
+
 /*******************************************************************************
  * \brief Whether the device-resident GPU driver is the active FFT driver.
  * \author Frederick Stein

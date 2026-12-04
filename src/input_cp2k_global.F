@@ -384,6 +384,16 @@ CONTAINS
       CALL section_add_keyword(section, keyword)
       CALL keyword_release(keyword)
 
+      CALL keyword_create(keyword, __LOCATION__, name="FFT_USE_MPI", &
+                          description="Use the distributed (MPI) FFT backend when it is available. "// &
+                          "When disabled, local FFTs combined with CP2K's own redistribution are used "// &
+                          "even in parallel runs. This is independent of FFT_DEVICE_MPI, which only "// &
+                          "controls whether device buffers are passed directly to MPI.", &
+                          usage="FFT_USE_MPI .FALSE.", &
+                          default_l_val=.TRUE., lone_keyword_l_val=.TRUE.)
+      CALL section_add_keyword(section, keyword)
+      CALL keyword_release(keyword)
+
       CALL keyword_create(keyword, __LOCATION__, name="FFT_DEVICE_MPI", &
                           description="Allow the distributed FFT to pass device buffers directly "// &
                           "to MPI (GPU-to-GPU / GPU-aware MPI). Requires an MPI library that is "// &

@@ -48,6 +48,12 @@ int fft_lib_backend_in_use();
 bool fft_lib_use_mpi();
 
 /*******************************************************************************
+ * \brief Whether the cuFFTMp distributed backend is enabled (GPU backend).
+ * \author Frederick Stein
+ ******************************************************************************/
+bool fft_lib_uses_cufftmp();
+
+/*******************************************************************************
  * \brief Whether the device-resident GPU driver is the active FFT driver.
  * \author Frederick Stein
  ******************************************************************************/
