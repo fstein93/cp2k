@@ -1120,7 +1120,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
                            fft_redistribution_t *redistribution,
                            cp_mpi_comm_t comm,
                            const cp_mpi_comm_t sub_comm[2]) {
-  if (fft_lib_use_mpi()) {
+  if (fft_lib_uses_cufftmp()) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_b");
@@ -1213,7 +1213,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
     }
   } else if (proc_grid[0] > 1) {
     cp_assert(fft_sizes_rs[1] == npts_global[1]);
-    if (fft_lib_use_mpi()) {
+    if (fft_lib_uses_cufftmp()) {
 #if defined(__CUFFTMP)
       {
         void *fft_stream = fft_gpu_get_stream();
@@ -1330,7 +1330,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
   } else if (proc_grid[1] > 1) {
     if (fft_sizes_rs[2] > 0) {
       // Perform the first FFT
-      if (fft_lib_use_mpi()) {
+      if (fft_lib_uses_cufftmp()) {
 #if defined(__CUFFTMP)
         {
           void *fft_stream = fft_gpu_get_stream();
@@ -1757,7 +1757,7 @@ void fft_3d_gpu_fw_r2c_blocked(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
-  if (fft_lib_use_mpi()) {
+  if (fft_lib_uses_cufftmp()) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_b");
@@ -1811,7 +1811,7 @@ void fft_3d_gpu_fw_r2c_blocked(
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     if (fft_sizes_rs[2] > 0) {
       // Perform the first FFT
-      if (fft_lib_use_mpi()) {
+      if (fft_lib_uses_cufftmp()) {
         // (x,y_d,z_d) -> (x_d,y,z_d) on device
         ray_fw_r2c_2d_device(grid_rs, fft_sizes_rs, npts_global,
                              npts_global_gspace, fft_sizes_rs[2], sub_comm[1],
@@ -1871,7 +1871,7 @@ void fft_3d_gpu_fw_r2c_blocked(
     }
   } else if (proc_grid[0] > 1) {
     cp_assert(fft_sizes_rs[1] == npts_global[1]);
-    if (fft_lib_use_mpi()) {
+    if (fft_lib_uses_cufftmp()) {
 #if defined(__CUFFTMP)
       {
         void *fft_stream = fft_gpu_get_stream();
@@ -1981,7 +1981,7 @@ void fft_3d_gpu_fw_r2c_blocked(
     double complex *grid_result = NULL;
     if (fft_sizes_rs[2] > 0) {
       // Perform the first FFT
-      if (fft_lib_use_mpi()) {
+      if (fft_lib_uses_cufftmp()) {
         // (x,y_d,z_d) -> (x_d,y,z_d) on device
         ray_fw_r2c_2d_device(grid_rs, fft_sizes_rs, npts_global,
                              npts_global_gspace, fft_sizes_rs[2], sub_comm[1],
@@ -2339,7 +2339,7 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
                            fft_redistribution_t *redistribution,
                            cp_mpi_comm_t comm,
                            const cp_mpi_comm_t sub_comm[2]) {
-  if (fft_lib_use_mpi()) {
+  if (fft_lib_uses_cufftmp()) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_b");
@@ -2414,7 +2414,7 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
                                fft_stream);
     }
   } else if (proc_grid[0] > 1) {
-    if (fft_lib_use_mpi()) {
+    if (fft_lib_uses_cufftmp()) {
 #if defined(__CUFFTMP)
       {
         void *fft_stream = fft_gpu_get_stream();
@@ -2611,7 +2611,7 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
     }
 
     if (fft_sizes_rs[2] > 0) {
-      if (fft_lib_use_mpi()) {
+      if (fft_lib_uses_cufftmp()) {
         // Perform the first two FFTs in x- and y-direction
         // transpose the last two indices (is cheaper)
         // (x_d,y,z_d) -> (y_d,x,z_d)
@@ -2959,7 +2959,7 @@ void fft_3d_gpu_bw_c2r_blocked(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
-  if (fft_lib_use_mpi()) {
+  if (fft_lib_uses_cufftmp()) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_b");
@@ -3027,7 +3027,7 @@ void fft_3d_gpu_bw_c2r_blocked(
                                             redistribution, sub_comm[0]);
 
     if (fft_sizes_rs[2] > 0) {
-      if (fft_lib_use_mpi()) {
+      if (fft_lib_uses_cufftmp()) {
         collect_y_and_distribute_z_blocked_transpose_unpack(
             grid_buffer_1, grid_buffer_2, redistribution, proc2local_y_gs);
 
@@ -3059,7 +3059,7 @@ void fft_3d_gpu_bw_c2r_blocked(
       }
     }
   } else if (proc_grid[0] > 1) {
-    if (fft_lib_use_mpi()) {
+    if (fft_lib_uses_cufftmp()) {
 #if defined(__CUFFTMP)
       {
         void *fft_stream = fft_gpu_get_stream();
@@ -3173,7 +3173,7 @@ void fft_3d_gpu_bw_c2r_blocked(
     }
 
     if (fft_sizes_rs[2] > 0) {
-      if (fft_lib_use_mpi()) {
+      if (fft_lib_uses_cufftmp()) {
         // Perform the first FFT in z-direction (x_d,y,z)->(x_d,y,z)
         fft_gpu_1d_local(false, npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
                      false, false, npts_global[2], npts_global[2],
@@ -3915,7 +3915,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                        int (*proc2local_x_gs)[2], int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
-  if (fft_lib_use_mpi()) {
+  if (fft_lib_uses_cufftmp()) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r");
@@ -4306,7 +4306,7 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
     const cp_mpi_comm_t sub_comm[2]) {
 
-  if (fft_lib_use_mpi()) {
+  if (fft_lib_uses_cufftmp()) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_r");
@@ -4740,7 +4740,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
                        int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
-  if (fft_lib_use_mpi()) {
+  if (fft_lib_uses_cufftmp()) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_r");
@@ -5136,7 +5136,7 @@ void fft_3d_gpu_bw_c2r_ray(
     int (*proc2local_x_gs)[2], int *rays_per_process,
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
     const cp_mpi_comm_t sub_comm[2]) {
-  if (fft_lib_use_mpi()) {
+  if (fft_lib_uses_cufftmp()) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_r");

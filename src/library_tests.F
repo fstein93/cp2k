@@ -713,7 +713,7 @@ CONTAINS
       CALL timeset(routineN, handle)
 
       !..set fft lib
-      CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, .TRUE., .TRUE., &
+      CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, globenv%fft_use_mpi, .TRUE., &
                             globenv%fftw_wisdom_file_name, status, .FALSE.)
       IF (status /= 0) THEN
          CPABORT("Initialization of the FFT library failed!")
@@ -828,7 +828,7 @@ CONTAINS
 
 !..set fft lib
 
-      CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, .TRUE., .TRUE., &
+      CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, globenv%fft_use_mpi, .TRUE., &
                             globenv%fftw_wisdom_file_name, status, .FALSE.)
       IF (status /= 0) THEN
          CPABORT("Initialization of the FFT library failed!")

@@ -611,6 +611,7 @@ CONTAINS
       IF (globenv%cusolver_n_min < 0) CPABORT("CUSOLVER_N_MIN must be nonnegative")
       CALL section_vals_val_get(global_section, "DLAF_CHOLESKY_N_MIN", i_val=globenv%dlaf_cholesky_n_min)
       CALL section_vals_val_get(global_section, "PREFERRED_FFT_LIBRARY", i_val=i_fft)
+      CALL section_vals_val_get(global_section, "FFT_USE_MPI", l_val=globenv%fft_use_mpi)
       CALL section_vals_val_get(global_section, "FFT_DEVICE_MPI", l_val=l_fft_device_mpi)
       globenv%fft_device_mpi = l_fft_device_mpi
       CALL section_vals_val_get(global_section, "PRINT_LEVEL", i_val=print_level)
@@ -1171,7 +1172,7 @@ CONTAINS
       END IF
 
       ! Initialize FFT library with the user's preferred FFT library
-      CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, .TRUE., &
+      CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, globenv%fft_use_mpi, &
                             globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat, &
                             use_device_mpi=globenv%fft_device_mpi)
 
@@ -1184,7 +1185,7 @@ CONTAINS
             END IF
             CPWARN(TRIM(message))
             globenv%default_fft_library = FFT_LIBRARY_BACKEND_FFTW
-            CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, .TRUE., &
+            CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, globenv%fft_use_mpi, &
                                   globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat, &
                                   use_device_mpi=globenv%fft_device_mpi)
          END IF
