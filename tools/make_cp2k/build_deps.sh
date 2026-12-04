@@ -171,8 +171,8 @@ if [[ ! -f "${SPACK_BUILD_PATH}/BUILD_DEPENDENCIES_COMPLETED" ]]; then
 
   # Activate CUDA in the spack configuration file if requested
   if ((CUDA_SM_CODE > 0)); then
-    # The generated MPI stack is not CUDA-aware, so COSMA has to stage MPI
-    # transfers through host memory instead of passing device pointers.
+    # COSMA stages MPI transfers through host memory (~gpu_direct) unless
+    # CUDA-aware MPI is enabled below, in which case +gpu_direct is used.
     sed -E \
       -e "0,/~cuda/s//+cuda cuda_arch=${CUDA_SM_CODE}/" \
       -e 's/"~cuda\s+~gpu_direct"/"\+cuda ~gpu_direct"/' \
@@ -218,6 +218,84 @@ if [[ ! -f "${SPACK_BUILD_PATH}/BUILD_DEPENDENCIES_COMPLETED" ]]; then
   # Apply feature selection to spack configuration file
   if [[ -n "${SED_PATTERN_LIST}" ]]; then
     eval sed -E "${SED_PATTERN_LIST}" -i "${CP2K_CONFIG_FILE}"
+  fi
+
+  # CUDA-aware MPI: use the external CUDA-enabled UCX and request it from the
+  # MPI provider (enabled by default when CUDA and MPI are requested).
+  if [[ "${CUDA_AWARE_MPI:-OFF}" == "ON" ]]; then
+    UCX_INFO="${UCX_PREFIX}/bin/ucx_info"
+    if [[ ! -x "${UCX_INFO}" ]]; then
+      UCX_INFO="$(command -v ucx_info || true)"
+    fi
+    if [[ -z "${UCX_INFO}" ]]; then
+      echo -e "\nERROR: CUDA-aware MPI requires a CUDA-enabled UCX (ucx_info not found).\n"
+      exit 1
+    fi
+    UCX_VERSION="$("${UCX_INFO}" -v 2> /dev/null | sed -n 's/^# *Library version: *//p' | head -n 1)"
+    if [[ -z "${UCX_VERSION}" ]]; then
+      echo -e "\nERROR: Could not determine the UCX version from ${UCX_INFO}.\n"
+      exit 1
+    fi
+    if ! "${UCX_INFO}" -d 2> /dev/null | grep -qi cuda; then
+      echo -e "\nWARNING: UCX at ${UCX_PREFIX} does not report CUDA transports; CUDA-aware MPI may not work.\n"
+    fi
+    python3 - "${CP2K_CONFIG_FILE}" "${UCX_PREFIX}" "${UCX_VERSION}" "${MPI_MODE}" "${CUDA_SM_CODE}" <<'PYEOF'
+import re
+import sys
+
+path, ucx_prefix, ucx_version, mpi_mode, sm = sys.argv[1:6]
+with open(path) as handle:
+    text = handle.read()
+
+# Replace any existing ucx package block with an external CUDA-enabled UCX.
+text = re.sub(r"(?m)^    ucx:\n(?:      .*\n|        .*\n)*", "", text)
+anchor = "    cuda:\n"
+if text.count(anchor) != 1:
+    raise SystemExit("could not locate the cuda package block")
+ucx_block = (
+    "    ucx:\n"
+    "      buildable: false\n"
+    "      externals:\n"
+    f"        - spec: ucx@{ucx_version} +cuda\n"
+    f"          prefix: {ucx_prefix}\n"
+)
+text = text.replace(anchor, ucx_block + anchor, 1)
+
+if mpi_mode == "mpich":
+    old = (
+        "    mpich:\n"
+        "      require:\n"
+        '        - "~xpmem"\n'
+    )
+    new = (
+        "    mpich:\n"
+        "      require:\n"
+        '        - "~xpmem"\n'
+        f'        - "+cuda cuda_arch={sm}"\n'
+        '        - "netmod=ucx"\n'
+    )
+    if text.count(old) != 1:
+        raise SystemExit("could not locate the mpich require block")
+    text = text.replace(old, new, 1)
+else:
+    if "    openmpi:\n" not in text:
+        anchor = "    xpmem:\n"
+        if text.count(anchor) != 1:
+            raise SystemExit("could not locate the xpmem package block")
+        block = (
+            "    openmpi:\n"
+            "      require:\n"
+            f'        - "+cuda cuda_arch={sm}"\n'
+            '        - "fabrics=ucx"\n'
+        )
+        text = text.replace(anchor, block + anchor, 1)
+
+text = text.replace('"+cuda ~gpu_direct"', '"+cuda +gpu_direct"')
+
+with open(path, "w") as handle:
+    handle.write(text)
+PYEOF
+    echo -e "\nCUDA-aware MPI enabled: UCX ${UCX_VERSION} at ${UCX_PREFIX} (${MPI_MODE})"
   fi
 
   # Find all compilers
@@ -322,6 +400,30 @@ ok &= insert_after(
     '    )\n',
 )
 ok &= insert_after(
+    '        variant(\n'
+    '            "cuda_fft",\n'
+    '            default=False,\n'
+    '            description="Use CUDA also for FFTs in the PW part of CP2K",\n'
+    '        )\n',
+    '        variant(\n'
+    '            "cuda_mpi",\n'
+    '            default=True,\n'
+    '            description="Use CUDA-aware MPI (UCX) with MPICH or OpenMPI",\n'
+    '            when="+mpi",\n'
+    '        )\n',
+)
+ok &= insert_after(
+    '    depends_on("fftw-api@3")\n',
+    '    depends_on("ucx+cuda", when="+cuda_mpi")\n'
+    '    depends_on("mpich+cuda netmod=ucx", when="+cuda_mpi ^[virtuals=mpi] mpich")\n'
+    '    depends_on("openmpi+cuda fabrics=ucx", when="+cuda_mpi ^[virtuals=mpi] openmpi")\n'
+    '    conflicts(\n'
+    '        "+cuda_mpi",\n'
+    '        when="^[virtuals=mpi] intel-oneapi-mpi",\n'
+    '        msg="CUDA-aware MPI is only supported with MPICH or OpenMPI",\n'
+    '    )\n',
+)
+ok &= insert_after(
     '    depends_on("fftw-api@3")\n',
     '    depends_on("fftw+mpi", when="+fftw_mpi ^[virtuals=fftw-api] fftw")\n'
     '    conflicts(\n'
@@ -347,7 +449,7 @@ ok &= insert_after(
 if text != original:
     with open(path, "w") as handle:
         handle.write(text)
-    print("The builtin spack recipe of cp2k has been patched for FFTW-MPI/cuda_fft")
+    print("The builtin spack recipe of cp2k has been patched for FFTW-MPI/cuda_fft/CUDA-aware MPI")
 if not ok:
     print("WARNING: could not fully patch the builtin cp2k recipe; check it manually")
     sys.exit(0)

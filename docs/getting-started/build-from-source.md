@@ -315,6 +315,11 @@ taken from an existing installation, e.g.
 `-ef cufftmp --cufftmp=/path/to/hpc_sdk/.../math_libs/<cuda>/targets/x86_64-linux`
 (use `--nvshmem=...` if the cuFFTMp-compatible NVSHMEM is not detected automatically).
 
+CUDA-aware MPI is enabled by default whenever `--gpu_model` and MPI are selected.
+It requires a CUDA-enabled UCX installation, provided as an external package:
+pass `--ucx=<prefix>` (or set `UCX_ROOT`), or use `--disable-cuda-aware-mpi` to
+build without GPU device-pointer support. UCX is never built by the toolchain.
+
 </details><br>
 
 ```{note}

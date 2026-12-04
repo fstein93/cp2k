@@ -224,6 +224,8 @@ GCC_VERSION="auto"
 GPU_MODEL="none"
 CUFFTMP_PREFIX=""
 NVSHMEM_PREFIX=""
+UCX_PREFIX=""
+CUDA_AWARE_MPI=""
 USE_FFTW_MPI="OFF"
 USE_CUFFTMP="OFF"
 GROMACS_VERSION=""
@@ -810,6 +812,22 @@ while [[ $# -gt 0 ]]; do
       NVSHMEM_PREFIX="${CUFFTMP_NVSHMEM_ROOT:-${NVSHMEM_ROOT:-}}"
       shift 1
       ;;
+    --ucx=*)
+      UCX_PREFIX="${1#*=}"
+      shift 1
+      ;;
+    --ucx)
+      UCX_PREFIX="${UCX_ROOT:-}"
+      shift 1
+      ;;
+    --enable-cuda-aware-mpi)
+      CUDA_AWARE_MPI="ON"
+      shift 1
+      ;;
+    --disable-cuda-aware-mpi)
+      CUDA_AWARE_MPI="OFF"
+      shift 1
+      ;;
     --)
       shift 1
       break
@@ -981,6 +999,8 @@ if [[ "${HELP}" == "yes" ]]; then
   echo " --gcc_version         : Use the specified GCC version (default: automatically decided by spack)"
   echo " --gpu_model           : Select GPU model (default: none)"
   echo " --cufftmp=<prefix>    : Prefix of an external cuFFTMp installation (needs -ef cufftmp)"
+  echo " --ucx=<prefix>        : Prefix of the CUDA-enabled UCX used for CUDA-aware MPI"
+  echo " --disable-cuda-aware-mpi : Disable CUDA-aware MPI (enabled by default with --gpu_model and MPI)"
   echo " --nvshmem=<prefix>    : Prefix of the cuFFTMp-compatible NVSHMEM installation (needs -ef cufftmp)"
   echo " --install_path        : Define the CP2K installation path (default: ./install)"
   echo " -j                    : Maximum number of processes (CPU cores) used in parallel"
@@ -1206,6 +1226,40 @@ if [[ "${USE_CUFFTMP}" == "ON" ]]; then
   fi
 fi
 
+# CUDA-aware MPI (UCX) is enabled by default when CUDA and MPI are requested.
+if [[ -z "${CUDA_AWARE_MPI}" ]]; then
+  if ((CUDA_SM_CODE > 0)) && [[ "${MPI_MODE}" != "no" ]]; then
+    CUDA_AWARE_MPI="ON"
+  else
+    CUDA_AWARE_MPI="OFF"
+  fi
+fi
+if [[ "${CUDA_AWARE_MPI}" == "ON" ]]; then
+  if [[ "${MPI_MODE}" == "no" ]]; then
+    echo -e "ERROR: CUDA-aware MPI requires MPI, but the build is serial (${CP2K_VERSION})\n"
+    exit 1
+  fi
+  if ((CUDA_SM_CODE == 0)); then
+    echo -e "ERROR: CUDA-aware MPI requires CUDA support (specify --gpu_model)\n"
+    exit 1
+  fi
+  if [[ -z "${UCX_PREFIX}" ]]; then
+    UCX_PREFIX="${UCX_ROOT:-}"
+  fi
+  if [[ -z "${UCX_PREFIX}" ]]; then
+    if command -v pkg-config > /dev/null 2>&1; then
+      UCX_PREFIX="$(pkg-config --variable=prefix ucx 2> /dev/null || true)"
+    fi
+  fi
+  if [[ -z "${UCX_PREFIX}" ]] && command -v ucx_info > /dev/null 2>&1; then
+    UCX_PREFIX="$(dirname "$(dirname "$(command -v ucx_info)")")"
+  fi
+  if [[ -z "${UCX_PREFIX}" ]]; then
+    echo -e "ERROR: CUDA-aware MPI requires a CUDA-enabled UCX installation. Use --ucx=<prefix> or set UCX_ROOT, or disable it with --disable-cuda-aware-mpi.\n"
+    exit 1
+  fi
+fi
+
 # Check if CP2K_VERSION and the selected features are compatible
 case "${CP2K_VERSION}" in
   ssmp | ssmp-static)
@@ -1315,12 +1369,14 @@ export IMAGE_TAG=${IMAGE_TAG:-<IMAGE ID>}
 OPTIONS_CONFIG="ASE_VERSION BENCHMARK_PROFILE BUILD_DEPS BUILD_DEPS_ONLY BUILD_PATH BUILD_SHARED_LIBS
   CHECK_CONVENTIONS CMAKE_BUILD_PATH CMAKE_CUDA_FLAGS CMAKE_FEATURE_FLAGS CMAKE_FEATURE_FLAGS_GPU CMAKE_PRESET
   CONFIG_PATH CP2K_BUILD_TYPE CP2K_CONFIG_FILE CP2K_ENV CP2K_REVISION CP2K_ROOT CP2K_VERSION CRAY CUDA_HOME
-  CUDA_SM_CODE CUDA_VERSION CUFFTMP_PREFIX DEPS_BUILD_TYPE Fortran_COMPILER_LAUNCHER GCC_VERSION GPU_MODEL
+  CUDA_AWARE_MPI CUDA_SM_CODE CUDA_VERSION CUFFTMP_PREFIX DEPS_BUILD_TYPE Fortran_COMPILER_LAUNCHER GCC_VERSION
+  GPU_MODEL
   GROMACS_VERSION
   IMAGE_TAG IN_CONTAINER INSTALL_MESSAGE INSTALL_PREFIX MPI_MODE NUM_PACKAGES NUM_PROCS NVCC_VERSION
   REBUILD_CP2K RUN_BENCHMARK RUN_TEST SED_PATTERN_LIST SPACK_BUILD_PATH SPACK_CACHE SPACK_DISABLE_LOCAL_CONFIG
   SPACK_ROOT SPACK_USER_CACHE_PATH SPACK_USER_CONFIG_PATH SPACK_VERSION TEST_ASE TEST_COVERAGE TEST_GROMACS
-  NVSHMEM_PREFIX TESTOPTS USE_CACHE USE_CUFFTMP USE_CUSOLVER_MP USE_EXTERNALS USE_FFTW_MPI USE_MPI USE_OPENCL
+  NVSHMEM_PREFIX TESTOPTS UCX_PREFIX USE_CACHE USE_CUFFTMP USE_CUSOLVER_MP USE_EXTERNALS USE_FFTW_MPI USE_MPI
+  USE_OPENCL
   VERBOSE VERBOSE_FLAG VERBOSE_MAKEFILE
   VERBOSE_SPACK VERSION"
 

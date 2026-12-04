@@ -46,10 +46,17 @@ case "${with_mpich}" in
         fi
       fi
 
+      MPICH_CUDA_OPTS=""
+      if [ "${cuda_aware_mpi:-__FALSE__}" = "__TRUE__" ]; then
+        [ -n "${CUDA_ROOT:-}" ] || report_error ${LINENO} "CUDA-aware MPI requires CUDA_ROOT."
+        [ -n "${UCX_ROOT:-}" ] || report_error ${LINENO} "CUDA-aware MPI requires UCX_ROOT."
+        MPICH_CUDA_OPTS="--with-cuda=${CUDA_ROOT} --with-ucx=${UCX_ROOT}"
+      fi
       ./configure \
         --prefix="${pkg_install_dir}" \
         --libdir="${pkg_install_dir}/lib" \
         --with-device=${MPICH_DEVICE} \
+        ${MPICH_CUDA_OPTS} \
         ${FAST_OPTION} \
         FFLAGS="${FCFLAGS}" \
         FCFLAGS="${FCFLAGS}" \

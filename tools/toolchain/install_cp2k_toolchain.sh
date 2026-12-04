@@ -173,6 +173,11 @@ Specific options of --enable-FEATURE:
   --enable-cuda           Turn on GPU (CUDA) support.
                           Can be combined with --enable-opencl.
                           Default = no
+  --disable-cuda-aware-mpi
+                          Disable CUDA-aware MPI. It is enabled by default
+                          whenever CUDA and MPI are requested; it requires a
+                          CUDA-enabled UCX installation (see --with-ucx).
+                          Default = auto (enabled with --enable-cuda and MPI)
   --enable-gauxc-cutlass  Turn on CUTLASS local work driver support when
                           installing GauXC. Requires --with-gauxc=install,
                           --enable-cuda=yes, and CUDA compute capability >= 8.0.
@@ -231,6 +236,10 @@ Specific options of --with-PKG:
                           Default = system
   --with-mpich-device     Select the MPICH device, implying use of MPICH.
                           Default = ch4
+  --with-ucx              Use UCX for CUDA-aware MPI. It must be an existing
+                          CUDA-enabled installation; the toolchain does not
+                          build UCX. Use --with-ucx=system or a prefix.
+                          Default = system when CUDA-aware MPI is enabled
   --with-intelmpi         Use Intel MPI library for parallel versions of
                           newly installed dependencies and CP2K.
                           Default = system
@@ -552,6 +561,8 @@ enable_tsan="__FALSE__"
 enable_opencl="__FALSE__"
 enable_cuda="__FALSE__"
 enable_gauxc_cutlass="__FALSE__"
+cuda_aware_mpi=""
+with_ucx="__DONTUSE__"
 enable_hip="__FALSE__"
 export with_ifx="no"
 export GPUVER="no"
@@ -725,6 +736,15 @@ Otherwise use option no."
         report_error "invalid value for --enable-tsan, please use yes or no"
       fi
       ;;
+    --enable-cuda-aware-mpi*)
+      cuda_aware_mpi=$(read_enable "${1}")
+      if [ "${cuda_aware_mpi}" = "__INVALID__" ]; then
+        report_error "invalid value for --enable-cuda-aware-mpi, please use yes or no"
+      fi
+      ;;
+    --disable-cuda-aware-mpi)
+      cuda_aware_mpi="__FALSE__"
+      ;;
     --enable-cuda*)
       enable_cuda=$(read_enable "${1}")
       if [ "${enable_cuda}" = "__INVALID__" ]; then
@@ -768,6 +788,9 @@ Otherwise use option no."
       user_input="${1#*=}"
       export MPICH_DEVICE="${user_input}"
       export MPI_MODE="mpich"
+      ;;
+    --with-ucx*)
+      with_ucx=$(read_with "${1}" "__SYSTEM__")
       ;;
     --with-mpich*)
       with_mpich=$(read_with "${1}")
@@ -1282,6 +1305,47 @@ if [ "${with_cufftmp}" != "__DONTUSE__" ]; then
   fi
 fi
 
+# CUDA-aware MPI is enabled by default whenever CUDA and MPI are requested.
+if [ -z "${cuda_aware_mpi}" ]; then
+  if [ "${ENABLE_CUDA}" = "__TRUE__" ] &&
+    { [ "${MPI_MODE}" = "mpich" ] || [ "${MPI_MODE}" = "openmpi" ]; }; then
+    cuda_aware_mpi="__TRUE__"
+  else
+    cuda_aware_mpi="__FALSE__"
+  fi
+fi
+if [ "${cuda_aware_mpi}" = "__TRUE__" ]; then
+  if [ "${ENABLE_CUDA}" != "__TRUE__" ]; then
+    report_error ${LINENO} "CUDA-aware MPI requires CUDA support (--enable-cuda)."
+  fi
+  case "${MPI_MODE}" in
+    mpich | openmpi) ;;
+    *)
+      report_error ${LINENO} "CUDA-aware MPI is only supported with MPICH or OpenMPI."
+      ;;
+  esac
+  if [ "${with_ucx}" = "__DONTUSE__" ]; then
+    with_ucx="__SYSTEM__"
+  fi
+  export MPICH_DEVICE="ch4:ucx"
+  if [ -z "${CUDA_ROOT:-}" ]; then
+    if [ -n "${CUDA_HOME:-}" ]; then
+      CUDA_ROOT="${CUDA_HOME}"
+    elif [ -n "${CUDA_PATH:-}" ]; then
+      CUDA_ROOT="${CUDA_PATH}"
+    elif command -v "${NVCC:-nvcc}" >/dev/null 2>&1; then
+      _nvcc_path="$(command -v "${NVCC:-nvcc}")"
+      _nvcc_path="$(realpath "${_nvcc_path}" 2> /dev/null || echo "${_nvcc_path}")"
+      CUDA_ROOT="$(dirname "$(dirname "${_nvcc_path}")")"
+      unset _nvcc_path
+    else
+      report_error ${LINENO} "CUDA-aware MPI requires a CUDA toolkit; set CUDA_HOME or put nvcc on PATH."
+    fi
+  fi
+  export CUDA_ROOT
+fi
+export cuda_aware_mpi with_ucx
+
 # ------------------------------------------------------------------------
 # Preliminaries
 # ------------------------------------------------------------------------
@@ -1438,6 +1502,11 @@ if [ "${MATH_MODE}" = "mkl" ]; then
   echo "MKL_SCALAPACK=\"${MKL_SCALAPACK}\"" >> "${INSTALLDIR}"/toolchain.conf
 fi
 echo "with_fftw_mpi=\"${with_fftw_mpi}\"" >> "${INSTALLDIR}"/toolchain.conf
+echo "cuda_aware_mpi=\"${cuda_aware_mpi}\"" >> "${INSTALLDIR}"/toolchain.conf
+echo "with_ucx=\"${with_ucx}\"" >> "${INSTALLDIR}"/toolchain.conf
+if [ "${cuda_aware_mpi}" = "__TRUE__" ]; then
+  echo "CUDA_ROOT=\"${CUDA_ROOT}\"" >> "${INSTALLDIR}"/toolchain.conf
+fi
 echo "ENABLE_CUDA=\"${ENABLE_CUDA}\"" >> "${INSTALLDIR}"/toolchain.conf
 echo "ENABLE_GAUXC_CUTLASS=\"${ENABLE_GAUXC_CUTLASS}\"" >> "${INSTALLDIR}"/toolchain.conf
 echo "ENABLE_HIP=\"${ENABLE_HIP}\"" >> "${INSTALLDIR}"/toolchain.conf

@@ -87,7 +87,7 @@ longer work, you will need to be a bit more specific:
 spack load cp2k +cuda
 ```
 
-#### FFTW-MPI and cuFFTMp
+#### FFTW-MPI, cuFFTMp and CUDA-aware MPI
 
 FFTW-MPI is available through the opt-in `fftw_mpi` variant. It requires the FFTW
 provider to be built with MPI support (the recipe then requests `fftw+mpi`) and is
@@ -104,6 +104,12 @@ cuFFTMp is **not** managed by the Spack recipe (same as cuSOLVERMp). Build again
 external NVIDIA HPC SDK installation by configuring CP2K with CMake and passing
 `-DCP2K_USE_CUFFTMP=ON`, `-DCP2K_CUFFTMP_ROOT=<...>/math_libs/<cuda>/targets/x86_64-linux`
 and `-DCP2K_CUFFTMP_NVSHMEM_ROOT=<...>/comm_libs/<cuda>/nvshmem_cufftmp_compat`.
+
+CUDA-aware MPI is enabled by default for `+cuda +mpi` through the `cuda_mpi`
+variant. It requests `mpich+cuda netmod=ucx` (or `openmpi+cuda fabrics=ucx`) and
+`ucx+cuda`. The UCX installation must be CUDA-enabled; to use a system/prefix UCX,
+declare it as an external package in the environment (or use
+`make_cp2k.sh --ucx=<prefix>`). Disable it with `~cuda_mpi`.
 
 ### Managing Dependencies
 
