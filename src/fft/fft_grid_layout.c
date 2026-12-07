@@ -359,9 +359,11 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
       /* The host-side index maps referenced by the device cache are about to be
        * freed, so drop any cached device copies to avoid stale hits. */
       fft_gpu_map_cache_flush();
+#if defined(__parallel) && defined(__FFTW3_MPI)
       fft_fftw_free_distributed_plans(fft_grid->comm);
       fft_fftw_free_distributed_plans(fft_grid->sub_comm[0]);
       fft_fftw_free_distributed_plans(fft_grid->sub_comm[1]);
+#endif
       cp_mpi_comm_free(&fft_grid->comm);
       cp_mpi_comm_free(&fft_grid->sub_comm[0]);
       cp_mpi_comm_free(&fft_grid->sub_comm[1]);

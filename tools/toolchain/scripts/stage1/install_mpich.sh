@@ -52,11 +52,31 @@ case "${with_mpich}" in
         [ -n "${UCX_ROOT:-}" ] || report_error ${LINENO} "CUDA-aware MPI requires UCX_ROOT."
         MPICH_CUDA_OPTS="--with-cuda=${CUDA_ROOT} --with-ucx=${UCX_ROOT}"
       fi
-      ./configure \
+
+      # Build MPICH with HIP support so that GPU-aware MPI can pass device
+      # buffers directly to MPI.  The ROCm include/library paths are also
+      # exported through CPPFLAGS/LDFLAGS so that the embedded libfabric and
+      # yaksa sub-configures detect ROCR/HIP.
+      MPICH_HIP_ARGS=()
+      MPICH_CONFIGURE_ENV=()
+      if [ "${ENABLE_HIP}" = "__TRUE__" ]; then
+        rocm_path="${ROCM_PATH:-/opt/rocm}"
+        if [ -d "${rocm_path}/include" ] && [ -d "${rocm_path}/lib" ]; then
+          echo "Enabling MPICH HIP support with ROCm at ${rocm_path}"
+          MPICH_HIP_ARGS+=(--with-hip="${rocm_path}")
+          MPICH_CONFIGURE_ENV+=(
+            "CPPFLAGS=-I${rocm_path}/include ${CPPFLAGS:-}"
+            "LDFLAGS=-L${rocm_path}/lib -Wl,-rpath,${rocm_path}/lib ${LDFLAGS:-}"
+          )
+        fi
+      fi
+
+      env "${MPICH_CONFIGURE_ENV[@]}" ./configure \
         --prefix="${pkg_install_dir}" \
         --libdir="${pkg_install_dir}/lib" \
         --with-device=${MPICH_DEVICE} \
         ${MPICH_CUDA_OPTS} \
+        "${MPICH_HIP_ARGS[@]}" \
         ${FAST_OPTION} \
         FFLAGS="${FCFLAGS}" \
         FCFLAGS="${FCFLAGS}" \

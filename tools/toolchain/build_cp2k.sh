@@ -350,6 +350,11 @@ elif [ "${ENABLE_OPENCL}" = "__TRUE__" ]; then
 fi
 CMAKE_OPTIONS+=" -DCP2K_USE_SPLA_GEMM_OFFLOADING=OFF"
 
+# Allow callers to append build-specific CMake options.
+if [ -n "${CP2K_EXTRA_CMAKE_OPTIONS:-}" ]; then
+  CMAKE_OPTIONS+=" ${CP2K_EXTRA_CMAKE_OPTIONS}"
+fi
+
 # Set build directory
 BUILD_DIR="${CP2K_ROOT}/build"
 

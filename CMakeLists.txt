@@ -740,6 +740,116 @@ elseif(CP2K_USE_ACCEL MATCHES "HIP")
       set(CMAKE_HIP_ARCHITECTURES "gfx942:xnack+")
     endif()
   endif()
+
+  # Detect whether MPI can communicate directly on device (HIP) buffers.
+  if(CP2K_USE_MPI AND NOT CMAKE_CROSSCOMPILING)
+    set(_cp2k_gpu_mpi_hip_dir
+        "${CMAKE_CURRENT_BINARY_DIR}/gpu_aware_mpi_test_hip")
+    set(_cp2k_gpu_mpi_hip_src
+        "${_cp2k_gpu_mpi_hip_dir}/gpu_aware_mpi_test_hip.c")
+    file(MAKE_DIRECTORY "${_cp2k_gpu_mpi_hip_dir}")
+    file(
+      WRITE "${_cp2k_gpu_mpi_hip_src}"
+      [=[
+#include <mpi.h>
+#include <hip/hip_runtime_api.h>
+#include <stdlib.h>
+
+#define TEST_N (1 << 18)
+
+int main(int argc, char **argv) {
+  MPI_Init(&argc, &argv);
+  int rank = 0, size = 0;
+  MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+  MPI_Comm_size(MPI_COMM_WORLD, &size);
+  const size_t total = (size_t)TEST_N * (size_t)size;
+  double *send = NULL;
+  double *recv = NULL;
+  double *host = malloc(total * sizeof(double));
+  int *send_counts = malloc((size_t)size * sizeof(int));
+  int *send_displs = malloc((size_t)size * sizeof(int));
+  int *recv_counts = malloc((size_t)size * sizeof(int));
+  int *recv_displs = malloc((size_t)size * sizeof(int));
+  if (host == NULL || send_counts == NULL || send_displs == NULL ||
+      recv_counts == NULL || recv_displs == NULL)
+    return 2;
+  if (hipMalloc((void **)&send, total * sizeof(double)) != hipSuccess)
+    return 2;
+  if (hipMalloc((void **)&recv, total * sizeof(double)) != hipSuccess)
+    return 2;
+  for (size_t i = 0; i < total; i++)
+    host[i] = 100.0 * rank + (double)(i % 17);
+  for (int i = 0; i < size; i++) {
+    send_counts[i] = TEST_N;
+    send_displs[i] = i * TEST_N;
+    recv_counts[i] = TEST_N;
+    recv_displs[i] = i * TEST_N;
+  }
+  hipMemcpy(send, host, total * sizeof(double), hipMemcpyHostToDevice);
+  const int rc = MPI_Alltoallv(send, send_counts, send_displs, MPI_DOUBLE, recv,
+                               recv_counts, recv_displs, MPI_DOUBLE,
+                               MPI_COMM_WORLD);
+  hipMemcpy(host, recv, total * sizeof(double), hipMemcpyDeviceToHost);
+  int ok = 1;
+  for (int src = 0; src < size; src++)
+    for (int j = 0; j < TEST_N; j += 257)
+      if (host[(size_t)src * TEST_N + j] !=
+          100.0 * src + (double)(((size_t)rank * TEST_N + j) % 17))
+        ok = 0;
+  hipFree(send);
+  hipFree(recv);
+  free(host);
+  free(send_counts);
+  free(send_displs);
+  free(recv_counts);
+  free(recv_displs);
+  MPI_Finalize();
+  if (rc != MPI_SUCCESS)
+    return 3;
+  return ok ? 0 : 4;
+}
+]=])
+    try_compile(
+      CP2K_GPU_AWARE_MPI_HIP_COMPILES "${_cp2k_gpu_mpi_hip_dir}"
+      SOURCES "${_cp2k_gpu_mpi_hip_src}"
+      LINK_LIBRARIES MPI::MPI_C hip::host
+      COPY_FILE "${_cp2k_gpu_mpi_hip_dir}/gpu_aware_mpi_test_hip"
+      C_STANDARD 11)
+    if(CP2K_GPU_AWARE_MPI_HIP_COMPILES)
+      execute_process(
+        COMMAND
+          ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
+          ${MPIEXEC_PREFLAGS}
+          "${_cp2k_gpu_mpi_hip_dir}/gpu_aware_mpi_test_hip"
+        RESULT_VARIABLE _cp2k_gpu_mpi_hip_run
+        OUTPUT_VARIABLE _cp2k_gpu_mpi_hip_out
+        ERROR_VARIABLE _cp2k_gpu_mpi_hip_err
+        TIMEOUT 60)
+      if(_cp2k_gpu_mpi_hip_run EQUAL 0)
+        set(CP2K_HAVE_GPU_AWARE_MPI
+            TRUE
+            CACHE INTERNAL "GPU-aware MPI HIP device-pointer test passed")
+      else()
+        set(CP2K_HAVE_GPU_AWARE_MPI
+            FALSE
+            CACHE INTERNAL "GPU-aware MPI HIP device-pointer test failed")
+      endif()
+    else()
+      set(CP2K_HAVE_GPU_AWARE_MPI
+          FALSE
+          CACHE INTERNAL "GPU-aware MPI HIP test did not compile")
+    endif()
+    if(CP2K_HAVE_GPU_AWARE_MPI)
+      message(
+        STATUS
+          "GPU-aware MPI detected for HIP (device-pointer communication works)")
+      add_compile_definitions(__USE_GPU_AWARE_MPI)
+    else()
+      message(
+        STATUS
+          "GPU-aware MPI not detected for HIP; device-pointer MPI is disabled")
+    endif()
+  endif()
 endif()
 
 message("\n------------------------------------------------------------")
