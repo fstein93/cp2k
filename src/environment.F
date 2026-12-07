@@ -617,6 +617,7 @@ CONTAINS
       CALL section_vals_val_get(global_section, "PROGRAM_NAME", i_val=globenv%prog_name_id)
       CALL section_vals_val_get(global_section, "FFT_POOL_SCRATCH_LIMIT", i_val=globenv%fft_pool_scratch_limit)
       CALL section_vals_val_get(global_section, "FFTW_PLAN_TYPE", i_val=globenv%fftw_plan_type)
+      CALL section_vals_val_get(global_section, "FFTW_MAX_PLAN_TIME", r_val=globenv%fftw_max_plan_time)
       CALL section_vals_val_get(global_section, "FFTW_USE_GURU_INTERFACE", &
                                 l_val=globenv%fftw_use_guru_interface)
       CALL section_vals_val_get(global_section, "PROJECT_NAME", c_val=project_name)
@@ -1174,7 +1175,8 @@ CONTAINS
       CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, globenv%fft_use_mpi, &
                             globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat, &
                             use_device_mpi=globenv%fft_device_mpi, &
-                            output_unit=cp_logger_get_default_unit_nr())
+                            output_unit=cp_logger_get_default_unit_nr(), &
+                            max_plan_time=globenv%fftw_max_plan_time)
 
       IF (stat /= 0) THEN
          IF (try_fftw) THEN
@@ -1188,7 +1190,8 @@ CONTAINS
             CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, globenv%fft_use_mpi, &
                                   globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat, &
                                   use_device_mpi=globenv%fft_device_mpi, &
-                                  output_unit=cp_logger_get_default_unit_nr())
+                                  output_unit=cp_logger_get_default_unit_nr(), &
+                                  max_plan_time=globenv%fftw_max_plan_time)
          END IF
          IF (stat /= 0) THEN
             CPABORT("FFT library FFTW does not work. No FFT library available.")

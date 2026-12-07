@@ -376,6 +376,18 @@ CONTAINS
       CALL section_add_keyword(section, keyword)
       CALL keyword_release(keyword)
 
+      CALL keyword_create(keyword, __LOCATION__, name="FFTW_MAX_PLAN_TIME", &
+                          description="Upper limit in seconds for the time FFTW may spend planning the FFTs "// &
+                          "when a measuring plan type (MEASURE, PATIENT or EXHAUSTIVE) is used. "// &
+                          "Planning with measurements can become very expensive for large grids or "// &
+                          "many MPI ranks; once the limit is reached FFTW stops searching and keeps "// &
+                          "the best plan found so far. A value of zero (the default) disables the "// &
+                          "limit. Ignored for ESTIMATE planning and for non-FFTW backends.", &
+                          usage="FFTW_MAX_PLAN_TIME 60.0", &
+                          default_r_val=0.0_dp)
+      CALL section_add_keyword(section, keyword)
+      CALL keyword_release(keyword)
+
       CALL keyword_create(keyword, __LOCATION__, name="FFTW_USE_GURU_INTERFACE", &
                           description="Use the FFTW guru interface for local FFTs when it is available. "// &
                           "This can enable additional optimized plans, but disabling it may help when "// &

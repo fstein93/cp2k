@@ -39,7 +39,7 @@ void fft_fftw_free_distributed_plans(const cp_mpi_comm_t comm);
 
 int fft_fftw_init_lib(const fftw_plan_type fftw_planning_flag,
                       const bool use_fft_mpi, const bool use_guru_interface,
-                      const char *wisdom_file);
+                      const char *wisdom_file, const double max_plan_time);
 
 /*******************************************************************************
  * \brief Finalize the FFT library (if not done externally).

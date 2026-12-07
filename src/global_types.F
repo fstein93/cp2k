@@ -74,6 +74,7 @@ MODULE global_types
       CHARACTER(LEN=default_string_length)    :: default_dgemm_library = "BLAS"
       INTEGER :: fft_pool_scratch_limit = 0 ! limit number of used FFT scratches
       INTEGER :: fftw_plan_type = 0 ! which kind of planning to use with FFTW
+      REAL(KIND=dp) :: fftw_max_plan_time = 0.0_dp ! maximum FFTW planning time in seconds (0 = unlimited)
       INTEGER :: idum = 0 ! random number seed
       INTEGER :: prog_name_id = 0 ! index to define the type of program
       INTEGER :: run_type_id = 0 ! index to define the run_tupe

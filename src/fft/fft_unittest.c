@@ -36,7 +36,7 @@ static int run_unittests(const int backend, const int planning_mode,
   fflush(stdout);
   cp_mpi_barrier(cp_mpi_get_comm_world());
 
-  fft_init_lib(backend, planning_mode, use_mpi, use_guru, NULL);
+  fft_init_lib(backend, planning_mode, use_mpi, use_guru, NULL, 0.0);
 
   errors += fft_test_local();
   errors += fft_test_distributed();

@@ -165,31 +165,35 @@ CONTAINS
 !> \param status ...
 !> \param use_device_mpi ...
 !> \param output_unit ...
+!> \param max_plan_time Upper limit in seconds for FFTW planning (0 = unlimited)
 !> \author Frederick Stein
 ! **************************************************************************************************
    SUBROUTINE fft_library_init(backend, planning_mode, use_fft_mpi, use_guru_interface, wisdom_file, status, &
-                               use_device_mpi, output_unit)
+                               use_device_mpi, output_unit, max_plan_time)
       INTEGER, INTENT(IN)                                :: backend, planning_mode
       LOGICAL, INTENT(IN)                                :: use_fft_mpi, use_guru_interface
       CHARACTER(LEN=*), INTENT(IN)                       :: wisdom_file
       INTEGER, INTENT(OUT)                               :: status
       LOGICAL, INTENT(IN)                                :: use_device_mpi
       INTEGER, INTENT(IN), OPTIONAL                      :: output_unit
+      REAL(KIND=dp), INTENT(IN), OPTIONAL                :: max_plan_time
 
       CHARACTER(KIND=C_CHAR, LEN=1), ALLOCATABLE, &
          DIMENSION(:), TARGET                            :: wisdom_file_c
       INTEGER                                            :: i, output_unit_c
       LOGICAL                                            :: l_device_mpi
+      REAL(C_DOUBLE)                                     :: max_plan_time_c
       INTERFACE
          INTEGER(C_INT) FUNCTION fft_library_init_c(backend, planning_mode, use_fft_mpi, use_guru_interface, &
-                                                    wisdom_file, print_func, output_unit) &
+                                                    wisdom_file, print_func, output_unit, max_plan_time) &
             BIND(C, name="fft_library_init_F")
-            IMPORT :: C_INT, C_BOOL, C_PTR, C_FUNPTR
+            IMPORT :: C_INT, C_BOOL, C_DOUBLE, C_PTR, C_FUNPTR
             INTEGER(C_INT), VALUE :: backend, planning_mode
             LOGICAL(C_BOOL), VALUE :: use_fft_mpi, use_guru_interface
             TYPE(C_PTR), VALUE :: wisdom_file
             TYPE(C_FUNPTR), VALUE :: print_func
             INTEGER(C_INT), VALUE :: output_unit
+            REAL(C_DOUBLE), VALUE :: max_plan_time
 
          END FUNCTION fft_library_init_c
          SUBROUTINE cp_mpi_set_use_g2g_c(flag) BIND(C, name="cp_mpi_set_use_g2g")
@@ -210,12 +214,18 @@ CONTAINS
       output_unit_c = -1
       IF (PRESENT(output_unit)) output_unit_c = INT(output_unit, C_INT)
 
+      IF (PRESENT(max_plan_time)) THEN
+         max_plan_time_c = REAL(max_plan_time, C_DOUBLE)
+      ELSE
+         max_plan_time_c = 0.0_C_DOUBLE
+      END IF
+
       status = INT(fft_library_init_c(backend, planning_mode, &
                                       LOGICAL(use_fft_mpi, C_BOOL), &
                                       LOGICAL(use_guru_interface, C_BOOL), &
                                       C_LOC(wisdom_file_c), &
                                       C_FUNLOC(fft_timing_print_func), &
-                                      output_unit_c))
+                                      output_unit_c, max_plan_time_c))
 
       DEALLOCATE (wisdom_file_c)
 

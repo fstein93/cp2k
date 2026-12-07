@@ -83,11 +83,12 @@ static int fft_init_acc_lib(const bool use_mpi) {
  * \param fftw_planning_flag FFTW planning mode.
  * \param use_guru_interface Whether the FFTW Guru interface may be used.
  * \param wisdom_file Path to the FFTW wisdom file.
+ * \param max_plan_time Upper limit in seconds for FFTW planning (0 = unlimited).
  * \author Frederick Stein
  ******************************************************************************/
 int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
                  const bool use_fft_mpi, const bool use_guru_interface,
-                 const char *wisdom_file) {
+                 const char *wisdom_file, const double max_plan_time) {
   if (fft_lib_initialized) {
     return 0;
   }
@@ -98,7 +99,7 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     status = fft_fftw_init_lib(fftw_planning_flag, use_fft_mpi,
-                               use_guru_interface, wisdom_file);
+                               use_guru_interface, wisdom_file, max_plan_time);
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
     // Distributed FFTs always use the GPU backend, so it must be initialized
     // even when FFTW3 is selected for the local FFTs.
@@ -117,7 +118,7 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
     // its data.
     if (use_fft_mpi) {
       status = fft_fftw_init_lib(fftw_planning_flag, true, use_guru_interface,
-                                 wisdom_file);
+                                 wisdom_file, max_plan_time);
     } else {
       status = 0;
     }

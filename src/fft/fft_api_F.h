@@ -32,12 +32,13 @@
  * \param wisdom_file Path to the FFTW wisdom file.
  * \param print_func Callback used to write FFT diagnostics.
  * \param output_unit Destination output unit for FFT diagnostics.
+ * \param max_plan_time Upper limit in seconds for FFTW planning (0 = unlimited).
  * \author Frederick Stein
  ******************************************************************************/
 int fft_library_init_F(const int backend_F, const int fftw_plan,
                        const bool use_fft_mpi, const bool use_guru_interface,
                        const char *wisdom_file, fft_print_func_t print_func,
-                       const int output_unit);
+                       const int output_unit, const double max_plan_time);
 
 /*******************************************************************************
  * \brief Fortran interface for fft_library_finalize.
