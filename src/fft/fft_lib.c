@@ -109,7 +109,7 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
 #endif
     break;
   case FFT_LIB_GPU:
-#if defined(__CUFFTMP) && defined(__parallel) && defined(__FFTW3)
+#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel) && defined(__FFTW3)
     // cuFFTMp is the distributed FFT backend of the GPU backend.  It is only
     // engaged when an MPI backend is requested, analogous to FFTW-MPI; its
     // initialization is handled by fft_gpu_init() (via fft_init_acc_lib()).

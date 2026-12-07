@@ -87,6 +87,20 @@
 - All requested local FFTs can be performed on the GPU by requesting PREFERRED_FFT_LIBRARY GPU
   (requires CUDA- or HIP-offloading). The value DEFAULT asks for GPU or, if GPU-support is not
   available, FFTW (via FFTW3 or MKL). ([#6475](https://github.com/cp2k/cp2k/pull/6475))
+- New FFTW3-MPI backend for distributed FFTs (`-DCP2K_ENABLE_FFTW3_MPI_SUPPORT=ON`), covering 2D
+  and 3D C2C as well as R2C/C2R transforms with cached plans.
+- cuFFTMp-based distributed FFT backend for CUDA builds (`-DCP2K_USE_CUFFTMP=ON`), which runs the
+  distributed transforms on the GPU. It requires the cuFFTMp library and its matching NVSHMEM
+  compatibility build from the NVIDIA HPC SDK.
+- rocFFT-based distributed FFT backend for HIP builds (`-DCP2K_USE_ROCFFTMP=ON`), the AMD
+  counterpart of the cuFFTMp backend. It requires a rocFFT built with `ROCFFT_MPI_ENABLE=ON`
+  against the same MPI implementation as CP2K.
+- GPU-aware MPI support: a configure-time probe checks whether the MPI library accepts device
+  buffers in `MPI_Alltoallv`, and the new `FFT_DEVICE_MPI` keyword selects the direct
+  device-to-device exchange. Host staging remains the default and the fallback when GPU-aware MPI is
+  unavailable.
+- New `FFTW_MAX_PLAN_TIME` input keyword to cap the FFTW planning time for the measuring plan types
+  (`MEASURE`, `PATIENT`, `EXHAUSTIVE`).
 
 ### New Libraries
 

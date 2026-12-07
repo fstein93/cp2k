@@ -51,6 +51,31 @@ Since CP2K is OpenMP parallelized, CP2K enables the FFTW3 OpenMP interface by de
 If FFTW3 was compiled with MPI-support, CP2K can make use of it by enabling
 (`-DCP2K_ENABLE_FFTW3_MPI_SUPPORT=ON`); the FFTW-installation must therefore provide `libfftw3_mpi`.
 
+The effort FFTW spends on planning is controlled by `FFTW_PLAN_TYPE` (default `ESTIMATE`). The
+measuring plan types (`MEASURE`, `PATIENT` and `EXHAUSTIVE`) can become very expensive for large
+grids or many MPI ranks. `FFTW_MAX_PLAN_TIME` caps the time in seconds that FFTW may spend planning
+(`0`, the default, means no limit); once the limit is reached FFTW keeps the best plan found so
+far. The setting has no effect for `ESTIMATE` planning or for non-FFTW backends.
+
+## Distributed FFT backends (optional)
+
+In MPI builds the plane-wave transforms are distributed across ranks. On CPU builds this requires
+FFTW3 with MPI support (`-DCP2K_ENABLE_FFTW3_MPI_SUPPORT=ON`). GPU builds can instead run the
+distributed transform through the device-resident driver, which performs the local FFTs on the GPU
+and exchanges the data with MPI. That exchange can additionally be offloaded to a vendor library
+that implements multi-GPU transforms:
+
+- **NVIDIA**: cuFFTMp, enabled with `-DCP2K_USE_CUFFTMP=ON`. It requires the cuFFTMp library from
+  the NVIDIA HPC SDK together with the matching `nvshmem_cufftmp_compat` build; see
+  [CUDA](accelerators/cuda.md).
+- **AMD**: rocFFT with its MPI interface, enabled with `-DCP2K_USE_ROCFFTMP=ON`. The library must be
+  built with `ROCFFT_MPI_ENABLE=ON` against the same MPI implementation as CP2K; see
+  [HIP / ROCm](accelerators/hip.md).
+
+Both are compile-time choices and require `CP2K_USE_MPI` and the matching accelerator backend. They
+only replace the distributed part of the transform; local FFTs are still served by the configured
+FFT library and run on the GPU when `CP2K_ENABLE_FFT_GPU=ON`.
+
 ## DBCSR (required, block-sparse matrix operations)
 
 DBCSR is a standalone library for block-sparse matrix operations. It is maintained at the
