@@ -2925,19 +2925,10 @@ void grid_create_fft_grid_layout_from_reference(
         calloc(my_fft_grid->gspace.number_of_positive_gs_points, sizeof(int[2]));
     my_fft_grid->gspace.index_to_ray_neg =
         calloc(my_fft_grid->gspace.number_of_negative_gs_points, sizeof(int[2]));
-    my_fft_grid->gspace.index_to_cart = NULL;
-    my_fft_grid->gspace.index_to_cart_pos =
-        fft_lib_allocate_int_zeroed((size_t)(my_fft_grid->gspace.number_of_positive_gs_points) * (sizeof(int[2])));
-    my_fft_grid->gspace.index_to_cart_neg =
-        fft_lib_allocate_int_zeroed((size_t)(my_fft_grid->gspace.number_of_negative_gs_points) * (sizeof(int[2])));
   } else {
     my_fft_grid->gspace.index_to_ray = calloc(my_fft_grid->npts_gs_local, sizeof(int));
     my_fft_grid->gspace.index_to_ray_pos = NULL;
     my_fft_grid->gspace.index_to_ray_neg = NULL;
-    my_fft_grid->gspace.index_to_cart =
-        fft_lib_allocate_int_zeroed((size_t)(my_fft_grid->npts_gs_local) * (sizeof(int)));
-    my_fft_grid->gspace.index_to_cart_pos = NULL;
-    my_fft_grid->gspace.index_to_cart_neg = NULL;
   }
   my_fft_grid->gspace.index_to_cart = NULL;
   my_fft_grid->gspace.index_to_cart_neg = NULL;
