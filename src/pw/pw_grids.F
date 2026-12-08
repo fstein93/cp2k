@@ -453,6 +453,9 @@ CONTAINS
       CALL pw_grid_update_distribution(pw_grid)
       CALL fft_grid_get_cell_info(pw_grid%fft_grid, pw_grid%vol, pw_grid%dvol, pw_grid%dr, &
                                   pw_grid%dh, pw_grid%dh_inv, pw_grid%orthorhombic)
+      pw_grid%grid_span = my_grid_span
+      pw_grid%spherical = my_spherical
+      pw_grid%cutoff = my_cutoff
 
       CALL fft_grid_materialize_g_arrays(pw_grid%fft_grid, pw_grid%g, pw_grid%gsq, pw_grid%g_hat)
       CPASSERT(SIZE(pw_grid%gsq) == pw_grid%ngpts_cut_local)

@@ -252,7 +252,7 @@ CONTAINS
       vectors = 0.0_dp
       vectors(:, 1) = grid%g(:, index)
       count = 1
-      IF (grid%grid_span /= FULLSPACE .OR. grid%spherical) RETURN
+      IF (fft_grid_get_grid_span(grid%fft_grid) /= FULLSPACE .OR. fft_grid_get_spherical(grid%fft_grid)) RETURN
       boundary = MOD(grid%npts, 2) == 0 .AND. ABS(grid%g_hat(:, index)) == grid%npts/2
       IF (.NOT. ANY(boundary)) RETURN
       count = 0
