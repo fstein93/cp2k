@@ -42,6 +42,7 @@ MODULE pw_grid_types
    TYPE pw_para_type
       INTEGER :: mode = PW_MODE_LOCAL ! 0 = local = PW_MODE_LOCAL ; 1 = distributed = PW_MODE_DISTRIBUTED
       TYPE(mp_cart_type) :: group = mp_cart_type() ! real space group (2-dim cart)
+      INTEGER, DIMENSION(:, :, :, :), ALLOCATABLE :: bo ! list of axis distribution
       INTEGER, DIMENSION(:), ALLOCATABLE :: pos_of_x ! what my_pos holds a given x plane
       ! Compact real-space axis -> cartesian-part lookups (layout xyZ of bo)
       INTEGER, DIMENSION(:), ALLOCATABLE :: part_of_x, part_of_y
@@ -65,6 +66,9 @@ MODULE pw_grid_types
       REAL(KIND=dp), DIMENSION(3, 3) :: dh_inv = 0.0_dp ! inverse incremental cell matrix
       LOGICAL :: orthorhombic = .TRUE. ! cell symmetry
       REAL(KIND=dp) :: dvol = 0.0_dp, vol = 0.0_dp ! volume element, volume
+      INTEGER :: grid_span = FULLSPACE ! type HALFSPACE/FULLSPACE
+      LOGICAL :: spherical = .FALSE. ! spherical cutoff?
+      REAL(KIND=dp) :: cutoff = 0.0_dp ! cutoff in a.u.
       TYPE(pw_para_type) :: para = pw_para_type() ! information on parallelisation
       REAL(KIND=dp), DIMENSION(:, :), POINTER, CONTIGUOUS :: g => NULL() ! grid point vectors
       REAL(KIND=dp), DIMENSION(:), POINTER, CONTIGUOUS :: gsq => NULL() ! squared vector lengths

@@ -90,7 +90,7 @@ int main(int argc, char *argv[]) {
     fprintf(stderr, "Error: Could not parse cycles.\n");
     return 1;
   }
-  cp_mpi_init(&argc, &argv);
+  cp_mpi_init(&argc, &argv, false);
   offload_set_chosen_device(0);
   grid_library_init();
   grid_library_set_config(config.backend, config.validate, config.dump);
