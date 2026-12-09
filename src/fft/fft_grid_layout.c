@@ -379,7 +379,14 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
   my_fft_grid->proc2local_y_gs =
       calloc(2 * my_fft_grid->proc_grid[0], sizeof(int));
 
-  my_fft_grid->props.use_mpi_backend = fft_lib_use_mpi() &&
+  bool cufftmp_layout_ok = true;
+  if (fft_lib_uses_cufftmp()) {
+    cufftmp_layout_ok =
+        fft_lib_cufftmp_supported(my_fft_grid->npts_global,
+                                  cp_mpi_comm_size(my_fft_grid->comm));
+  }
+
+  my_fft_grid->props.use_mpi_backend = fft_lib_use_mpi() && cufftmp_layout_ok &&
                                  cp_mpi_comm_size(my_fft_grid->comm) > 1 &&
                                  !external_local_bounds;
 
@@ -1658,7 +1665,7 @@ static void build_z0_mirror_maps(fft_grid_layout *g) {
   if (size <= 0)
     { fft_stop_timer(fft_timer_handle); return; }
   const bool swap =
-      fft_lib_use_mpi() && g->proc_grid[0] > 1 && g->proc_grid[1] == 1;
+      g->props.use_mpi_backend && g->proc_grid[0] > 1 && g->proc_grid[1] == 1;
   unsigned char *stored = calloc((size_t)size, sizeof(unsigned char));
   cp_assert(stored != NULL);
   for (int i = 0; i < g->npts_gs_local; i++) {
@@ -2387,7 +2394,7 @@ static void grid_create_fft_grid_layout_internal(
   if (use_halfspace) {
     int positive_index = 0;
     int negative_index = 0;
-    if (fft_lib_use_mpi() && my_fft_grid->proc_grid[0] > 1 &&
+    if (my_fft_grid->props.use_mpi_backend && my_fft_grid->proc_grid[0] > 1 &&
         my_fft_grid->proc_grid[1] == 1) {
       for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
         int *index_g = my_fft_grid->gspace.index_to_g[index];
@@ -2442,7 +2449,7 @@ static void grid_create_fft_grid_layout_internal(
     cp_assert(positive_index == my_fft_grid->gspace.number_of_positive_gs_points);
     cp_assert(negative_index == my_fft_grid->gspace.number_of_negative_gs_points);
   } else {
-    if (fft_lib_use_mpi() && my_fft_grid->proc_grid[0] > 1 &&
+    if (my_fft_grid->props.use_mpi_backend && my_fft_grid->proc_grid[0] > 1 &&
         my_fft_grid->proc_grid[1] == 1) {
       for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
         int *index_g = my_fft_grid->gspace.index_to_g[index];

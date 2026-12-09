@@ -37,6 +37,7 @@ bool fft_lib_initialized = false;
 // transforms always run on the GPU.  Without an MPI backend the distributed
 // transforms are performed by the device-resident GPU driver instead.
 bool fft_lib_use_cufftmp = false;
+static bool fft_lib_cufftmp_initialized = false;
 
 double complex *buffer_1 = NULL;
 double complex *buffer_2 = NULL;
@@ -138,6 +139,9 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
       if (status == 0) {
         status = fft_cufftmp_mpi_init_lib();
       }
+      if (status == 0) {
+        fft_lib_cufftmp_initialized = true;
+      }
     } else {
       status = 0;
     }
@@ -193,13 +197,30 @@ void fft_finalize_lib(const char *wisdom_file) {
   buffer_2 = NULL;
   buffer_size = -1;
   host_buffer_size = -1;
-  if (fft_lib_choice == FFT_LIB_GPU && fft_lib_use_cufftmp) {
+  if (fft_lib_choice == FFT_LIB_GPU && fft_lib_cufftmp_initialized) {
     fft_cufftmp_mpi_finalize_lib();
   }
   fft_fftw_finalize_lib(wisdom_file);
   fft_finalize_acc_lib();
   fft_lib_use_cufftmp = false;
+  fft_lib_cufftmp_initialized = false;
   fft_lib_initialized = false;
+}
+
+bool fft_lib_cufftmp_supported(const int npts_global[3], int P) {
+#if defined(__CUFFTMP) && defined(__parallel)
+  for (int d = 0; d < 3; d++) {
+    if (npts_global[d] > 0 && P > npts_global[d])
+      return false;
+    if (npts_global[d] > 0 && P > npts_global[d] / 2 + 1)
+      return false;
+  }
+  return true;
+#else
+  (void)npts_global;
+  (void)P;
+  return false;
+#endif
 }
 
 /*******************************************************************************

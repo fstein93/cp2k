@@ -54,6 +54,12 @@ bool fft_lib_use_mpi();
 bool fft_lib_uses_cufftmp();
 
 /*******************************************************************************
+ * \brief Whether the current grid size is supported by cuFFTMp.
+ * \author Frederick Stein
+ ******************************************************************************/
+bool fft_lib_cufftmp_supported(const int npts_global[3], int P);
+
+/*******************************************************************************
  * \brief Whether the device-resident GPU driver is the active FFT driver.
  * \author Frederick Stein
  ******************************************************************************/
