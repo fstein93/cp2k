@@ -52,6 +52,17 @@ typedef struct cufftReshapeHandle_st cufftReshapeHandle_st;
  * of the version-locked "cufft.h" work. */
 #include <cufftmp/cufftMp.h>
 
+/* cuFFTMp initializes NVSHMEM internally.  Finalize it explicitly so the
+ * host-side NVSHMEM state is released before LeakSanitizer / process exit.
+ * The symbol is optional for compatibility with older NVSHMEM versions. */
+#if defined(__GNUC__)
+extern void nvshmemx_host_finalize(void *device_ctx,
+                                   void *transport_device_ctx) __attribute__((weak));
+#else
+extern void nvshmemx_host_finalize(void *device_ctx,
+                                   void *transport_device_ctx);
+#endif
+
 #define CUFFTMP_CACHE_SIZE 64
 
 typedef enum { CUFFTMP_C2C, CUFFTMP_R2C, CUFFTMP_C2R } cufftmp_type;
@@ -91,6 +102,7 @@ typedef struct {
 
 static cufftmp_plan_entry plan_cache[CUFFTMP_CACHE_SIZE];
 static int cache_oldest = 0;
+static bool nvshmem_finalize_pending = false;
 
 /*******************************************************************************
  * \brief Partition n elements over P ranks using FFTW's block distribution.
@@ -544,6 +556,7 @@ int fft_cufftmp_mpi_init_lib(void) {
     offload_activate_chosen_device();
   memset(plan_cache, 0, sizeof(plan_cache));
   cache_oldest = 0;
+  nvshmem_finalize_pending = true;
   return 0;
 }
 
@@ -563,6 +576,12 @@ void fft_cufftmp_mpi_finalize_lib(void) {
     }
   }
   cache_oldest = 0;
+  if (nvshmem_finalize_pending && nvshmemx_host_finalize != NULL) {
+    /* cuFFTMp itself uses the NULL/NULL form for its own cleanup paths.
+     * NVSHMEM ignores the call if initialization has already been finalized. */
+    nvshmemx_host_finalize(NULL, NULL);
+  }
+  nvshmem_finalize_pending = false;
 }
 
 void fft_cufftmp_mpi_register_2d_distributed(
