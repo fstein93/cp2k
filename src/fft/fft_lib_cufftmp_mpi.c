@@ -1244,12 +1244,11 @@ int fft_cufftmp_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
                             local_n0_start, local_n1, local_n1_start);
 }
 
-#elif !defined(__ROCFFTMP)
+#else /* !(__CUFFTMP && __parallel) */
 
 /* Stubs so that fft_lib.c can reference the cuFFTMp dispatch targets in builds
  * that do not enable the cuFFTMp backend.  They are never called in that
- * case.  In a rocFFT-only build the rocFFT backend provides these symbols
- * (through aliases), so the stubs must not be compiled. */
+ * case. */
 
 /*******************************************************************************
  * \brief Fft cufftmp mpi init lib.

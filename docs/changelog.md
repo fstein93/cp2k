@@ -92,9 +92,6 @@
 - cuFFTMp-based distributed FFT backend for CUDA builds (`-DCP2K_USE_CUFFTMP=ON`), which runs the
   distributed transforms on the GPU. It requires the cuFFTMp library and its matching NVSHMEM
   compatibility build from the NVIDIA HPC SDK.
-- rocFFT-based distributed FFT backend for HIP builds (`-DCP2K_USE_ROCFFTMP=ON`), the AMD
-  counterpart of the cuFFTMp backend. It requires a rocFFT built with `ROCFFT_MPI_ENABLE=ON`
-  against the same MPI implementation as CP2K.
 - GPU-aware MPI support: a configure-time probe checks whether the MPI library accepts device
   buffers in `MPI_Alltoallv`, and the new `FFT_DEVICE_MPI` keyword selects the direct
   device-to-device exchange. Host staging remains the default and the fallback when GPU-aware MPI is

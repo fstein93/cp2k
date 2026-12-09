@@ -942,7 +942,7 @@ void fft_3d_gpu_fw_blocked_device(
       }
     } else if (proc_grid[0] > 1) {
       cp_assert(fft_sizes_rs[1] == npts_global[1]);
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if defined(__CUFFTMP)
       {
         void *fft_stream = stream;
         const int rs_vol = (int)product3(fft_sizes_rs);
@@ -990,7 +990,7 @@ void fft_3d_gpu_fw_blocked_device(
     } else if (proc_grid[1] > 1) {
       if (fft_sizes_rs[2] > 0) {
         // Perform the first FFT
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if defined(__CUFFTMP)
         {
           void *fft_stream = stream;
           const int rs_vol = (int)product3(fft_sizes_rs);
@@ -1435,7 +1435,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
       }
     } else if (proc_grid[0] > 1) {
       cp_assert(fft_sizes_rs[1] == npts_global[1]);
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if defined(__CUFFTMP)
       {
         void *fft_stream = stream;
         const int rs_vol = (int)product3(fft_sizes_rs);
@@ -1859,7 +1859,7 @@ void fft_3d_gpu_bw_blocked_device(
                                  fft_stream);
       }
     } else if (proc_grid[0] > 1) {
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if defined(__CUFFTMP)
       {
         void *fft_stream = stream;
         const int rs_vol = (int)product3(fft_sizes_rs);
@@ -1912,7 +1912,7 @@ void fft_3d_gpu_bw_blocked_device(
       }
 #endif
     } else if (proc_grid[1] > 1) {
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if defined(__CUFFTMP)
       {
         if (fft_sizes_rs[2] > 0) {
           void *fft_stream = stream;
@@ -2330,7 +2330,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
                                       fft_sizes_rs[2], sub_comm[1], stream);
       }
     } else if (proc_grid[0] > 1) {
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if defined(__CUFFTMP)
       {
         void *fft_stream = stream;
         const int rs_vol = (int)product3(fft_sizes_rs);
@@ -2576,7 +2576,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
  * \brief Performs a forward 3D-FFT using a ray distribution.
  * \author Frederick Stein
  ******************************************************************************/
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if defined(__CUFFTMP)
 
 /*******************************************************************************
  * \brief Device-resident cuFFTMp 2D transform for the ray path (forward C2C).

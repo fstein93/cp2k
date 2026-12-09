@@ -205,11 +205,6 @@ cmake_dependent_option(
   "Enable the cuFFTMp distributed FFT backend. Requires CUDA and MPI" OFF
   "CP2K_USE_ACCEL MATCHES \"CUDA\" AND CP2K_USE_MPI" OFF)
 
-cmake_dependent_option(
-  CP2K_USE_ROCFFTMP
-  "Enable the rocFFT distributed FFT backend. Requires HIP and MPI" OFF
-  "CP2K_USE_ACCEL MATCHES \"HIP\" AND CP2K_USE_MPI" OFF)
-
 cmake_dependent_option(CP2K_USE_NVHPC "Enable Nvidia NVHPC kit" OFF
                        "CP2K_USE_ACCEL MATCHES \"CUDA\"" OFF)
 
@@ -727,10 +722,6 @@ elseif(CP2K_USE_ACCEL MATCHES "HIP")
   # Find HIP
   find_package(hipfft REQUIRED IMPORTED CONFIG)
   find_package(hipblas REQUIRED IMPORTED CONFIG)
-
-  if(CP2K_USE_ROCFFTMP)
-    find_package(rocFFTMP REQUIRED)
-  endif()
 
   set(CP2K_USE_HIP ON)
 
@@ -1364,12 +1355,6 @@ if(CP2K_USE_CUFFTMP)
     "  - cuFFTMp\n" "    - Include directories: ${CP2K_CUFFTMP_INCLUDE_DIRS}\n"
     "    - Libraries: ${CP2K_CUFFTMP_LINK_LIBRARIES}\n"
     "    - NVSHMEM compat libraries: ${CP2K_CUFFTMP_NVSHMEM_LINK_LIBRARIES}")
-endif()
-
-if(CP2K_USE_ROCFFTMP)
-  message("  - rocFFT (MPI)\n"
-          "    - Include directories: ${CP2K_ROCFFTMP_INCLUDE_DIRS}\n"
-          "    - Libraries: ${CP2K_ROCFFTMP_LINK_LIBRARIES}")
 endif()
 
 if(CP2K_USE_CUSOLVER_MP)

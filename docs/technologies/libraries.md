@@ -68,12 +68,9 @@ that implements multi-GPU transforms:
 - **NVIDIA**: cuFFTMp, enabled with `-DCP2K_USE_CUFFTMP=ON`. It requires the cuFFTMp library from
   the NVIDIA HPC SDK together with the matching `nvshmem_cufftmp_compat` build; see
   [CUDA](accelerators/cuda.md).
-- **AMD**: rocFFT with its MPI interface, enabled with `-DCP2K_USE_ROCFFTMP=ON`. The library must be
-  built with `ROCFFT_MPI_ENABLE=ON` against the same MPI implementation as CP2K; see
-  [HIP / ROCm](accelerators/hip.md).
 
-Both are compile-time choices and require `CP2K_USE_MPI` and the matching accelerator backend. They
-only replace the distributed part of the transform; local FFTs are still served by the configured
+It is a compile-time choice and requires `CP2K_USE_MPI` and the matching accelerator backend. It
+only replaces the distributed part of the transform; local FFTs are still served by the configured
 FFT library and run on the GPU when `CP2K_ENABLE_FFT_GPU=ON`.
 
 ## DBCSR (required, block-sparse matrix operations)
