@@ -53,6 +53,22 @@ double complex *fft_gpu_get_buffer_2(void);
 int fft_gpu_get_buffer_size(void);
 
 /*******************************************************************************
+ * \brief Checks the size of the host-wrapper staging device buffers and
+ *        re-allocates them if necessary.
+ ******************************************************************************/
+void fft_gpu_ensure_io_buffer_size(const int size);
+
+/*******************************************************************************
+ * \brief Get the first host-wrapper staging device buffer.
+ ******************************************************************************/
+double complex *fft_gpu_get_io_buffer_1(void);
+
+/*******************************************************************************
+ * \brief Get the second host-wrapper staging device buffer.
+ ******************************************************************************/
+double complex *fft_gpu_get_io_buffer_2(void);
+
+/*******************************************************************************
  * \brief Returns a device buffer holding a copy of the given host-side index
  *        map, uploading it only if it is not already cached.
  * \author Frederick Stein

@@ -1181,8 +1181,10 @@ void fft_cufftmp_mpi_3d_r2c_distributed(const int npts_global[3],
 void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
                                            const int npts_global[3],
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out) {
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   CUFFTMP_UNUSED(direction);
+  CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(dev_in);
@@ -1192,8 +1194,9 @@ void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
 
 void fft_cufftmp_mpi_3d_r2c_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out) {
+    void *dev_out, void *stream) {
   CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(dev_in);
   CUFFTMP_UNUSED(dev_out);
@@ -1202,8 +1205,9 @@ void fft_cufftmp_mpi_3d_r2c_distributed_device(
 
 void fft_cufftmp_mpi_3d_c2r_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out) {
+    void *dev_out, void *stream) {
   CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(dev_in);
   CUFFTMP_UNUSED(dev_out);
@@ -1214,8 +1218,10 @@ void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
                                            const int npts_global[2],
                                            const int number_of_ffts,
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out) {
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   CUFFTMP_UNUSED(direction);
+  CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(number_of_ffts);
   CUFFTMP_UNUSED(comm);
@@ -1226,8 +1232,10 @@ void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
 
 void fft_cufftmp_mpi_2d_r2c_distributed_device(
     const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out) {
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
+    void *stream) {
   CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(number_of_ffts);
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(dev_in);
@@ -1237,8 +1245,10 @@ void fft_cufftmp_mpi_2d_r2c_distributed_device(
 
 void fft_cufftmp_mpi_2d_c2r_distributed_device(
     const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out) {
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
+    void *stream) {
   CUFFTMP_UNUSED(npts_global);
+  CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(number_of_ffts);
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(dev_in);

@@ -30,6 +30,14 @@ static double complex *driver_buffer_1 = NULL;
 static double complex *driver_buffer_2 = NULL;
 static int driver_buffer_size = 0;
 
+// Device staging buffers owned by the host-facing driver wrappers.  They are
+// kept separate from the internal driver buffers so that the device entry
+// points can use the latter as scratch while the wrappers stage their inputs
+// and outputs.
+static double complex *io_buffer_1 = NULL;
+static double complex *io_buffer_2 = NULL;
+static int io_buffer_size = 0;
+
 /* Cache of index/ray maps that have been uploaded to the device. The driver
  * reuses the same host-side index arrays for every transform, so uploading them
  * once per (host pointer, length) avoids repeatedly shipping hundreds of
@@ -211,6 +219,15 @@ void fft_gpu_finalize(void) {
     driver_buffer_2 = NULL;
   }
   driver_buffer_size = 0;
+  if (io_buffer_1 != NULL) {
+    offloadFree(io_buffer_1);
+    io_buffer_1 = NULL;
+  }
+  if (io_buffer_2 != NULL) {
+    offloadFree(io_buffer_2);
+    io_buffer_2 = NULL;
+  }
+  io_buffer_size = 0;
   is_initialized = false;
 #else
 // Nothing to finalize
@@ -285,6 +302,28 @@ double complex *fft_gpu_get_buffer_2(void) { return driver_buffer_2; }
 
 int fft_gpu_get_buffer_size(void) { return driver_buffer_size; }
 
+void fft_gpu_ensure_io_buffer_size(const int size) {
+  cp_assert(is_initialized);
+  if (size > io_buffer_size) {
+    offload_activate_chosen_device();
+    if (io_buffer_1 != NULL) {
+      offloadStreamSynchronize(gpu_stream);
+      offloadFree(io_buffer_1);
+    }
+    if (io_buffer_2 != NULL) {
+      offloadFree(io_buffer_2);
+    }
+    const size_t bytes = (size_t)size * sizeof(double complex);
+    offloadMalloc((void **)&io_buffer_1, bytes);
+    offloadMalloc((void **)&io_buffer_2, bytes);
+    io_buffer_size = size;
+  }
+}
+
+double complex *fft_gpu_get_io_buffer_1(void) { return io_buffer_1; }
+
+double complex *fft_gpu_get_io_buffer_2(void) { return io_buffer_2; }
+
 void *fft_gpu_get_stream(void) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   ensure_thread_data();
@@ -302,6 +341,12 @@ double complex *fft_gpu_get_buffer_1(void) { return NULL; }
 double complex *fft_gpu_get_buffer_2(void) { return NULL; }
 
 int fft_gpu_get_buffer_size(void) { return 0; }
+
+void fft_gpu_ensure_io_buffer_size(const int size) { (void)size; }
+
+double complex *fft_gpu_get_io_buffer_1(void) { return NULL; }
+
+double complex *fft_gpu_get_io_buffer_2(void) { return NULL; }
 
 void *fft_gpu_get_stream(void) { return NULL; }
 #endif
