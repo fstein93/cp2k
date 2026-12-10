@@ -12,6 +12,7 @@
  * \author Frederick Stein
  ******************************************************************************/
 int fft_test_3d();
+int fft_test_device_stream();
 int fft_test_gspace_consistency(void);
 int fft_test_cell_info_consistency(void);
 int fft_test_info_consistency(void);

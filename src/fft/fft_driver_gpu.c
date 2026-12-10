@@ -1241,7 +1241,6 @@ static double complex *ray_fw_c2c_2d_device_d2d(
     din = d1;
     dout = d2;
   }
-  offloadStreamSynchronize((offloadStream_t)fft_stream);
   fft_cufftmp_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, din, dout, fft_stream);
@@ -2131,7 +2130,6 @@ void fft_3d_gpu_fw_r2c_blocked_device(
         double complex *d1 = fft_gpu_get_buffer_1();
         double complex *d2 = fft_gpu_get_buffer_2();
         offloadMemcpyAsyncDtoD((d1), ( grid_rs), ( (size_t)rs_vol * sizeof(double)), (offloadStream_t)stream);
-        offloadStreamSynchronize((offloadStream_t)fft_stream);
         fft_cufftmp_mpi_3d_r2c_distributed_device(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], (const double *)d1, d2, stream);
@@ -3426,7 +3424,6 @@ void fft_3d_gpu_bw_c2r_blocked_device(
             reorder_scatter_pairs_reverse(
                 d2, d1, (const int(*)[2])index_to_cart_pos, npos, 1.0, false,
                 fft_stream);
-          offloadStreamSynchronize((offloadStream_t)fft_stream);
           fft_cufftmp_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
               sub_comm[0], d1, (double *)d2, stream);
@@ -3437,7 +3434,6 @@ void fft_3d_gpu_bw_c2r_blocked_device(
               (const double *)d1, (double *)d2,
               fft_sizes_gs[1] * fft_sizes_gs[2], fft_sizes_gs[0],
               fft_sizes_gs[1] * fft_sizes_gs[2], fft_sizes_gs[0], 2, FFT_STREAM);
-          offloadStreamSynchronize((offloadStream_t)fft_stream);
           fft_cufftmp_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
               sub_comm[0], d2, (double *)d1, stream);
@@ -3849,7 +3845,6 @@ static void ray_fw_c2c_2d_device(const double complex *grid_rs,
     din = d1;
     dout = d2;
   }
-  offloadStreamSynchronize((offloadStream_t)fft_stream);
   fft_cufftmp_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, din, dout, fft_stream);
@@ -3902,7 +3897,6 @@ static void ray_fw_r2c_2d_device(const double *grid_rs,
         (const double *)d1, (double *)d2, fft_sizes_rs[1], npts_global[0],
         fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2], 2 * gspace0,
         fft_sizes_rs[2], 1, FFT_STREAM);
-  offloadStreamSynchronize((offloadStream_t)fft_stream);
   fft_cufftmp_mpi_2d_r2c_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       d2, d1, fft_stream);
@@ -4034,7 +4028,6 @@ static void ray_fw_c2c_2d_device_resident(
         (const double *)dev_in, (double *)dev_other, fft_sizes_rs[1],
         fft_sizes_rs[0], fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
         fft_sizes_rs[0], fft_sizes_rs[2], 2, FFT_STREAM);
-  offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   fft_cufftmp_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, dev_other, dev_in, fft_gpu_get_stream());
@@ -4065,7 +4058,6 @@ static void ray_fw_r2c_2d_device_resident(
         (const double *)dev_in, (double *)dev_other, fft_sizes_rs[1],
         npts_global[0], fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
         2 * gspace0, fft_sizes_rs[2], 1, FFT_STREAM);
-  offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   fft_cufftmp_mpi_2d_r2c_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       dev_other, dev_in, fft_gpu_get_stream());
