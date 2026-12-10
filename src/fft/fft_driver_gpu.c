@@ -100,6 +100,198 @@ static inline int gpu_index_pairs_source_extent(const int (*idx)[2],
   return extent;
 }
 
+/* Device-to-device helper variants. Grid operands are GPU pointers and all
+ * work is enqueued on the caller-supplied stream. Index maps stay host-side and
+ * are resolved through the internal device-map cache. The matching *_host
+ * helpers below remain as H2D -> device -> D2H staging wrappers. */
+
+static inline void gpu_transpose_2d_device(
+    const void *src, void *dst, const int number_of_columns,
+    const int number_of_rows, const long long leading_dimension_src,
+    const long long leading_dimension_dst, const int element_doubles,
+    void *stream) {
+  fft_gpu_launch_transpose_2d(
+      (const double *)src, (double *)dst, number_of_columns, number_of_rows,
+      leading_dimension_src, leading_dimension_dst, element_doubles,
+      (offloadStream_t)stream);
+}
+
+static inline void gpu_transpose_2d_block_device(
+    const void *src, void *dst, const int number_of_columns,
+    const int number_of_rows, const int block_size,
+    const long long total_columns_src, const long long total_block_src,
+    const long long total_columns_dst, const long long total_block_dst,
+    const int element_doubles, void *stream) {
+  fft_gpu_launch_transpose_2d_block(
+      (const double *)src, (double *)dst, number_of_columns, number_of_rows,
+      block_size, total_columns_src, total_block_src, total_columns_dst,
+      total_block_dst, element_doubles, (offloadStream_t)stream);
+}
+
+static inline void gpu_transpose_xyz2zyx_device(
+    const void *src, void *dst, const int npts_0, const int npts_1,
+    const int npts_2, const long long local_dim_1, const long long local_dim_2,
+    const long long local_dim_transposed_0,
+    const long long local_dim_transposed_2, const int element_doubles,
+    void *stream) {
+  fft_gpu_launch_transpose_xyz2zyx(
+      (const double *)src, (double *)dst, npts_0, npts_1, npts_2, local_dim_1,
+      local_dim_2, local_dim_transposed_0, local_dim_transposed_2,
+      element_doubles, (offloadStream_t)stream);
+}
+
+static inline void gpu_transpose_local_complex_device(
+    const double complex *restrict grid, double complex *restrict grid_out,
+    const int number_of_columns_grid, const int number_of_rows_grid,
+    const int total_number_of_columns_grid,
+    const int total_number_of_columns_out, void *stream) {
+  gpu_transpose_2d_device(grid, grid_out, number_of_columns_grid,
+                          number_of_rows_grid, total_number_of_columns_grid,
+                          total_number_of_columns_out, 2, stream);
+}
+
+static inline void gpu_transpose_local_double_device(
+    const double *restrict grid, double *restrict grid_out,
+    const int number_of_columns_grid, const int number_of_rows_grid,
+    const int total_number_of_columns_grid,
+    const int total_number_of_columns_out, void *stream) {
+  gpu_transpose_2d_device(grid, grid_out, number_of_columns_grid,
+                          number_of_rows_grid, total_number_of_columns_grid,
+                          total_number_of_columns_out, 1, stream);
+}
+
+static inline void gpu_transpose_local_complex_block_device(
+    const double complex *restrict grid, double complex *restrict grid_out,
+    const int number_of_columns_grid, const int number_of_rows_grid,
+    const int block_size, const int total_number_of_columns_grid,
+    const int total_block_size_grid,
+    const int total_number_of_columns_out, const int total_block_size_out,
+    void *stream) {
+  if (block_size == 1) {
+    gpu_transpose_local_complex_device(
+        grid, grid_out, number_of_columns_grid, number_of_rows_grid,
+        number_of_columns_grid, number_of_rows_grid, stream);
+    return;
+  }
+  gpu_transpose_2d_block_device(
+      grid, grid_out, number_of_columns_grid, number_of_rows_grid, block_size,
+      total_number_of_columns_grid, total_block_size_grid,
+      total_number_of_columns_out, total_block_size_out, 2, stream);
+}
+
+static inline void gpu_transpose_local_double_block_device(
+    const double *restrict grid, double *restrict grid_out,
+    const int number_of_columns_grid, const int number_of_rows_grid,
+    const int block_size, const int total_number_of_columns_grid,
+    const int total_block_size_grid,
+    const int total_number_of_columns_out, const int total_block_size_out,
+    void *stream) {
+  if (block_size == 1) {
+    gpu_transpose_local_double_device(
+        grid, grid_out, number_of_columns_grid, number_of_rows_grid,
+        total_number_of_columns_grid, total_number_of_columns_out, stream);
+    return;
+  }
+  gpu_transpose_2d_block_device(
+      grid, grid_out, number_of_columns_grid, number_of_rows_grid, block_size,
+      total_number_of_columns_grid, total_block_size_grid,
+      total_number_of_columns_out, total_block_size_out, 1, stream);
+}
+
+static inline void gpu_transpose_xyz2zyx_complex_device(
+    const double complex *restrict grid, double complex *restrict grid_out,
+    const int npts_0, const int npts_1, const int npts_2,
+    const int local_dim_1, const int local_dim_2,
+    const int local_dim_transposed_0, const int local_dim_transposed_2,
+    void *stream) {
+  gpu_transpose_xyz2zyx_device(grid, grid_out, npts_0, npts_1, npts_2,
+                               local_dim_1, local_dim_2,
+                               local_dim_transposed_0,
+                               local_dim_transposed_2, 2, stream);
+}
+
+static inline void gpu_transpose_xyz2zyx_double_device(
+    const double *restrict grid, double *restrict grid_out, const int npts_0,
+    const int npts_1, const int npts_2, const int local_dim_1,
+    const int local_dim_2, const int local_dim_transposed_0,
+    const int local_dim_transposed_2, void *stream) {
+  gpu_transpose_xyz2zyx_device(grid, grid_out, npts_0, npts_1, npts_2,
+                               local_dim_1, local_dim_2,
+                               local_dim_transposed_0,
+                               local_dim_transposed_2, 1, stream);
+}
+
+static inline void gpu_reorder_gather_device(const double complex *src,
+                                             const int *idx,
+                                             double complex *dst, const int n,
+                                             const double scale,
+                                             void *stream) {
+  int *map = fft_gpu_get_device_map(idx, n, stream);
+  fft_gpu_launch_gather_index((const double *)src, (double *)dst, map, n, scale,
+                              false, (offloadStream_t)stream);
+}
+
+static inline void gpu_copy_scale_device(const double complex *src,
+                                         double complex *dst, const int n,
+                                         const double scale, void *stream) {
+  if (dst != src)
+    offloadMemcpyAsyncDtoD((void *)dst, (const void *)src,
+                           (size_t)n * sizeof(double complex),
+                           (offloadStream_t)stream);
+  fft_gpu_launch_scale((double *)dst, scale, n, (offloadStream_t)stream);
+}
+
+static inline void gpu_scatter_index_device(const double complex *src,
+                                            const int *idx,
+                                            double complex *dst, const int n,
+                                            void *stream) {
+  if (n <= 0)
+    return;
+  int *map = fft_gpu_get_device_map(idx, n, stream);
+  fft_gpu_launch_scatter_index((const double *)src, (double *)dst, map, n, 1.0,
+                               false, (offloadStream_t)stream);
+}
+
+static inline void gpu_scatter_index_pairs_input_device(
+    const double complex *src, const int (*idx)[2], double complex *dst,
+    const int n, const bool conj, void *stream) {
+  if (n <= 0)
+    return;
+  int *map = fft_gpu_get_device_map((const int *)idx, 2 * n, stream);
+  fft_gpu_launch_scatter_pairs((const double *)src, (double *)dst, map, n, 1.0,
+                               conj, true, (offloadStream_t)stream);
+}
+
+static inline void gpu_scatter_index_pairs_device(
+    const double complex *src, const int (*idx)[2], double complex *dst,
+    const int n, const double scale, const bool conj, void *stream) {
+  if (n <= 0)
+    return;
+  int *map = fft_gpu_get_device_map((const int *)idx, 2 * n, stream);
+  fft_gpu_launch_scatter_pairs((const double *)src, (double *)dst, map, n,
+                               scale, conj, false, (offloadStream_t)stream);
+}
+
+static inline void gpu_scale_device(double complex *data, const int n,
+                                    const double scale, void *stream) {
+  fft_gpu_launch_scale((double *)data, scale, n, (offloadStream_t)stream);
+}
+
+static inline void gpu_real_to_complex_device(const double *src,
+                                              double complex *dst, const int n,
+                                              void *stream) {
+  fft_gpu_launch_real_to_complex(src, (double *)dst, n,
+                                 (offloadStream_t)stream);
+}
+
+static inline void gpu_complex_to_real_device(const double complex *src,
+                                              double *dst, const int n,
+                                              void *stream) {
+  fft_gpu_launch_complex_to_real((const double *)src, dst, n,
+                                 (offloadStream_t)stream);
+}
+
+
 static inline void gpu_transpose_2d_host(
     const void *src, void *dst, const int number_of_columns,
     const int number_of_rows, const long long leading_dimension_src,
@@ -118,9 +310,9 @@ static inline void gpu_transpose_2d_host(
   double *d2 = (double *)fft_gpu_get_buffer_2();
   offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
-  fft_gpu_launch_transpose_2d(d1, d2, number_of_columns, number_of_rows,
-                              leading_dimension_src, leading_dimension_dst,
-                              element_doubles, FFT_STREAM);
+  gpu_transpose_2d_device(d1, d2, number_of_columns, number_of_rows,
+                          leading_dimension_src, leading_dimension_dst,
+                          element_doubles, fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2, dst_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
 }
@@ -149,10 +341,10 @@ static inline void gpu_transpose_2d_block_host(
   double *d2 = (double *)fft_gpu_get_buffer_2();
   offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
-  fft_gpu_launch_transpose_2d_block(
+  gpu_transpose_2d_block_device(
       d1, d2, number_of_columns, number_of_rows, block_size, total_columns_src,
       total_block_src, total_columns_dst, total_block_dst, element_doubles,
-      FFT_STREAM);
+      fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2, dst_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
 }
@@ -178,10 +370,10 @@ static inline void gpu_transpose_xyz2zyx_host(
   double *d2 = (double *)fft_gpu_get_buffer_2();
   offloadMemcpyAsyncHtoD(d1, src, src_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
-  fft_gpu_launch_transpose_xyz2zyx(
+  gpu_transpose_xyz2zyx_device(
       d1, d2, npts_0, npts_1, npts_2, local_dim_1, local_dim_2,
       local_dim_transposed_0, local_dim_transposed_2, element_doubles,
-      FFT_STREAM);
+      fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2, dst_extent * element_doubles * sizeof(double),
                          FFT_STREAM);
 }
@@ -273,11 +465,9 @@ static inline void gpu_reorder_gather_host(const double complex *src,
   void *fft_stream = fft_gpu_get_stream();
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  int *map = fft_gpu_get_device_map(idx, n, FFT_STREAM);
   offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
-  fft_gpu_launch_gather_index((const double *)d1, (double *)d2, map, n, scale,
-                              false, FFT_STREAM);
+  gpu_reorder_gather_device(d1, idx, d2, n, scale, fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
 }
@@ -290,7 +480,7 @@ static inline void gpu_copy_scale_host(const double complex *src,
   double complex *d1 = fft_gpu_get_buffer_1();
   offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
-  fft_gpu_launch_scale((double *)d1, scale, n, FFT_STREAM);
+  gpu_copy_scale_device(d1, d1, n, scale, fft_stream);
   offloadMemcpyAsyncDtoH(dst, d1, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
 }
@@ -309,14 +499,12 @@ static inline void gpu_scatter_index_host(const double complex *src,
   fft_gpu_ensure_buffer_size((int)dst_extent);
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  int *map = fft_gpu_get_device_map(idx, n, FFT_STREAM);
   offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(d2, dst,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
-  fft_gpu_launch_scatter_index((const double *)d1, (double *)d2, map, n, 1.0,
-                               false, FFT_STREAM);
+  gpu_scatter_index_device(d1, idx, d2, n, fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
@@ -341,15 +529,13 @@ static inline void gpu_scatter_index_pairs_input_host(
   fft_gpu_ensure_buffer_size((int)extent);
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  int *map = fft_gpu_get_device_map((const int *)idx, 2 * n, FFT_STREAM);
   offloadMemcpyAsyncHtoD(d1, src,
                          (size_t)src_extent * sizeof(double complex),
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(d2, dst,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
-  fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, 1.0,
-                               conj, true, FFT_STREAM);
+  gpu_scatter_index_pairs_input_device(d1, idx, d2, n, conj, fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
@@ -376,15 +562,13 @@ static inline void gpu_scatter_index_pairs_host(const double complex *src,
   fft_gpu_ensure_buffer_size((int)extent);
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  int *map = fft_gpu_get_device_map((const int *)idx, 2 * n, FFT_STREAM);
   offloadMemcpyAsyncHtoD(d1, src,
                          (size_t)src_extent * sizeof(double complex),
                          FFT_STREAM);
   offloadMemcpyAsyncHtoD(d2, dst,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
-  fft_gpu_launch_scatter_pairs((const double *)d1, (double *)d2, map, n, scale,
-                               conj, false, FFT_STREAM);
+  gpu_scatter_index_pairs_device(d1, idx, d2, n, scale, conj, fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2,
                          (size_t)dst_extent * sizeof(double complex),
                          FFT_STREAM);
@@ -396,7 +580,7 @@ static inline void gpu_scale_host(double complex *data, const int n,
   double complex *d1 = fft_gpu_get_buffer_1();
   offloadMemcpyAsyncHtoD(d1, data, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
-  fft_gpu_launch_scale((double *)d1, scale, n, FFT_STREAM);
+  gpu_scale_device(d1, n, scale, fft_stream);
   offloadMemcpyAsyncDtoH(data, d1, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
 }
@@ -408,8 +592,7 @@ static inline void gpu_real_to_complex_host(const double *src,
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
   offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double), FFT_STREAM);
-  fft_gpu_launch_real_to_complex((const double *)d1, (double *)d2, n,
-                                 FFT_STREAM);
+  gpu_real_to_complex_device((const double *)d1, d2, n, fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
 }
@@ -422,8 +605,7 @@ static inline void gpu_complex_to_real_host(const double complex *src,
   double complex *d2 = fft_gpu_get_buffer_2();
   offloadMemcpyAsyncHtoD(d1, src, (size_t)n * sizeof(double complex),
                          FFT_STREAM);
-  fft_gpu_launch_complex_to_real((const double *)d1, (double *)d2, n,
-                                 FFT_STREAM);
+  gpu_complex_to_real_device(d1, (double *)d2, n, fft_stream);
   offloadMemcpyAsyncDtoH(dst, d2, (size_t)n * sizeof(double), FFT_STREAM);
 }
 
@@ -1064,7 +1246,7 @@ static double complex *ray_fw_c2c_2d_device_d2d(
   offloadStreamSynchronize((offloadStream_t)fft_stream);
   fft_cufftmp_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
-      sub_comm, din, dout);
+      sub_comm, din, dout, fft_stream);
   return dout;
 }
 
@@ -1088,7 +1270,7 @@ static void ray_bw_c2c_2d_device_d2d(
   double complex *dout = (dev_in == d1) ? d2 : d1;
   fft_cufftmp_mpi_2d_distributed_device(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
-      sub_comm, dev_in, dout);
+      sub_comm, dev_in, dout, fft_stream);
   double complex *dtmp = (dout == d1) ? d2 : d1;
   if (fft_sizes_rs[2] == 1)
     fft_gpu_launch_transpose_2d((const double *)dout, (double *)dtmp,
@@ -1120,6 +1302,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
                            fft_redistribution_t *redistribution,
                            cp_mpi_comm_t comm,
                            const cp_mpi_comm_t sub_comm[2]) {
+  void *stream = fft_gpu_get_stream();
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -1199,7 +1382,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
     fft_gpu_1d_local_device(true, npts_global[2],
                             fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                             fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                            dc, dfft);
+                            dc, dfft, stream);
 
     if (index_to_cart != NULL) {
       double complex *dg = (dfft == d1) ? d2 : d1;
@@ -1246,7 +1429,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
         fft_cufftmp_mpi_3d_distributed_device(
             true, (const int[3]){npts_global[2], npts_global[1],
                                  npts_global[0]},
-            sub_comm[0], dt, dout);
+            sub_comm[0], dt, dout, stream);
         dfin = (dout == d1) ? d2 : d1;
         if (index_to_cart != NULL) {
           reorder_gather_index(dout, dfin, index_to_cart, npts_gs_local,
@@ -1383,7 +1566,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
           fft_cufftmp_mpi_3d_distributed_device(
               true,
               (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
-              sub_comm[1], din, dout);
+              sub_comm[1], din, dout, stream);
           dfin = (dout == d1) ? d2 : d1;
           if (index_to_cart != NULL) {
             reorder_gather_index(dout, dfin, index_to_cart, npts_gs_local,
@@ -1476,7 +1659,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
 
     if (index_to_cart != NULL) {
       fft_gpu_3d_local_device(true, npts_global, 1, false, false,
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                            npts_gs_local, scaling_factor, false, fft_stream);
@@ -1484,7 +1667,7 @@ void fft_3d_gpu_fw_blocked(const double complex *restrict grid_rs,
               npts_gs_local * sizeof(double complex));
     } else {
       fft_gpu_3d_local_device(true, npts_global, 1, false, false,
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
       fft_gpu_launch_scale((double *)grid_buffer_dev_2, scaling_factor,
                            number_of_points_to_scale, FFT_STREAM);
       FFT_D2H(grid_gs, grid_buffer_dev_2,
@@ -1566,7 +1749,7 @@ fft_done:
       fft_gpu_1d_local_device(true, npts_global[0],
                               fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
                               fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       // Pack buffers
       collect_y_and_distribute_x_blocked_pack_device(
@@ -1582,7 +1765,7 @@ fft_done:
       fft_gpu_1d_local_device(true, npts_global[1],
                               fft_sizes_ms[0] * fft_sizes_ms[2], true, false,
                               fft_sizes_ms[0] * fft_sizes_ms[2], npts_global[1],
-                              grid_buffer_dev_2, grid_buffer_dev_1);
+                              grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
       // Pack buffers
       collect_z_and_distribute_y_blocked_pack_device(
@@ -1600,7 +1783,7 @@ fft_done:
       fft_gpu_1d_local_device(true, npts_global[2],
                               fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                               fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
       reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                            npts_gs_local, scaling_factor, false, fft_stream);
       FFT_D2H(grid_gs, grid_buffer_dev_1,
@@ -1609,7 +1792,7 @@ fft_done:
       fft_gpu_1d_local_device(true, npts_global[2],
                               fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                               fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
       fft_gpu_launch_scale((double *)grid_buffer_dev_2, scaling_factor,
                            number_of_points_to_scale, FFT_STREAM);
       FFT_D2H(grid_gs, grid_buffer_dev_2,
@@ -1631,7 +1814,7 @@ fft_done:
 
     fft_gpu_2d_local_device(
         true, (const int[2]){npts_global[0], npts_global[1]}, fft_sizes_rs[2],
-        true, false, grid_buffer_dev_2, grid_buffer_dev_1);
+        true, false, grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
     // Perform second transpose
     collect_z_and_distribute_y_blocked_pack_device(
@@ -1646,7 +1829,7 @@ fft_done:
       fft_gpu_1d_local_device(true, npts_global[2],
                               fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                               fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                            npts_gs_local, scaling_factor, false, fft_stream);
@@ -1656,7 +1839,7 @@ fft_done:
       fft_gpu_1d_local_device(true, npts_global[2],
                               fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                               fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
       fft_gpu_launch_scale((double *)grid_buffer_dev_2, scaling_factor,
                            number_of_points_to_scale, FFT_STREAM);
       FFT_D2H(grid_gs, grid_buffer_dev_2,
@@ -1681,7 +1864,7 @@ fft_done:
       fft_gpu_1d_local_device(true, npts_global[0],
                               fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
                               fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       // Pack buffers
       collect_y_and_distribute_x_blocked_pack_device(
@@ -1696,7 +1879,7 @@ fft_done:
       // Perform the second FFT
       fft_gpu_2d_local_device(
           true, (const int[2]){npts_global[1], npts_global[2]}, fft_sizes_ms[0],
-          true, false, grid_buffer_dev_2, grid_buffer_dev_1);
+          true, false, grid_buffer_dev_2, grid_buffer_dev_1, stream);
     }
 
     // Perform the third FFT
@@ -1725,7 +1908,7 @@ fft_done:
 
     if (index_to_cart != NULL) {
       fft_gpu_3d_local_device(true, npts_global, 1, false, false,
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                            npts_gs_local, scaling_factor, false, fft_stream);
@@ -1733,7 +1916,7 @@ fft_done:
               npts_gs_local * sizeof(double complex));
     } else {
       fft_gpu_3d_local_device(true, npts_global, 1, false, false,
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
       fft_gpu_launch_scale((double *)grid_buffer_dev_2, scaling_factor,
                            number_of_points_to_scale, FFT_STREAM);
       FFT_D2H(grid_gs, grid_buffer_dev_2,
@@ -1758,6 +1941,7 @@ void fft_3d_gpu_fw_r2c_blocked(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  void *stream = fft_gpu_get_stream();
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -1891,7 +2075,7 @@ void fft_3d_gpu_fw_r2c_blocked(
         offloadStreamSynchronize((offloadStream_t)fft_stream);
         fft_cufftmp_mpi_3d_r2c_distributed_device(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
-            sub_comm[0], (const double *)d1, d2);
+            sub_comm[0], (const double *)d1, d2, stream);
         if (index_to_cart_pos != NULL && index_to_cart_neg != NULL) {
           const int npts_halfspace =
               number_of_positive_points + number_of_negative_points;
@@ -2124,7 +2308,7 @@ fw_r2c_done:
       fft_gpu_1d_r2c_local_device(
           npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
           fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0] / 2 + 1,
-          (double *)grid_buffer_dev_1, grid_buffer_dev_2);
+          (double *)grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       // Pack buffer
       collect_y_and_distribute_x_blocked_pack_device(
@@ -2140,7 +2324,7 @@ fw_r2c_done:
       fft_gpu_1d_local_device(true, npts_global[1],
                               fft_sizes_ms[0] * fft_sizes_ms[2], true, false,
                               fft_sizes_ms[0] * fft_sizes_ms[2], npts_global[1],
-                              grid_buffer_dev_2, grid_buffer_dev_1);
+                              grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
       // Pack the buffer
       collect_z_and_distribute_y_blocked_pack_device(
@@ -2158,7 +2342,7 @@ fw_r2c_done:
       fft_gpu_1d_local_device(true, npts_global[2],
                               fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                               fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       offloadMemsetAsync(
           grid_buffer_dev_1, 0,
@@ -2177,7 +2361,7 @@ fw_r2c_done:
       fft_gpu_1d_local_device(true, npts_global[2],
                               fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                               fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
       fft_gpu_launch_scale((double *)grid_buffer_dev_2, scaling_factor,
                            number_of_points_to_scale, FFT_STREAM);
       FFT_D2H(grid_gs, grid_buffer_dev_2,
@@ -2193,11 +2377,11 @@ fw_r2c_done:
     fft_gpu_1d_r2c_local_device(
         npts_global[0], npts_global[1] * fft_sizes_rs[2], true, false,
         npts_global[1] * fft_sizes_rs[2], npts_global[0] / 2 + 1,
-        (double *)grid_buffer_dev_1, grid_buffer_dev_2);
+        (double *)grid_buffer_dev_1, grid_buffer_dev_2, stream);
     fft_gpu_1d_local_device(
         true, npts_global[1], npts_global_gspace[0] * fft_sizes_rs[2], true,
         false, npts_global_gspace[0] * fft_sizes_rs[2], npts_global[1],
-        grid_buffer_dev_2, grid_buffer_dev_1);
+        grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
     // Perform second transpose
     collect_z_and_distribute_y_blocked_pack_device(
@@ -2212,7 +2396,7 @@ fw_r2c_done:
       fft_gpu_1d_local_device(true, npts_global[2],
                               fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                               fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       offloadMemsetAsync(
           grid_buffer_dev_1, 0,
@@ -2231,7 +2415,7 @@ fw_r2c_done:
       fft_gpu_1d_local_device(true, npts_global[2],
                               fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                               fft_sizes_gs[0] * fft_sizes_gs[1], npts_global[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
       fft_gpu_launch_scale((double *)grid_buffer_dev_2, scaling_factor,
                            number_of_points_to_scale, FFT_STREAM);
       FFT_D2H(grid_gs, grid_buffer_dev_2,
@@ -2249,7 +2433,7 @@ fw_r2c_done:
       fft_gpu_1d_r2c_local_device(
           npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
           fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0] / 2 + 1,
-          (double *)grid_buffer_dev_1, grid_buffer_dev_2);
+          (double *)grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       // Pack buffer
       collect_y_and_distribute_x_blocked_pack_device(
@@ -2264,7 +2448,7 @@ fw_r2c_done:
       // Perform the second FFT
       fft_gpu_2d_local_device(
           true, (const int[2]){npts_global[1], npts_global[2]}, fft_sizes_gs[0],
-          true, false, grid_buffer_dev_2, grid_buffer_dev_1);
+          true, false, grid_buffer_dev_2, grid_buffer_dev_1, stream);
     }
 
     // Perform the third FFT
@@ -2297,12 +2481,12 @@ fw_r2c_done:
       fft_gpu_1d_r2c_local_device(
           npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true, true,
           fft_sizes_rs[1] * fft_sizes_rs[2], fft_sizes_rs[1] * fft_sizes_rs[2],
-          (double *)grid_buffer_dev_1, grid_buffer_dev_2);
+          (double *)grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       // Perform the second FFT
       fft_gpu_2d_local_device(
           true, (const int[2]){npts_global[1], npts_global[2]}, fft_sizes_gs[0],
-          false, false, grid_buffer_dev_2, grid_buffer_dev_1);
+          false, false, grid_buffer_dev_2, grid_buffer_dev_1, stream);
     }
 
     // Perform the third FFT
@@ -2341,6 +2525,7 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
                            fft_redistribution_t *redistribution,
                            cp_mpi_comm_t comm,
                            const cp_mpi_comm_t sub_comm[2]) {
+  void *stream = fft_gpu_get_stream();
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -2404,7 +2589,7 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
     fft_gpu_1d_local_device(false, npts_global[2],
                             fft_sizes_gs[0] * fft_sizes_gs[1], false, true,
                             npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
-                            d1, d2);
+                            d1, d2, stream);
     offloadStreamSynchronize((offloadStream_t)fft_stream);
     collect_y_and_distribute_z_blocked_comm_device(d2, d1, redistribution,
                                                    sub_comm[0]);
@@ -2450,7 +2635,7 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
         fft_cufftmp_mpi_3d_distributed_device(
             false, (const int[3]){npts_global[2], npts_global[1],
                                   npts_global[0]},
-            sub_comm[0], din, dout);
+            sub_comm[0], din, dout, stream);
         dtmp = (dout == d1) ? d2 : d1;
         fft_gpu_launch_transpose_xyz2zyx(
             (const double *)dout, (double *)dtmp, fft_sizes_rs[2],
@@ -2569,7 +2754,7 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
         fft_cufftmp_mpi_3d_distributed_device(
             false,
             (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
-            sub_comm[1], din, dout);
+            sub_comm[1], din, dout, stream);
         dtmp = (dout == d1) ? d2 : d1;
         if (is_complex) {
           if (fft_sizes_rs[2] == 1)
@@ -2684,7 +2869,7 @@ void fft_3d_gpu_bw_blocked(const double complex *restrict grid_gs,
     }
 
     fft_gpu_3d_local_device(false, npts_global, 1, false, false,
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
     if (is_complex) {
       FFT_D2H(grid_rs, grid_buffer_dev_2,
               product3(fft_sizes_rs) * sizeof(double complex));
@@ -2763,7 +2948,7 @@ bw_done:
     fft_gpu_1d_local_device(false, npts_global[2],
                             fft_sizes_gs[0] * fft_sizes_gs[1], false, true,
                             npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second redistribution and transpose
     // (z,x_d,y_d) -> (x_d,y,z_d)
@@ -2781,7 +2966,7 @@ bw_done:
       fft_gpu_1d_local_device(false, npts_global[1],
                               fft_sizes_ms[0] * fft_sizes_ms[2], false, true,
                               npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                              grid_buffer_dev_2, grid_buffer_dev_1);
+                              grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
       // Collect data in z-direction and distribute y-direction
       offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -2797,7 +2982,7 @@ bw_done:
       fft_gpu_1d_local_device(false, npts_global[0],
                               fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
                               npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
-                              grid_buffer_dev_1, grid_buffer_dev_2);
+                              grid_buffer_dev_1, grid_buffer_dev_2, stream);
       if (is_complex) {
         FFT_D2H(grid_rs, grid_buffer_dev_2,
                 product3(fft_sizes_rs) * sizeof(double complex));
@@ -2831,7 +3016,7 @@ bw_done:
     fft_gpu_1d_local_device(false, npts_global[2],
                             fft_sizes_gs[0] * fft_sizes_gs[1], false, true,
                             npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Collect data in y-direction and distribute x-direction
     // (z,x,y_d)->(z_d,x,y)
@@ -2846,7 +3031,7 @@ bw_done:
 
     fft_gpu_2d_local_device(
         false, (const int[2]){npts_global[0], npts_global[1]}, fft_sizes_ms[2],
-        false, true, grid_buffer_dev_2, grid_buffer_dev_1);
+        false, true, grid_buffer_dev_2, grid_buffer_dev_1, stream);
     if (is_complex) {
       FFT_D2H(grid_rs, grid_buffer_dev_1,
               product3(fft_sizes_rs) * sizeof(double complex));
@@ -2880,7 +3065,7 @@ bw_done:
       // Perform the first FFT in z-direction
       fft_gpu_2d_local_device(
           false, (const int[2]){npts_global[1], npts_global[2]},
-          fft_sizes_gs[0], false, true, grid_buffer_dev_1, grid_buffer_dev_2);
+          fft_sizes_gs[0], false, true, grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       // Collect data in z-direction and distribute y-direction
       offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -2897,7 +3082,7 @@ bw_done:
       fft_gpu_1d_local_device(false, npts_global[0],
                               fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
                               npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
-                              grid_buffer_dev_2, grid_buffer_dev_1);
+                              grid_buffer_dev_2, grid_buffer_dev_1, stream);
       if (is_complex) {
         FFT_D2H(grid_rs, grid_buffer_dev_1,
                 product3(fft_sizes_rs) * sizeof(double complex));
@@ -2927,7 +3112,7 @@ bw_done:
     }
 
     fft_gpu_3d_local_device(false, npts_global, 1, false, false,
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
     if (is_complex) {
       FFT_D2H(grid_rs, grid_buffer_dev_2,
               product3(fft_sizes_rs) * sizeof(double complex));
@@ -2962,6 +3147,7 @@ void fft_3d_gpu_bw_c2r_blocked(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  void *stream = fft_gpu_get_stream();
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -3090,7 +3276,7 @@ void fft_3d_gpu_bw_c2r_blocked(
           offloadStreamSynchronize((offloadStream_t)fft_stream);
           fft_cufftmp_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
-              sub_comm[0], d1, (double *)d2);
+              sub_comm[0], d1, (double *)d2, stream);
           FFT_D2H(grid_rs, d2, (size_t)rs_vol * sizeof(double));
         } else {
           FFT_H2D(d1, grid_gs, (size_t)gs_vol * sizeof(double complex));
@@ -3101,7 +3287,7 @@ void fft_3d_gpu_bw_c2r_blocked(
           offloadStreamSynchronize((offloadStream_t)fft_stream);
           fft_cufftmp_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
-              sub_comm[0], d2, (double *)d1);
+              sub_comm[0], d2, (double *)d1, stream);
           FFT_D2H(grid_rs, d1, (size_t)rs_vol * sizeof(double));
         }
         goto bw_c2r_done;
@@ -3304,7 +3490,7 @@ bw_c2r_done:
     fft_gpu_1d_local_device(false, npts_global[2],
                             fft_sizes_gs[0] * fft_sizes_gs[1], false, true,
                             npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second redistribution and transpose
     // (z,x_d,y_d) -> (x_d,y,z_d)
@@ -3322,7 +3508,7 @@ bw_c2r_done:
       fft_gpu_1d_local_device(false, npts_global[1],
                               fft_sizes_ms[0] * fft_sizes_ms[2], false, true,
                               npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                              grid_buffer_dev_2, grid_buffer_dev_1);
+                              grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
       // Collect data in z-direction and distribute y-direction
       offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -3336,7 +3522,7 @@ bw_c2r_done:
       fft_gpu_1d_c2r_local_device(
           npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
           npts_global[0] / 2 + 1, fft_sizes_rs[1] * fft_sizes_rs[2],
-          grid_buffer_dev_1, (double *)grid_buffer_dev_2);
+          grid_buffer_dev_1, (double *)grid_buffer_dev_2, stream);
       FFT_D2H(grid_rs, grid_buffer_dev_2,
               (size_t)npts_global[0] * fft_sizes_rs[1] * fft_sizes_rs[2] *
                   sizeof(double));
@@ -3358,7 +3544,7 @@ bw_c2r_done:
     fft_gpu_1d_local_device(false, npts_global[2],
                             fft_sizes_gs[0] * fft_sizes_gs[1], false, true,
                             npts_global[2], fft_sizes_gs[0] * fft_sizes_gs[1],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Collect data in y-direction and distribute x-direction (z,x,y_d) ->
     // (z_d,x,y)
@@ -3373,12 +3559,12 @@ bw_c2r_done:
     fft_gpu_1d_local_device(false, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], false, true,
                             npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
     // Perform the second FFT and one transposition (y,z_d,x) -> (x,y,z_d)
     fft_gpu_1d_c2r_local_device(
         npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
         npts_global[0] / 2 + 1, fft_sizes_rs[1] * fft_sizes_rs[2],
-        grid_buffer_dev_1, (double *)grid_buffer_dev_2);
+        grid_buffer_dev_1, (double *)grid_buffer_dev_2, stream);
     FFT_D2H(grid_rs, grid_buffer_dev_2,
             (size_t)npts_global[0] * fft_sizes_rs[1] * fft_sizes_rs[2] *
                 sizeof(double));
@@ -3400,7 +3586,7 @@ bw_c2r_done:
       // Perform the first FFT in z-direction (x_d,y_d,z)->(z,x_d,y_d)
       fft_gpu_2d_local_device(
           false, (const int[2]){npts_global[1], npts_global[2]},
-          fft_sizes_gs[0], false, true, grid_buffer_dev_1, grid_buffer_dev_2);
+          fft_sizes_gs[0], false, true, grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
       // Collect data in z-direction and distribute y-direction
       offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -3414,7 +3600,7 @@ bw_c2r_done:
       fft_gpu_1d_c2r_local_device(
           npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
           npts_global[0] / 2 + 1, fft_sizes_rs[1] * fft_sizes_rs[2],
-          grid_buffer_dev_2, (double *)grid_buffer_dev_1);
+          grid_buffer_dev_2, (double *)grid_buffer_dev_1, stream);
       FFT_D2H(grid_rs, grid_buffer_dev_1,
               (size_t)npts_global[0] * fft_sizes_rs[1] * fft_sizes_rs[2] *
                   sizeof(double));
@@ -3435,12 +3621,12 @@ bw_c2r_done:
     fft_gpu_2d_local_device(false,
                             (const int[2]){npts_global[1], npts_global[2]},
                             npts_global_gspace[0], false, false,
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
     // And the R2C FFT separately to get rid of additional transposition steps
     fft_gpu_1d_c2r_local_device(
         npts_global[0], npts_global[1] * npts_global[2], true, true,
         npts_global[1] * npts_global[2], npts_global[1] * npts_global[2],
-        grid_buffer_dev_2, (double *)grid_buffer_dev_1);
+        grid_buffer_dev_2, (double *)grid_buffer_dev_1, stream);
     FFT_D2H(grid_rs, grid_buffer_dev_1,
             (size_t)npts_global[0] * npts_global[1] * npts_global[2] *
                 sizeof(double));
@@ -3513,7 +3699,7 @@ static void ray_fw_c2c_2d_device(const double complex *grid_rs,
   offloadStreamSynchronize((offloadStream_t)fft_stream);
   fft_cufftmp_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
-      sub_comm, din, dout);
+      sub_comm, din, dout, fft_stream);
   FFT_D2H(grid_out, dout, (size_t)req * sizeof(double complex));
   fft_stop_timer(fft_timer_handle);
 }
@@ -3566,7 +3752,7 @@ static void ray_fw_r2c_2d_device(const double *grid_rs,
   offloadStreamSynchronize((offloadStream_t)fft_stream);
   fft_cufftmp_mpi_2d_r2c_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
-      d2, d1);
+      d2, d1, fft_stream);
   FFT_D2H(grid_out, d1, (size_t)req * sizeof(double complex));
   fft_stop_timer(fft_timer_handle);
 }
@@ -3599,7 +3785,7 @@ static void ray_bw_c2c_2d_device(const double complex *grid_in,
   FFT_H2D(d1, grid_in, in_elems * sizeof(double complex));
   fft_cufftmp_mpi_2d_distributed_device(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
-      sub_comm, d1, d2);
+      sub_comm, d1, d2, fft_stream);
   if (fft_sizes_rs[2] == 1)
     fft_gpu_launch_transpose_2d((const double *)d2, (double *)d1,
                                 fft_sizes_rs[0], fft_sizes_rs[1],
@@ -3660,7 +3846,7 @@ static void ray_bw_c2r_2d_device(const double complex *grid_in,
   FFT_H2D(d1, grid_in, in_elems * sizeof(double complex));
   fft_cufftmp_mpi_2d_c2r_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
-      d1, d2);
+      d1, d2, fft_stream);
   if (fft_sizes_rs[2] == 1)
     fft_gpu_launch_transpose_2d((const double *)d2, (double *)d1,
                                 npts_global[0], fft_sizes_rs[1], 2 * gspace0,
@@ -3698,7 +3884,7 @@ static void ray_fw_c2c_2d_device_resident(
   offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   fft_cufftmp_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
-      sub_comm, dev_other, dev_in);
+      sub_comm, dev_other, dev_in, fft_gpu_get_stream());
   fft_stop_timer(fft_timer_handle);
 }
 
@@ -3729,7 +3915,7 @@ static void ray_fw_r2c_2d_device_resident(
   offloadStreamSynchronize((offloadStream_t)fft_gpu_get_stream());
   fft_cufftmp_mpi_2d_r2c_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
-      dev_other, dev_in);
+      dev_other, dev_in, fft_gpu_get_stream());
   fft_stop_timer(fft_timer_handle);
 }
 
@@ -3748,7 +3934,7 @@ static void ray_bw_c2c_2d_device_resident(
 
   fft_cufftmp_mpi_2d_distributed_device(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
-      sub_comm, dev_in, dev_other);
+      sub_comm, dev_in, dev_other, fft_gpu_get_stream());
   if (fft_sizes_rs[2] == 1)
     fft_gpu_launch_transpose_2d(
         (const double *)dev_other, (double *)dev_in, fft_sizes_rs[0],
@@ -3778,7 +3964,7 @@ static void ray_bw_c2r_2d_device_resident(
   const int gspace0 = npts_global_gspace[0];
   fft_cufftmp_mpi_2d_c2r_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
-      dev_in, dev_other);
+      dev_in, dev_other, fft_gpu_get_stream());
   if (fft_sizes_rs[2] == 1)
     fft_gpu_launch_transpose_2d((const double *)dev_other, (double *)dev_in,
                                 npts_global[0], fft_sizes_rs[1], 2 * gspace0,
@@ -3919,6 +4105,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                        int (*proc2local_x_gs)[2], int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
+  void *stream = fft_gpu_get_stream();
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -3994,7 +4181,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
         grid_buffer_dev_1, grid_buffer_dev_2, redistribution, fft_stream);
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
     reorder_gather_index(grid_buffer_dev_1, grid_buffer_dev_2, index_to_ray,
                          npts_gs_local, scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, grid_buffer_dev_2, npts_gs_local * sizeof(double complex));
@@ -4016,7 +4203,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     // Now, we only need a local 2D FFT (x,y,z_d) -> (z_d,x,y)
     fft_gpu_2d_local_device(
         true, (const int[2]){npts_global[0], npts_global[1]}, fft_sizes_ms[2],
-        true, false, grid_buffer_dev_1, grid_buffer_dev_2);
+        true, false, grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second transpose (z_d,x,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack_device(
@@ -4030,7 +4217,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray,
                          npts_gs_local, scaling_factor, false, fft_stream);
@@ -4065,7 +4252,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
         grid_buffer_dev_1, grid_buffer_dev_2, redistribution, fft_stream);
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
     reorder_gather_index(grid_buffer_dev_1, grid_buffer_dev_2, index_to_ray,
                          npts_gs_local, scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, grid_buffer_dev_2, npts_gs_local * sizeof(double complex));
@@ -4151,7 +4338,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     fft_gpu_1d_local_device(true, npts_global[0],
                             fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
                             fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0],
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
     // Perform redistribution (y_d,z_d,x) -> (y,z_d,x_d)
     collect_y_and_distribute_x_blocked_pack_device(
@@ -4167,7 +4354,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     fft_gpu_1d_local_device(true, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], true, false,
                             fft_sizes_ms[0] * fft_sizes_ms[2], npts_global[1],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second redistribution (z_d,x_d,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack_device(grid_buffer_dev_2,
@@ -4182,7 +4369,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray,
                          npts_gs_local, scaling_factor, false, fft_stream);
@@ -4202,7 +4389,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     // Now, we only need a local 2D FFT (x,y,z_d) -> (z_d,x,y)
     fft_gpu_2d_local_device(
         true, (const int[2]){npts_global[0], npts_global[1]}, fft_sizes_ms[2],
-        true, false, grid_buffer_dev_1, grid_buffer_dev_2);
+        true, false, grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second transpose (z_d,x,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack_device(
@@ -4216,7 +4403,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray,
                          npts_gs_local, scaling_factor, false, fft_stream);
@@ -4238,7 +4425,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     fft_gpu_1d_local_device(true, npts_global[0],
                             fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
                             fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0],
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
     // Perform redistribution (y_d,z_d,x) -> (y,z_d,x_d)
     collect_y_and_distribute_x_blocked_pack_device(
@@ -4254,7 +4441,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     fft_gpu_1d_local_device(true, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], true, false,
                             fft_sizes_ms[0] * fft_sizes_ms[2], npts_global[1],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second redistribution (z_d,x_d,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack_device(
@@ -4268,7 +4455,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     reorder_gather_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_ray,
                          npts_gs_local, scaling_factor, false, fft_stream);
@@ -4286,7 +4473,7 @@ void fft_3d_gpu_fw_ray(const double complex *restrict grid_rs, bool is_complex,
     }
 
     fft_gpu_3d_local_device(true, npts_global, 1, false, false,
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
     reorder_gather_index(grid_buffer_dev_1, grid_buffer_dev_2, index_to_ray,
                          npts_gs_local, scaling_factor, false, fft_stream);
     FFT_D2H(grid_gs, grid_buffer_dev_2, npts_gs_local * sizeof(double complex));
@@ -4310,6 +4497,7 @@ void fft_3d_gpu_fw_r2c_ray(
     int (*proc2local_x_gs)[2], int *rays_per_process,
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
     const cp_mpi_comm_t sub_comm[2]) {
+  void *stream = fft_gpu_get_stream();
 
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
@@ -4387,7 +4575,7 @@ void fft_3d_gpu_fw_r2c_ray(
                                                   fft_stream);
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            dev2, dev1);
+                            dev2, dev1, stream);
     offloadMemsetAsync(dev2, 0,
                        (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
                        FFT_STREAM);
@@ -4412,12 +4600,12 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_gpu_1d_r2c_local_device(
         npts_global[0], npts_global[1] * fft_sizes_ms[2], true, false,
         npts_global[1] * fft_sizes_ms[2], npts_global[0] / 2 + 1,
-        (double *)grid_buffer_dev_2, grid_buffer_dev_1);
+        (double *)grid_buffer_dev_2, grid_buffer_dev_1, stream);
     // second FFT (y,z_d,x) -> (z_d,x,y)
     fft_gpu_1d_local_device(
         true, npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2], true,
         false, npts_global_gspace[0] * fft_sizes_ms[2], npts_global[1],
-        grid_buffer_dev_1, grid_buffer_dev_2);
+        grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // but we need to redistribute to rays (z_d,x,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack_device(
@@ -4431,7 +4619,7 @@ void fft_3d_gpu_fw_r2c_ray(
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
@@ -4474,7 +4662,7 @@ void fft_3d_gpu_fw_r2c_ray(
                                                   fft_stream);
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            dev2, dev1);
+                            dev2, dev1, stream);
     offloadMemsetAsync(dev2, 0,
                        (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
                        FFT_STREAM);
@@ -4567,7 +4755,7 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_gpu_1d_r2c_local_device(
         npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
         fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0] / 2 + 1,
-        (double *)grid_buffer_dev_2, grid_buffer_dev_1);
+        (double *)grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
     // Pack buffer for (y_d,z_d,x) -> (y,z_d,x_d)
     collect_y_and_distribute_x_blocked_pack_device(
@@ -4583,7 +4771,7 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_gpu_1d_local_device(true, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], true, false,
                             fft_sizes_ms[0] * fft_sizes_ms[2], npts_global[1],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second redistribution (z_d,x_d,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack_device(
@@ -4597,7 +4785,7 @@ void fft_3d_gpu_fw_r2c_ray(
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
@@ -4619,12 +4807,12 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_gpu_1d_r2c_local_device(
         npts_global[0], npts_global[1] * fft_sizes_ms[2], true, false,
         npts_global[1] * fft_sizes_ms[2], npts_global[0] / 2 + 1,
-        (double *)grid_buffer_dev_2, grid_buffer_dev_1);
+        (double *)grid_buffer_dev_2, grid_buffer_dev_1, stream);
     // second FFT (y,z_d,x) -> (z_d,x,y)
     fft_gpu_1d_local_device(
         true, npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2], true,
         false, npts_global_gspace[0] * fft_sizes_ms[2], npts_global[1],
-        grid_buffer_dev_1, grid_buffer_dev_2);
+        grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // but we need to redistribute to rays (z_d,x,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack_device(
@@ -4638,7 +4826,7 @@ void fft_3d_gpu_fw_r2c_ray(
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
@@ -4659,7 +4847,7 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_gpu_1d_r2c_local_device(
         npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
         fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0] / 2 + 1,
-        (double *)grid_buffer_dev_2, grid_buffer_dev_1);
+        (double *)grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
     // Pack buffer for (y_d,z_d,x) -> (y,z_d,x_d)
     collect_y_and_distribute_x_blocked_pack_device(
@@ -4675,7 +4863,7 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_gpu_1d_local_device(true, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], true, false,
                             fft_sizes_ms[0] * fft_sizes_ms[2], npts_global[1],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second redistribution (z_d,x_d,y) -> (z,xy_d)
     collect_z_and_distribute_xy_ray_pack_device(
@@ -4689,7 +4877,7 @@ void fft_3d_gpu_fw_r2c_ray(
     // Perform the third FFT (z,xy_d) -> (xy_d,z)
     fft_gpu_1d_local_device(true, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
@@ -4710,12 +4898,12 @@ void fft_3d_gpu_fw_r2c_ray(
     fft_gpu_1d_r2c_local_device(npts_global[0], npts_global[1] * npts_global[2],
                                 true, true, npts_global[1] * npts_global[2],
                                 npts_global[1] * npts_global[2],
-                                (double *)grid_buffer_dev_1, grid_buffer_dev_2);
+                                (double *)grid_buffer_dev_1, grid_buffer_dev_2, stream);
     // second FFT (y,z_d,x) -> (z_d,x,y)
     fft_gpu_2d_local_device(true,
                             (const int[2]){npts_global[1], npts_global[2]},
                             npts_global_gspace[0], false, false,
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
 
     // Copy to the ray format
     offloadMemsetAsync(
@@ -4746,6 +4934,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
                        int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
+  void *stream = fft_gpu_get_stream();
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -4798,7 +4987,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
                           false, fft_stream);
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            dev1, dev2);
+                            dev1, dev2, stream);
     collect_xy_and_distribute_z_ray_pack_device(dev2, dev1, redistribution,
                                                 fft_stream);
     offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -4829,7 +5018,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform transpose (z,xy_d) -> (z_d,x,y)
     collect_xy_and_distribute_z_ray_pack_device(
@@ -4843,7 +5032,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     // Perform the second FFT
     fft_gpu_2d_local_device(
         false, (const int[2]){npts_global[0], npts_global[1]}, fft_sizes_rs[2],
-        false, true, grid_buffer_dev_1, grid_buffer_dev_2);
+        false, true, grid_buffer_dev_1, grid_buffer_dev_2, stream);
     if (is_complex) {
       FFT_D2H(grid_rs, grid_buffer_dev_2,
               product3(fft_sizes_rs) * sizeof(double complex));
@@ -4873,7 +5062,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
                           false, fft_stream);
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            dev1, dev2);
+                            dev1, dev2, stream);
     collect_xy_and_distribute_z_ray_pack_device(dev2, dev1, redistribution,
                                                 fft_stream);
     offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -4961,7 +5150,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform transpose (z,xy_d) -> (z_d,x_d,y)
     collect_xy_and_distribute_z_ray_pack_device(
@@ -4976,7 +5165,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     fft_gpu_1d_local_device(false, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], false, true,
                             npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second transpose (y,z_d,x_d) -> (y_d,z_d,x)
     offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -4992,7 +5181,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     fft_gpu_1d_local_device(false, npts_global[0],
                             fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
                             npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
     if (is_complex) {
       FFT_D2H(grid_rs, grid_buffer_dev_1,
               product3(fft_sizes_rs) * sizeof(double complex));
@@ -5017,7 +5206,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform transpose (z,xy_d) -> (z_d,x,y)
     collect_xy_and_distribute_z_ray_pack_device(
@@ -5031,7 +5220,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     // Perform the second FFT
     fft_gpu_2d_local_device(
         false, (const int[2]){npts_global[0], npts_global[1]}, fft_sizes_rs[2],
-        false, true, grid_buffer_dev_1, grid_buffer_dev_2);
+        false, true, grid_buffer_dev_1, grid_buffer_dev_2, stream);
     if (is_complex) {
       FFT_D2H(grid_rs, grid_buffer_dev_2,
               product3(fft_sizes_rs) * sizeof(double complex));
@@ -5055,7 +5244,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform transpose (z,xy_d) -> (z_d,x_d,y)
     collect_xy_and_distribute_z_ray_pack_device(
@@ -5070,7 +5259,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     fft_gpu_1d_local_device(false, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], false, true,
                             npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second transpose (y,z_d,x_d) -> (y_d,z_d,x)
     offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -5086,7 +5275,7 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
     fft_gpu_1d_local_device(false, npts_global[0],
                             fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
                             npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2],
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
     if (is_complex) {
       FFT_D2H(grid_rs, grid_buffer_dev_1,
               product3(fft_sizes_rs) * sizeof(double complex));
@@ -5111,12 +5300,12 @@ void fft_3d_gpu_bw_ray(const double complex *restrict grid_gs,
 
     if (is_complex) {
       fft_gpu_3d_local_device(false, npts_global, 1, false, false,
-                              grid_buffer_dev_2, grid_buffer_dev_1);
+                              grid_buffer_dev_2, grid_buffer_dev_1, stream);
       FFT_D2H(grid_rs, grid_buffer_dev_1,
               product3(fft_sizes_rs) * sizeof(double complex));
     } else {
       fft_gpu_3d_local_device(false, npts_global, 1, false, false,
-                              grid_buffer_dev_2, grid_buffer_dev_1);
+                              grid_buffer_dev_2, grid_buffer_dev_1, stream);
       fft_gpu_launch_complex_to_real((const double *)grid_buffer_dev_1,
                                      (double *)grid_buffer_dev_2,
                                      product3(fft_sizes_rs), FFT_STREAM);
@@ -5143,6 +5332,7 @@ void fft_3d_gpu_bw_c2r_ray(
     int (*proc2local_x_gs)[2], int *rays_per_process,
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
     const cp_mpi_comm_t sub_comm[2]) {
+  void *stream = fft_gpu_get_stream();
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -5218,7 +5408,7 @@ void fft_3d_gpu_bw_c2r_ray(
         fft_stream);
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            dev1, dev2);
+                            dev1, dev2, stream);
     collect_xy_and_distribute_z_ray_pack_device(dev2, dev1, redistribution,
                                                 fft_stream);
     offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -5255,7 +5445,7 @@ void fft_3d_gpu_bw_c2r_ray(
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform transpose (z,xy_d) -> (z_d,x,y)
     collect_xy_and_distribute_z_ray_pack_device(
@@ -5270,12 +5460,12 @@ void fft_3d_gpu_bw_c2r_ray(
     fft_gpu_1d_local_device(
         false, npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2], false,
         true, npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2],
-        grid_buffer_dev_1, grid_buffer_dev_2);
+        grid_buffer_dev_1, grid_buffer_dev_2, stream);
     // third FFT (y,z_d,x) -> (x,y,z_d)
     fft_gpu_1d_c2r_local_device(
         npts_global[0], npts_global[1] * fft_sizes_ms[2], false, true,
         npts_global[0] / 2 + 1, npts_global[1] * fft_sizes_ms[2],
-        grid_buffer_dev_2, (double *)grid_buffer_dev_1);
+        grid_buffer_dev_2, (double *)grid_buffer_dev_1, stream);
     FFT_D2H(grid_rs, grid_buffer_dev_1,
             (size_t)npts_global[0] * npts_global[1] * fft_sizes_ms[2] *
                 sizeof(double));
@@ -5317,7 +5507,7 @@ void fft_3d_gpu_bw_c2r_ray(
         fft_stream);
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            dev1, dev2);
+                            dev1, dev2, stream);
     collect_xy_and_distribute_z_ray_pack_device(dev2, dev1, redistribution,
                                                 fft_stream);
     offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -5412,7 +5602,7 @@ void fft_3d_gpu_bw_c2r_ray(
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform transpose (z,xy_d) -> (z_d,x_d,y)
     collect_xy_and_distribute_z_ray_pack_device(
@@ -5427,7 +5617,7 @@ void fft_3d_gpu_bw_c2r_ray(
     fft_gpu_1d_local_device(false, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], false, true,
                             npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second transpose (y,z_d,x_d) -> (y_d,z_d,x)
     offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -5442,7 +5632,7 @@ void fft_3d_gpu_bw_c2r_ray(
     fft_gpu_1d_c2r_local_device(
         npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
         npts_global[0] / 2 + 1, fft_sizes_rs[1] * fft_sizes_rs[2],
-        grid_buffer_dev_2, (double *)grid_buffer_dev_1);
+        grid_buffer_dev_2, (double *)grid_buffer_dev_1, stream);
     FFT_D2H(grid_rs, grid_buffer_dev_1,
             (size_t)npts_global[0] * fft_sizes_rs[1] * fft_sizes_rs[2] *
                 sizeof(double));
@@ -5464,7 +5654,7 @@ void fft_3d_gpu_bw_c2r_ray(
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform transpose (z,xy_d) -> (z_d,x,y)
     collect_xy_and_distribute_z_ray_pack_device(
@@ -5479,12 +5669,12 @@ void fft_3d_gpu_bw_c2r_ray(
     fft_gpu_1d_local_device(
         false, npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2], false,
         true, npts_global[1], npts_global_gspace[0] * fft_sizes_ms[2],
-        grid_buffer_dev_1, grid_buffer_dev_2);
+        grid_buffer_dev_1, grid_buffer_dev_2, stream);
     // third FFT (y,z_d,x) -> (x,y,z_d)
     fft_gpu_1d_c2r_local_device(
         npts_global[0], npts_global[1] * fft_sizes_ms[2], false, true,
         npts_global[0] / 2 + 1, npts_global[1] * fft_sizes_ms[2],
-        grid_buffer_dev_2, (double *)grid_buffer_dev_1);
+        grid_buffer_dev_2, (double *)grid_buffer_dev_1, stream);
     FFT_D2H(grid_rs, grid_buffer_dev_1,
             (size_t)npts_global[0] * npts_global[1] * fft_sizes_ms[2] *
                 sizeof(double));
@@ -5506,7 +5696,7 @@ void fft_3d_gpu_bw_c2r_ray(
     // Perform the first FFT (xy_d,z) -> (z,xy_d)
     fft_gpu_1d_local_device(false, npts_global[2], number_of_local_xy_rays,
                             false, false, npts_global[2], npts_global[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform transpose (z,xy_d) -> (z_d,x_d,y)
     collect_xy_and_distribute_z_ray_pack_device(
@@ -5521,7 +5711,7 @@ void fft_3d_gpu_bw_c2r_ray(
     fft_gpu_1d_local_device(false, npts_global[1],
                             fft_sizes_ms[0] * fft_sizes_ms[2], false, true,
                             npts_global[1], fft_sizes_ms[0] * fft_sizes_ms[2],
-                            grid_buffer_dev_1, grid_buffer_dev_2);
+                            grid_buffer_dev_1, grid_buffer_dev_2, stream);
 
     // Perform second transpose (y,z_d,x_d) -> (y_d,z_d,x)
     offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -5536,7 +5726,7 @@ void fft_3d_gpu_bw_c2r_ray(
     fft_gpu_1d_c2r_local_device(
         npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], false, true,
         npts_global[0] / 2 + 1, fft_sizes_rs[1] * fft_sizes_rs[2],
-        grid_buffer_dev_2, (double *)grid_buffer_dev_1);
+        grid_buffer_dev_2, (double *)grid_buffer_dev_1, stream);
     FFT_D2H(grid_rs, grid_buffer_dev_1,
             (size_t)npts_global[0] * fft_sizes_rs[1] * fft_sizes_rs[2] *
                 sizeof(double));
@@ -5558,12 +5748,12 @@ void fft_3d_gpu_bw_c2r_ray(
     fft_gpu_2d_local_device(false,
                             (const int[2]){npts_global[1], npts_global[2]},
                             npts_global_gspace[0], false, false,
-                            grid_buffer_dev_2, grid_buffer_dev_1);
+                            grid_buffer_dev_2, grid_buffer_dev_1, stream);
     // third FFT (y,z_d,x) -> (x,y,z_d)
     fft_gpu_1d_c2r_local_device(
         npts_global[0], npts_global[1] * npts_global[2], true, true,
         npts_global[1] * npts_global[2], npts_global[1] * npts_global[2],
-        grid_buffer_dev_1, (double *)grid_buffer_dev_2);
+        grid_buffer_dev_1, (double *)grid_buffer_dev_2, stream);
     FFT_D2H(grid_rs, grid_buffer_dev_2,
             (size_t)npts_global[0] * npts_global[1] * npts_global[2] *
                 sizeof(double));

@@ -707,10 +707,12 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
                                    const bool direction,
                                    const int number_of_ffts,
                                    const cp_mpi_comm_t comm,
-                                   const void *dev_in, void *dev_out) {
+                                   const void *dev_in, void *dev_out,
+                                   void *stream) {
   if (npts_global[0] == 0 || npts_global[1] == 0 ||
       (rank == 3 && npts_global[2] == 0) || number_of_ffts == 0)
     return;
+  const cudaStream_t s = (cudaStream_t)stream;
 
   cufftmp_plan_entry *e =
       cufftmp_get_plan(rank, npts_global, type, direction, comm);
@@ -782,7 +784,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
         cp_assert(consumed_ed == 2);
         fft_gpu_launch_packed_block_transpose(
             (const double *)dev_in, (double *)e->dev_ro, e->n0, e->l1,
-            e->seg_out, e->host_last_out, e->seg_out, 0, 0);
+            e->seg_out, e->host_last_out, e->seg_out, 0, s);
       } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
         const size_t esize = (size_t)consumed_ed * sizeof(double);
         cp_assert(cudaMemcpy2DAsync(
@@ -790,12 +792,12 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
                       (size_t)e->host_last_in * esize,
                       (size_t)e->seg_in * esize,
                       (size_t)e->l0 * (size_t)e->n1,
-                      cudaMemcpyDeviceToDevice, 0) == cudaSuccess);
+                      cudaMemcpyDeviceToDevice, s) == cudaSuccess);
       }
     } else {
       fft_gpu_launch_gather_index_ed(
           (const double *)dev_in, (double *)e->dev_ro, dev_map_in,
-          (int)in_elems, 1.0, false, consumed_ed, b, 0);
+          (int)in_elems, 1.0, false, consumed_ed, b, s);
     }
 
     cudaLibXtDesc *desc = NULL;
@@ -803,6 +805,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
                   "cufftXtMalloc");
     cp_assert(desc->descriptor->size[0] >= in_bytes);
     cp_assert(desc->descriptor->size[0] >= out_bytes);
+    cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
     cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro, in_bytes,
                          cudaMemcpyDeviceToDevice) == cudaSuccess);
     cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
@@ -817,7 +820,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
         cp_assert(produced_ed == 2);
         fft_gpu_launch_packed_block_transpose(
             (const double *)e->dev_ro, (double *)dev_out, e->n0, e->l1,
-            e->seg_out, e->seg_out, e->host_last_out, 1, 0);
+            e->seg_out, e->seg_out, e->host_last_out, 1, s);
       } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
         const size_t esize = (size_t)produced_ed * sizeof(double);
         cp_assert(cudaMemcpy2DAsync(
@@ -825,25 +828,26 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
                       (size_t)e->seg_in * esize,
                       (size_t)e->seg_in * esize,
                       (size_t)e->l0 * (size_t)e->n1,
-                      cudaMemcpyDeviceToDevice, 0) == cudaSuccess);
+                      cudaMemcpyDeviceToDevice, s) == cudaSuccess);
       }
     } else {
       fft_gpu_launch_scatter_index_ed((const double *)e->dev_ro,
                                       (double *)dev_out, dev_map_out,
                                       (int)out_elems, 1.0, false, produced_ed,
-                                      b, 0);
+                                      b, s);
     }
   }
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+  cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
   free(map);
 }
 
 void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
                                            const int npts_global[3],
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out) {
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   cufftmp_execute_device(3, npts_global, CUFFTMP_C2C, direction, 1, comm,
-                         dev_in, dev_out);
+                         dev_in, dev_out, stream);
 }
 
 /* The blocked driver stores the real-space grid in the CP2K (x,y,z) layout
@@ -853,9 +857,10 @@ void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
  * separate full-volume transpose. */
 void fft_cufftmp_mpi_3d_r2c_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out) {
+    void *dev_out, void *stream) {
   if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
     return;
+  const cudaStream_t s = (cudaStream_t)stream;
   cufftmp_plan_entry *e =
       cufftmp_get_plan(3, npts_global, CUFFTMP_R2C, true, comm);
   const int nx = npts_global[2];
@@ -877,8 +882,8 @@ void fft_cufftmp_mpi_3d_r2c_distributed_device(
    * (x,y,z) -> (z,y,x). */
   fft_gpu_launch_transpose_xyz2zyx(
       (const double *)dev_in, (double *)desc->descriptor->data[0], nx, ny, nz,
-      ny, nz, ny, nx, 1, 0);
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+      ny, nz, ny, nx, 1, s);
+  cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, CUFFT_FORWARD),
                 "cufftXtExecDescriptor");
@@ -887,17 +892,18 @@ void fft_cufftmp_mpi_3d_r2c_distributed_device(
   cp_assert(e->produced_elems == (size_t)e->n0 * e->l1 * e->seg_out);
   fft_gpu_launch_packed_block_transpose(
       (const double *)desc->descriptor->data[0], (double *)dev_out, e->n0,
-      e->l1, e->seg_out, e->seg_out, e->host_last_out, 1, 0);
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+      e->l1, e->seg_out, e->seg_out, e->host_last_out, 1, s);
+  cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 }
 
 void fft_cufftmp_mpi_3d_c2r_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out) {
+    void *dev_out, void *stream) {
   if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
     return;
+  const cudaStream_t s = (cudaStream_t)stream;
   cufftmp_plan_entry *e =
       cufftmp_get_plan(3, npts_global, CUFFTMP_C2R, false, comm);
   const int nx = npts_global[2];
@@ -918,8 +924,8 @@ void fft_cufftmp_mpi_3d_c2r_distributed_device(
   /* Pack the native g-space layout into the distributed output format. */
   fft_gpu_launch_packed_block_transpose(
       (const double *)dev_in, (double *)desc->descriptor->data[0], e->n0,
-      e->l1, e->seg_out, e->host_last_out, e->seg_out, 0, 0);
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+      e->l1, e->seg_out, e->host_last_out, e->seg_out, 0, s);
+  cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, CUFFT_INVERSE),
                 "cufftXtExecDescriptor");
@@ -929,8 +935,8 @@ void fft_cufftmp_mpi_3d_c2r_distributed_device(
    * (z,y,x) -> (x,y,z). */
   fft_gpu_launch_transpose_xyz2zyx(
       (const double *)desc->descriptor->data[0], (double *)dev_out, nz, ny, nx,
-      ny, nx, ny, nz, 1, 0);
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+      ny, nx, ny, nz, 1, s);
+  cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 }
@@ -939,26 +945,29 @@ void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
                                            const int npts_global[2],
                                            const int number_of_ffts,
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out) {
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                          CUFFTMP_C2C, direction, number_of_ffts, comm, dev_in,
-                         dev_out);
+                         dev_out, stream);
 }
 
 void fft_cufftmp_mpi_2d_r2c_distributed_device(
     const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out) {
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
+    void *stream) {
   cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                          CUFFTMP_R2C, true, number_of_ffts, comm, dev_in,
-                         dev_out);
+                         dev_out, stream);
 }
 
 void fft_cufftmp_mpi_2d_c2r_distributed_device(
     const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out) {
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
+    void *stream) {
   cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                          CUFFTMP_C2R, false, number_of_ffts, comm, dev_in,
-                         dev_out);
+                         dev_out, stream);
 }
 
 

@@ -120,21 +120,22 @@ void fft_cufftmp_mpi_3d_distributed(const bool direction,
 void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
                                            const int npts_global[3],
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out);
+                                           const void *dev_in, void *dev_out,
+                                           void *stream);
 
 /*******************************************************************************
  * \brief Performs a distributed 3D R2C FFT directly on device buffers.
  ******************************************************************************/
 void fft_cufftmp_mpi_3d_r2c_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out);
+    void *dev_out, void *stream);
 
 /*******************************************************************************
  * \brief Performs a distributed 3D C2R FFT directly on device buffers.
  ******************************************************************************/
 void fft_cufftmp_mpi_3d_c2r_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out);
+    void *dev_out, void *stream);
 
 /*******************************************************************************
  * \brief Performs a distributed 2D C2C FFT directly on device buffers.
@@ -143,21 +144,24 @@ void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
                                            const int npts_global[2],
                                            const int number_of_ffts,
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out);
+                                           const void *dev_in, void *dev_out,
+                                           void *stream);
 
 /*******************************************************************************
  * \brief Performs a distributed 2D R2C FFT directly on device buffers.
  ******************************************************************************/
 void fft_cufftmp_mpi_2d_r2c_distributed_device(
     const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out);
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
+    void *stream);
 
 /*******************************************************************************
  * \brief Performs a distributed 2D C2R FFT directly on device buffers.
  ******************************************************************************/
 void fft_cufftmp_mpi_2d_c2r_distributed_device(
     const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out);
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
+    void *stream);
 
 /*******************************************************************************
  * \brief Performs a distributed 3D R2C FFT.

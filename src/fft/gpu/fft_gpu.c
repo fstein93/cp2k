@@ -39,7 +39,8 @@ typedef struct {
   const int *host_ptr; // NULL while the slot is unused
   int n;               // number of int elements
   int *dev_ptr;
-  size_t capacity; // allocated capacity in elements
+  size_t capacity;             // allocated capacity in elements
+  offloadStream_t upload_stream; // stream the upload was enqueued on
 } map_cache_entry;
 static map_cache_entry map_cache[FFT_GPU_MAP_CACHE_SIZE];
 static int map_cache_count = 0;
@@ -86,7 +87,6 @@ static omp_lock_t plan_lock;
 #define ghatmap_dev (gpu_data[GPU_THREAD_ID].dev_map)
 #define allocated_buffer_size (gpu_data[GPU_THREAD_ID].buffer_size)
 #define allocated_map_size (gpu_data[GPU_THREAD_ID].map_size)
-#define stream (gpu_stream)
 
 /*******************************************************************************
  * \brief Initialize the per-thread GPU FFT data.
@@ -288,7 +288,7 @@ int fft_gpu_get_buffer_size(void) { return driver_buffer_size; }
 void *fft_gpu_get_stream(void) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   ensure_thread_data();
-  return (void *)stream;
+  return (void *)gpu_stream;
 #else
   return NULL;
 #endif
@@ -333,6 +333,10 @@ int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream) {
   }
   if (slot >= 0) {
     int *dev_ptr = map_cache[slot].dev_ptr;
+    /* The cached upload was enqueued on a possibly different stream. Make it
+     * globally visible before the caller reuses the map on the new stream. */
+    if (map_cache[slot].upload_stream != s)
+      offloadStreamSynchronize(map_cache[slot].upload_stream);
     omp_unset_lock(&map_lock);
     return dev_ptr;
   }
@@ -358,6 +362,7 @@ int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream) {
   offloadMemcpyAsyncHtoD(entry->dev_ptr, host_idx, (size_t)n * sizeof(int), s);
   entry->host_ptr = host_idx;
   entry->n = n;
+  entry->upload_stream = s;
   int *dev_ptr = entry->dev_ptr;
   omp_unset_lock(&map_lock);
   return dev_ptr;
@@ -384,6 +389,7 @@ void fft_gpu_map_cache_flush(void) {
     map_cache[i].host_ptr = NULL;
     map_cache[i].n = 0;
     map_cache[i].capacity = 0;
+    map_cache[i].upload_stream = NULL;
   }
   map_cache_count = 0;
   map_cache_next = 0;
@@ -547,7 +553,7 @@ static void fft_gpu_register_1d(const int direction, const int n, const int m,
     plan = malloc(sizeof(offload_fftHandle));
     offload_fftPlanMany(plan, 1, &fft_size, &inembed, istride, idist, &onembed,
                         ostride, odist, OFFLOAD_FFT_Z2Z, number_of_ffts);
-    offload_fftSetStream(*plan, stream);
+    offload_fftSetStream(*plan, gpu_stream);
     add_plan_to_cache(key, plan);
   }
   omp_unset_lock(&plan_lock);
@@ -598,7 +604,7 @@ static void fft_gpu_register_r2c_1d(const int direction, const int n,
                           &onembed, ostride, odist, OFFLOAD_FFT_Z2D,
                           number_of_ffts);
     }
-    offload_fftSetStream(*plan, stream);
+    offload_fftSetStream(*plan, gpu_stream);
     add_plan_to_cache(key, plan);
   }
   omp_unset_lock(&plan_lock);
@@ -637,7 +643,7 @@ static void fft_gpu_register_2d(const int direction, const int n[2],
     plan = malloc(sizeof(offload_fftHandle));
     offload_fftPlanMany(plan, 2, fft_size, inembed, istride, idist, onembed,
                         ostride, odist, OFFLOAD_FFT_Z2Z, number_of_ffts);
-    offload_fftSetStream(*plan, stream);
+    offload_fftSetStream(*plan, gpu_stream);
     add_plan_to_cache(key, plan);
   }
   omp_unset_lock(&plan_lock);
@@ -685,7 +691,7 @@ static void fft_gpu_register_r2c_2d(const int direction, const int n[2],
     offload_fftPlanMany(plan, 2, fft_size, inembed, istride, idist, onembed,
                         ostride, odist, dir ? OFFLOAD_FFT_D2Z : OFFLOAD_FFT_Z2D,
                         number_of_ffts);
-    offload_fftSetStream(*plan, stream);
+    offload_fftSetStream(*plan, gpu_stream);
     add_plan_to_cache(key, plan);
   }
   omp_unset_lock(&plan_lock);
@@ -726,7 +732,7 @@ static void fft_gpu_register_3d(const int direction, const int nx, const int ny,
     plan = malloc(sizeof(offload_fftHandle));
     offload_fftPlanMany(plan, rank, fft_size, inembed, istride, idist, onembed,
                         ostride, odist, OFFLOAD_FFT_Z2Z, nffts);
-    offload_fftSetStream(*plan, stream);
+    offload_fftSetStream(*plan, gpu_stream);
     add_plan_to_cache(key, plan);
   }
   omp_unset_lock(&plan_lock);
@@ -771,7 +777,7 @@ static void fft_gpu_register_r2c_3d(const int direction, const int nx,
         plan, rank, fft_size, inembed, istride, idist, onembed, ostride, odist,
         direction == OFFLOAD_FFT_FORWARD ? OFFLOAD_FFT_D2Z : OFFLOAD_FFT_Z2D,
         nffts);
-    offload_fftSetStream(*plan, stream);
+    offload_fftSetStream(*plan, gpu_stream);
     add_plan_to_cache(key, plan);
   }
   omp_unset_lock(&plan_lock);
@@ -797,7 +803,7 @@ static void fft_gpu_1d(const int direction, const int n, const int m,
                        const bool transpose_in, const bool transpose_out,
                        const int leading_dimension_in,
                        const int leading_dimension_out, const double *data_in,
-                       double *data_out) {
+                       double *data_out, offloadStream_t stream) {
   fft_key_t key;
   get_key_1d(direction == OFFLOAD_FFT_FORWARD, n, m, transpose_in,
              transpose_out, leading_dimension_in, leading_dimension_out,
@@ -819,6 +825,7 @@ static void fft_gpu_1d(const int direction, const int n, const int m,
     add_plan_to_cache(key, plan);
   }
 
+  offload_fftSetStream(*plan, stream);
   offload_fftExecZ2Z(*plan, data_in, data_out, direction);
   omp_unset_lock(&plan_lock);
   return_plan_to_cache(plan);
@@ -843,7 +850,7 @@ static void fft_gpu_r2c_1d(const int direction, const int n, const int m,
                            const bool transpose_in, const bool transpose_out,
                            const int leading_dimension_in,
                            const int leading_dimension_out,
-                           const double *data_in, double *data_out) {
+                           const double *data_in, double *data_out, offloadStream_t stream) {
   fft_key_t key;
   get_key_1d_r2c(direction == OFFLOAD_FFT_FORWARD, n, m, transpose_in,
                  transpose_out, leading_dimension_in, leading_dimension_out,
@@ -866,6 +873,7 @@ static void fft_gpu_r2c_1d(const int direction, const int n, const int m,
     add_plan_to_cache(key, plan);
   }
 
+  offload_fftSetStream(*plan, stream);
   if (direction == OFFLOAD_FFT_FORWARD) {
     offload_fftExecD2Z(*plan, data_in, data_out);
   } else {
@@ -890,7 +898,7 @@ static void fft_gpu_r2c_1d(const int direction, const int n, const int m,
  ******************************************************************************/
 static void fft_gpu_2d(const int direction, const int n[2], const int m,
                        const bool transpose_in, const bool transpose_out,
-                       const double *data_in, double *data_out) {
+                       const double *data_in, double *data_out, offloadStream_t stream) {
   fft_key_t key;
   get_key_2d(direction == OFFLOAD_FFT_FORWARD, n, m, transpose_in,
              transpose_out, transpose_in ? m : n[0] * n[1],
@@ -913,6 +921,7 @@ static void fft_gpu_2d(const int direction, const int n[2], const int m,
     add_plan_to_cache(key, plan);
   }
 
+  offload_fftSetStream(*plan, stream);
   offload_fftExecZ2Z(*plan, data_in, data_out, direction);
   omp_unset_lock(&plan_lock);
   return_plan_to_cache(plan);
@@ -932,7 +941,7 @@ static void fft_gpu_2d(const int direction, const int n[2], const int m,
  ******************************************************************************/
 static void fft_gpu_r2c_2d(const int direction, const int n[2], const int m,
                            const bool transpose_in, const bool transpose_out,
-                           const double *data_in, double *data_out) {
+                           const double *data_in, double *data_out, offloadStream_t stream) {
   fft_key_t key;
   get_key_2d_r2c(
       direction == OFFLOAD_FFT_FORWARD, n, m, transpose_in, transpose_out,
@@ -965,6 +974,7 @@ static void fft_gpu_r2c_2d(const int direction, const int n[2], const int m,
     add_plan_to_cache(key, plan);
   }
 
+  offload_fftSetStream(*plan, stream);
   if (direction == OFFLOAD_FFT_FORWARD) {
     offload_fftExecD2Z(*plan, data_in, data_out);
   } else {
@@ -991,7 +1001,7 @@ static void fft_gpu_r2c_2d(const int direction, const int n[2], const int m,
 static void fft_gpu_3d(const int direction, const int nx, const int ny,
                        const int nz, const int number_of_ffts,
                        const bool transpose_in, const bool transpose_out,
-                       double *data_in, double *data_out) {
+                       double *data_in, double *data_out, offloadStream_t stream) {
   fft_key_t key;
   get_key_3d(direction == OFFLOAD_FFT_FORWARD, (const int[]){nx, ny, nz},
              number_of_ffts, transpose_in, transpose_out, fft_team_size(),
@@ -1013,6 +1023,7 @@ static void fft_gpu_3d(const int direction, const int nx, const int ny,
     add_plan_to_cache(key, plan);
   }
 
+  offload_fftSetStream(*plan, stream);
   offload_fftExecZ2Z(*plan, data_in, data_out, direction);
   omp_unset_lock(&plan_lock);
   return_plan_to_cache(plan);
@@ -1035,7 +1046,7 @@ static void fft_gpu_3d(const int direction, const int nx, const int ny,
 static void fft_gpu_r2c_3d(const int direction, const int nx, const int ny,
                            const int nz, const int number_of_ffts,
                            const bool transpose_in, const bool transpose_out,
-                           const double *data_in, double *data_out) {
+                           const double *data_in, double *data_out, offloadStream_t stream) {
   fft_key_t key;
   get_key_3d_r2c(direction == OFFLOAD_FFT_FORWARD, (const int[]){nx, ny, nz},
                  number_of_ffts, transpose_in, transpose_out, fft_team_size(),
@@ -1059,6 +1070,7 @@ static void fft_gpu_r2c_3d(const int direction, const int nx, const int ny,
     add_plan_to_cache(key, plan);
   }
 
+  offload_fftSetStream(*plan, stream);
   if (direction == OFFLOAD_FFT_FORWARD) {
     offload_fftExecD2Z(*plan, data_in, data_out);
   } else {
@@ -1361,17 +1373,17 @@ void fft_gpu_3d_local(const bool dir, const int *npts, const int number_of_ffts,
   ensure_memory_sizes(buffer_size, 0);
 
   // Upload COMPLEX inputs to device.
-  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, buffer_size, stream);
+  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, buffer_size, gpu_stream);
 
   // Run FFT on the device.
   fft_gpu_3d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, npts[0], npts[1],
              npts[2], number_of_ffts, transpose_in, transpose_out, buffer_dev_1,
-             zin != zout ? buffer_dev_2 : buffer_dev_1);
+             zin != zout ? buffer_dev_2 : buffer_dev_1, gpu_stream);
 
   // Download to host
   offloadMemcpyAsyncDtoH(zout, zin != zout ? buffer_dev_2 : buffer_dev_1,
-                         buffer_size, stream);
-  offloadStreamSynchronize(stream);
+                         buffer_size, gpu_stream);
+  offloadStreamSynchronize(gpu_stream);
 #else
   (void)zin;
   (void)zout;
@@ -1415,17 +1427,18 @@ void fft_gpu_3d_r2c_local(const double *zin, double *zout, const bool dir,
 
   // Upload inputs to device.
   offloadMemcpyAsyncHtoD(buffer_dev_1, zin, dir ? real_size : complex_size,
-                         stream);
+                         gpu_stream);
 
   // Run FFT on the device.
   fft_gpu_r2c_3d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, npts[0],
                  npts[1], npts[2], number_of_ffts, transpose_in, transpose_out,
-                 buffer_dev_1, zin != zout ? buffer_dev_2 : buffer_dev_1);
+                 buffer_dev_1, zin != zout ? buffer_dev_2 : buffer_dev_1,
+                 gpu_stream);
 
   // Download to host
   offloadMemcpyAsyncDtoH(zout, zin != zout ? buffer_dev_2 : buffer_dev_1,
-                         dir ? complex_size : real_size, stream);
-  offloadStreamSynchronize(stream);
+                         dir ? complex_size : real_size, gpu_stream);
+  offloadStreamSynchronize(gpu_stream);
 #else
   (void)zin;
   (void)zout;
@@ -1474,13 +1487,13 @@ void fft_gpu_1d_local(const bool dir, const int n, const int m,
   ensure_memory_sizes(imax(input_size, output_size), 0);
 
   // Upload COMPLEX input to device.
-  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, input_size, stream);
+  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, input_size, gpu_stream);
 
   // Run FFT on the device.
   double *output_dev = zin != zout ? buffer_dev_2 : buffer_dev_1;
   fft_gpu_1d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, n, m,
              transpose_in, transpose_out, leading_dimension_in,
-             leading_dimension_out, buffer_dev_1, output_dev);
+             leading_dimension_out, buffer_dev_1, output_dev, gpu_stream);
 
   // Download only the valid (strided) results so that padding between
   // transforms in the host array is left untouched.
@@ -1488,8 +1501,8 @@ void fft_gpu_1d_local(const bool dir, const int n, const int m,
   const size_t width = (size_t)(transpose_out ? m : n) * element_size;
   const size_t height = (size_t)(transpose_out ? n : m);
   const size_t pitch = (size_t)leading_dimension_out * element_size;
-  offloadMemcpy2DAsync(zout, pitch, output_dev, pitch, width, height, stream);
-  offloadStreamSynchronize(stream);
+  offloadMemcpy2DAsync(zout, pitch, output_dev, pitch, width, height, gpu_stream);
+  offloadStreamSynchronize(gpu_stream);
 #else
   (void)zin;
   (void)zout;
@@ -1541,18 +1554,18 @@ static void fft_gpu_1d_r2c_impl(const double *zin, double *zout, const bool dir,
   ensure_memory_sizes(imax(input_size, output_size), 0);
 
   // Upload COMPLEX input to device.
-  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, input_size, stream);
+  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, input_size, gpu_stream);
 
   // Run FFT on the device.
   fft_gpu_r2c_1d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, n, m,
                  transpose_in, transpose_out, leading_dimension_in,
                  leading_dimension_out, buffer_dev_1,
-                 zin != zout ? buffer_dev_2 : buffer_dev_1);
+                 zin != zout ? buffer_dev_2 : buffer_dev_1, gpu_stream);
 
   // Download COMPLEX results from device.
   offloadMemcpyAsyncDtoH(zout, zin != zout ? buffer_dev_2 : buffer_dev_1,
-                         output_size, stream);
-  offloadStreamSynchronize(stream);
+                         output_size, gpu_stream);
+  offloadStreamSynchronize(gpu_stream);
 #else
   (void)zin;
   (void)zout;
@@ -1636,17 +1649,17 @@ void fft_gpu_2d_local(const bool dir, const int n[2], const int m,
   ensure_memory_sizes(buffer_size, 0);
 
   // Upload COMPLEX input to device.
-  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, buffer_size, stream);
+  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, buffer_size, gpu_stream);
 
   // Run FFT on the device.
   fft_gpu_2d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, n, m,
              transpose_in, transpose_out, buffer_dev_1,
-             zin != zout ? buffer_dev_2 : buffer_dev_1);
+             zin != zout ? buffer_dev_2 : buffer_dev_1, gpu_stream);
 
   // Download COMPLEX results from device.
   offloadMemcpyAsyncDtoH(zout, zin != zout ? buffer_dev_2 : buffer_dev_1,
-                         buffer_size, stream);
-  offloadStreamSynchronize(stream);
+                         buffer_size, gpu_stream);
+  offloadStreamSynchronize(gpu_stream);
 #else
   (void)zin;
   (void)zout;
@@ -1687,17 +1700,17 @@ void fft_gpu_2d_r2c_local(const double *zin, double *zout, const bool dir,
   ensure_memory_sizes(imax(input_size, output_size), 0);
 
   // Upload COMPLEX input to device.
-  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, input_size, stream);
+  offloadMemcpyAsyncHtoD(buffer_dev_1, zin, input_size, gpu_stream);
 
   // Run FFT on the device.
   fft_gpu_r2c_2d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, n, m,
                  transpose_in, transpose_out, buffer_dev_1,
-                 zin != zout ? buffer_dev_2 : buffer_dev_1);
+                 zin != zout ? buffer_dev_2 : buffer_dev_1, gpu_stream);
 
   // Download COMPLEX results from device.
   offloadMemcpyAsyncDtoH(zout, zin != zout ? buffer_dev_2 : buffer_dev_1,
-                         output_size, stream);
-  offloadStreamSynchronize(stream);
+                         output_size, gpu_stream);
+  offloadStreamSynchronize(gpu_stream);
 #else
   (void)zin;
   (void)zout;
@@ -1717,7 +1730,7 @@ void fft_gpu_1d_local_device(const bool dir, const int n, const int m,
                              const bool transpose_in, const bool transpose_out,
                              const int leading_dimension_in,
                              const int leading_dimension_out,
-                             const double complex *zin, double complex *zout) {
+                             const double complex *zin, double complex *zout, void *stream) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   if (n == 0 || m == 0) {
     return;
@@ -1725,7 +1738,8 @@ void fft_gpu_1d_local_device(const bool dir, const int n, const int m,
   offload_activate_chosen_device();
   fft_gpu_1d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, n, m,
              transpose_in, transpose_out, leading_dimension_in,
-             leading_dimension_out, (const double *)zin, (double *)zout);
+             leading_dimension_out, (const double *)zin, (double *)zout,
+             (offloadStream_t)stream);
 #else
   (void)dir;
   (void)n;
@@ -1748,7 +1762,7 @@ void fft_gpu_1d_r2c_local_device(const int n, const int m,
                                  const bool transpose_out,
                                  const int leading_dimension_in,
                                  const int leading_dimension_out,
-                                 const double *zin, double complex *zout) {
+                                 const double *zin, double complex *zout, void *stream) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   if (n == 0 || m == 0) {
     return;
@@ -1756,7 +1770,7 @@ void fft_gpu_1d_r2c_local_device(const int n, const int m,
   offload_activate_chosen_device();
   fft_gpu_r2c_1d(OFFLOAD_FFT_FORWARD, n, m, transpose_in, transpose_out,
                  leading_dimension_in, leading_dimension_out, zin,
-                 (double *)zout);
+                 (double *)zout, (offloadStream_t)stream);
 #else
   (void)n;
   (void)m;
@@ -1778,7 +1792,7 @@ void fft_gpu_1d_c2r_local_device(const int n, const int m,
                                  const bool transpose_out,
                                  const int leading_dimension_in,
                                  const int leading_dimension_out,
-                                 const double complex *zin, double *zout) {
+                                 const double complex *zin, double *zout, void *stream) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   if (n == 0 || m == 0) {
     return;
@@ -1786,7 +1800,7 @@ void fft_gpu_1d_c2r_local_device(const int n, const int m,
   offload_activate_chosen_device();
   fft_gpu_r2c_1d(OFFLOAD_FFT_INVERSE, n, m, transpose_in, transpose_out,
                  leading_dimension_in, leading_dimension_out,
-                 (const double *)zin, zout);
+                 (const double *)zin, zout, (offloadStream_t)stream);
 #else
   (void)n;
   (void)m;
@@ -1805,14 +1819,15 @@ void fft_gpu_1d_c2r_local_device(const int n, const int m,
  ******************************************************************************/
 void fft_gpu_2d_local_device(const bool dir, const int n[2], const int m,
                              const bool transpose_in, const bool transpose_out,
-                             const double complex *zin, double complex *zout) {
+                             const double complex *zin, double complex *zout, void *stream) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   if (n[0] == 0 || n[1] == 0 || m == 0) {
     return;
   }
   offload_activate_chosen_device();
   fft_gpu_2d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, n, m,
-             transpose_in, transpose_out, (const double *)zin, (double *)zout);
+             transpose_in, transpose_out, (const double *)zin, (double *)zout,
+             (offloadStream_t)stream);
 #else
   (void)dir;
   (void)n;
@@ -1831,7 +1846,7 @@ void fft_gpu_2d_local_device(const bool dir, const int n[2], const int m,
 void fft_gpu_3d_local_device(const bool dir, const int *npts,
                              const int number_of_ffts, const bool transpose_in,
                              const bool transpose_out,
-                             const double complex *zin, double complex *zout) {
+                             const double complex *zin, double complex *zout, void *stream) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   if (npts[0] == 0 || npts[1] == 0 || npts[2] == 0 || number_of_ffts == 0) {
     return;
@@ -1839,7 +1854,7 @@ void fft_gpu_3d_local_device(const bool dir, const int *npts,
   offload_activate_chosen_device();
   fft_gpu_3d(dir ? OFFLOAD_FFT_FORWARD : OFFLOAD_FFT_INVERSE, npts[0], npts[1],
              npts[2], number_of_ffts, transpose_in, transpose_out,
-             (double *)zin, (double *)zout);
+             (double *)zin, (double *)zout, (offloadStream_t)stream);
 #else
   (void)dir;
   (void)npts;
