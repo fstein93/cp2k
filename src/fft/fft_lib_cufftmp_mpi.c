@@ -94,8 +94,6 @@ typedef struct {
   size_t ro_size;
   cudaLibXtDesc *desc;
   cufftXtSubFormat desc_format;
-  void *dev_ro;
-  size_t dev_ro_bytes;
   int *dev_map;
   size_t dev_map_elems;
 } cufftmp_plan_entry;
@@ -274,8 +272,6 @@ cufftmp_get_plan(const int rank, const int npts_global[3],
       cufftXtFree(e->desc);
     if (e->ro != NULL)
       offload_host_free(e->ro);
-    if (e->dev_ro != NULL)
-      cudaFree(e->dev_ro);
     if (e->dev_map != NULL)
       cudaFree(e->dev_map);
     cufftDestroy(e->plan);
@@ -567,8 +563,6 @@ void fft_cufftmp_mpi_finalize_lib(void) {
         cufftXtFree(plan_cache[i].desc);
       if (plan_cache[i].ro != NULL)
         offload_host_free(plan_cache[i].ro);
-      if (plan_cache[i].dev_ro != NULL)
-        cudaFree(plan_cache[i].dev_ro);
       if (plan_cache[i].dev_map != NULL)
         cudaFree(plan_cache[i].dev_map);
       cufftDestroy(plan_cache[i].plan);
@@ -730,14 +724,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
   const size_t in_elems = e->consumed_elems;
   const size_t out_elems = e->produced_elems;
   const size_t max_elems = in_elems > out_elems ? in_elems : out_elems;
-  const size_t ro_bytes = in_bytes > out_bytes ? in_bytes : out_bytes;
 
-  if (e->dev_ro_bytes < ro_bytes) {
-    if (e->dev_ro != NULL)
-      cudaFree(e->dev_ro);
-    cp_assert(cudaMalloc(&e->dev_ro, ro_bytes) == cudaSuccess);
-    e->dev_ro_bytes = ro_bytes;
-  }
   if (e->dev_map_elems < max_elems) {
     if (e->dev_map != NULL)
       cudaFree(e->dev_map);
@@ -779,16 +766,27 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
   }
 
   for (int b = 0; b < number_of_ffts; b++) {
+    cudaLibXtDesc *desc = NULL;
+    cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
+                  "cufftXtMalloc");
+    cp_assert(desc->descriptor->size[0] >= in_bytes);
+    cp_assert(desc->descriptor->size[0] >= out_bytes);
+    void *desc_data = desc->descriptor->data[0];
+    /* Pack directly into the descriptor buffer. If the plan accepts our
+     * stream, pack, transform and unpack stay ordered on it; otherwise the
+     * stream/device synchronizations below order them. */
+    const bool exec_on_stream = (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
+
     if (dim3) {
       if (consumed_dim1) {
         cp_assert(consumed_ed == 2);
         fft_gpu_launch_packed_block_transpose(
-            (const double *)dev_in, (double *)e->dev_ro, e->n0, e->l1,
+            (const double *)dev_in, (double *)desc_data, e->n0, e->l1,
             e->seg_out, e->host_last_out, e->seg_out, 0, s);
       } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
         const size_t esize = (size_t)consumed_ed * sizeof(double);
         cp_assert(cudaMemcpy2DAsync(
-                      e->dev_ro, (size_t)e->seg_in * esize, dev_in,
+                      desc_data, (size_t)e->seg_in * esize, dev_in,
                       (size_t)e->host_last_in * esize,
                       (size_t)e->seg_in * esize,
                       (size_t)e->l0 * (size_t)e->n1,
@@ -796,61 +794,40 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
       }
     } else {
       fft_gpu_launch_gather_index_ed(
-          (const double *)dev_in, (double *)e->dev_ro, dev_map_in,
+          (const double *)dev_in, (double *)desc_data, dev_map_in,
           (int)in_elems, 1.0, false, consumed_ed, b, s);
     }
-
-    cudaLibXtDesc *desc = NULL;
-    cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
-                  "cufftXtMalloc");
-    cp_assert(desc->descriptor->size[0] >= in_bytes);
-    cp_assert(desc->descriptor->size[0] >= out_bytes);
-    /* If the plan accepts our stream, the pack, the transform and the unpack
-     * copy stay ordered on that stream and no device-wide barrier is needed. */
-    const bool exec_on_stream =
-        (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
-    if (exec_on_stream) {
-      cp_assert(cudaMemcpyAsync(desc->descriptor->data[0], e->dev_ro, in_bytes,
-                                cudaMemcpyDeviceToDevice, s) == cudaSuccess);
-    } else {
+    if (!exec_on_stream)
       cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
-      cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro, in_bytes,
-                           cudaMemcpyDeviceToDevice) == cudaSuccess);
-    }
+
     cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
                   "cufftXtExecDescriptor");
-    if (exec_on_stream) {
-      cp_assert(cudaMemcpyAsync(e->dev_ro, desc->descriptor->data[0], out_bytes,
-                                cudaMemcpyDeviceToDevice, s) == cudaSuccess);
-      cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
-    } else {
+    if (!exec_on_stream)
       cp_assert(cudaDeviceSynchronize() == cudaSuccess);
-      cp_assert(cudaMemcpy(e->dev_ro, desc->descriptor->data[0], out_bytes,
-                           cudaMemcpyDeviceToDevice) == cudaSuccess);
-    }
-    cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 
     if (dim3) {
       if (produced_dim1) {
         cp_assert(produced_ed == 2);
         fft_gpu_launch_packed_block_transpose(
-            (const double *)e->dev_ro, (double *)dev_out, e->n0, e->l1,
+            (const double *)desc_data, (double *)dev_out, e->n0, e->l1,
             e->seg_out, e->seg_out, e->host_last_out, 1, s);
       } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
         const size_t esize = (size_t)produced_ed * sizeof(double);
         cp_assert(cudaMemcpy2DAsync(
-                      dev_out, (size_t)e->host_last_in * esize, e->dev_ro,
+                      dev_out, (size_t)e->host_last_in * esize, desc_data,
                       (size_t)e->seg_in * esize,
                       (size_t)e->seg_in * esize,
                       (size_t)e->l0 * (size_t)e->n1,
                       cudaMemcpyDeviceToDevice, s) == cudaSuccess);
       }
     } else {
-      fft_gpu_launch_scatter_index_ed((const double *)e->dev_ro,
+      fft_gpu_launch_scatter_index_ed((const double *)desc_data,
                                       (double *)dev_out, dev_map_out,
                                       (int)out_elems, 1.0, false, produced_ed,
                                       b, s);
     }
+    cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
+    cufftmp_check(cufftXtFree(desc), "cufftXtFree");
   }
   cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
   free(map);
