@@ -28,10 +28,7 @@
 #define FFT_H2D(dst, src, size)                                                \
   offloadMemcpyAsyncHtoD((dst), (src), (size), FFT_STREAM)
 #define FFT_D2H(dst, src, size)                                                \
-  do {                                                                         \
-    offloadMemcpyAsyncDtoH((dst), (src), (size), FFT_STREAM);                  \
-    offloadStreamSynchronize(FFT_STREAM);                                      \
-  } while (0)
+  offloadMemcpyAsyncDtoH((dst), (src), (size), FFT_STREAM)
 
 /* Loads an input grid into the next working buffer.  When the caller allows it,
  * the input buffer itself becomes the working buffer, which avoids a full
@@ -3841,6 +3838,7 @@ static void ray_fw_c2c_2d_device(const double complex *grid_rs,
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, din, dout, fft_stream);
   FFT_D2H(grid_out, dout, (size_t)req * sizeof(double complex));
+  offloadStreamSynchronize(FFT_STREAM);
   fft_stop_timer(fft_timer_handle);
 }
 
@@ -3893,6 +3891,7 @@ static void ray_fw_r2c_2d_device(const double *grid_rs,
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       d2, d1, fft_stream);
   FFT_D2H(grid_out, d1, (size_t)req * sizeof(double complex));
+  offloadStreamSynchronize(FFT_STREAM);
   fft_stop_timer(fft_timer_handle);
 }
 
@@ -3937,10 +3936,12 @@ static void ray_bw_c2c_2d_device(const double complex *grid_in,
         fft_sizes_rs[2], 2, FFT_STREAM);
   if (is_complex) {
     FFT_D2H(grid_rs, d1, (size_t)rs_vol * sizeof(double complex));
+    offloadStreamSynchronize(FFT_STREAM);
   } else {
     fft_gpu_launch_complex_to_real((const double *)d1, (double *)d2, rs_vol,
                                    FFT_STREAM);
     FFT_D2H(grid_rs, d2, (size_t)rs_vol * sizeof(double));
+    offloadStreamSynchronize(FFT_STREAM);
   }
   fft_stop_timer(fft_timer_handle);
 }
@@ -3996,6 +3997,7 @@ static void ray_bw_c2r_2d_device(const double complex *grid_in,
         fft_sizes_rs[2], 2 * gspace0, fft_sizes_rs[2], fft_sizes_rs[1],
         fft_sizes_rs[2], 1, FFT_STREAM);
   FFT_D2H(grid_rs, d1, (size_t)rs_vol * sizeof(double));
+  offloadStreamSynchronize(FFT_STREAM);
   fft_stop_timer(fft_timer_handle);
 }
 /*******************************************************************************
