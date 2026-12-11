@@ -792,7 +792,8 @@ static void
 staged_alltoallv(const double complex *send_buffer, const int *send_counts,
                  const int *send_displacements, double complex *recv_buffer,
                  const int *recv_counts, const int *recv_displacements,
-                 const int number_of_processes, const cp_mpi_comm_t comm) {
+                 const int number_of_processes, const cp_mpi_comm_t comm,
+                 void *stream_arg) {
   char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
   memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
   snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "staged_alltoallv");
@@ -824,7 +825,7 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
   ensure_host_buffer_size((int)need);
   double complex *host_send = get_buffer_1();
   double complex *host_recv = get_buffer_2();
-  offloadStream_t stream = (offloadStream_t)fft_gpu_get_stream();
+  offloadStream_t stream = (offloadStream_t)stream_arg;
   offloadMemcpyAsyncDtoH(host_send, send_buffer,
                          send_total * sizeof(double complex), stream);
   offloadStreamSynchronize(stream);
@@ -839,7 +840,7 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
 void collect_y_and_distribute_x_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
   char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
   memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
   snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_y_and_distribute_x_blocked_comm_device");
@@ -849,14 +850,14 @@ void collect_y_and_distribute_x_blocked_comm_device(
                    redistribution->displacements_xy_x, recv_buffer,
                    redistribution->counts_xy_y,
                    redistribution->displacements_xy_y,
-                   redistribution->process_grid[1], comm);
+                   redistribution->process_grid[1], comm, stream);
   fft_stop_timer(fft_timer_handle);
 }
 
 void collect_x_and_distribute_y_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
   char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
   memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
   snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_x_and_distribute_y_blocked_comm_device");
@@ -866,14 +867,14 @@ void collect_x_and_distribute_y_blocked_comm_device(
                    redistribution->displacements_xy_y, recv_buffer,
                    redistribution->counts_xy_x,
                    redistribution->displacements_xy_x,
-                   redistribution->process_grid[1], comm);
+                   redistribution->process_grid[1], comm, stream);
   fft_stop_timer(fft_timer_handle);
 }
 
 void collect_z_and_distribute_y_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
   char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
   memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
   snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_z_and_distribute_y_blocked_comm_device");
@@ -883,14 +884,14 @@ void collect_z_and_distribute_y_blocked_comm_device(
                    redistribution->displacements_yz_y, recv_buffer,
                    redistribution->counts_yz_z,
                    redistribution->displacements_yz_z,
-                   redistribution->process_grid[0], comm);
+                   redistribution->process_grid[0], comm, stream);
   fft_stop_timer(fft_timer_handle);
 }
 
 void collect_y_and_distribute_z_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
   char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
   memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
   snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_y_and_distribute_z_blocked_comm_device");
@@ -900,14 +901,14 @@ void collect_y_and_distribute_z_blocked_comm_device(
                    redistribution->displacements_yz_z, recv_buffer,
                    redistribution->counts_yz_y,
                    redistribution->displacements_yz_y,
-                   redistribution->process_grid[0], comm);
+                   redistribution->process_grid[0], comm, stream);
   fft_stop_timer(fft_timer_handle);
 }
 
 void collect_z_and_distribute_xy_ray_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
   char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
   memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
   snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_z_and_distribute_xy_ray_comm_device");
@@ -917,14 +918,14 @@ void collect_z_and_distribute_xy_ray_comm_device(
                    redistribution->displacements_yz_ray_y, recv_buffer,
                    redistribution->counts_yz_ray_z,
                    redistribution->displacements_yz_ray_z,
-                   cp_mpi_comm_size(comm), comm);
+                   cp_mpi_comm_size(comm), comm, stream);
   fft_stop_timer(fft_timer_handle);
 }
 
 void collect_xy_and_distribute_z_ray_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
   char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
   memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
   snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_xy_and_distribute_z_ray_comm_device");
@@ -934,7 +935,7 @@ void collect_xy_and_distribute_z_ray_comm_device(
                    redistribution->displacements_yz_ray_z, recv_buffer,
                    redistribution->counts_yz_ray_y,
                    redistribution->displacements_yz_ray_y,
-                   cp_mpi_comm_size(comm), comm);
+                   cp_mpi_comm_size(comm), comm, stream);
   fft_stop_timer(fft_timer_handle);
 }
 

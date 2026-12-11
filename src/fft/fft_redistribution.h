@@ -173,32 +173,38 @@ void collect_xy_and_distribute_z_ray_unpack_transposed(
 void collect_y_and_distribute_x_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm);
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm,
+    void *stream);
 
 void collect_x_and_distribute_y_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm);
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm,
+    void *stream);
 
 void collect_z_and_distribute_y_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm);
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm,
+    void *stream);
 
 void collect_y_and_distribute_z_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm);
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm,
+    void *stream);
 
 void collect_z_and_distribute_xy_ray_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm);
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm,
+    void *stream);
 
 void collect_xy_and_distribute_z_ray_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
-    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm);
+    const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm,
+    void *stream);
 
 void collect_y_and_distribute_x_blocked_pack_device(
     const double complex *restrict grid, double complex *restrict grid_packed,

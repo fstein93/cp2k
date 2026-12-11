@@ -1625,10 +1625,44 @@ int fft_test_device_stream() {
   offloadMemcpyAsyncDtoH(gs_ip, d_ip, (size_t)gs_size * sizeof(double complex),
                          stream);
   offloadStreamSynchronize(stream);
+
+  // Backward C2C on the same non-default stream, reusing the g-space input.
+  double complex *rs_back_ref =
+      (double complex *)malloc((size_t)rs_size * sizeof(double complex));
+  assert(rs_back_ref != NULL);
+  memset(rs_back_ref, 0, (size_t)rs_size * sizeof(double complex));
+  fft_3d_bw_with_layout(gs_ref, rs_back_ref, g);
+  double complex *d_bw_in = NULL;
+  double complex *d_bw_out = NULL;
+  offloadMalloc((void **)&d_bw_in, (size_t)ip_size * sizeof(double complex));
+  offloadMalloc((void **)&d_bw_out, (size_t)rs_size * sizeof(double complex));
+  offloadMemcpyAsyncHtoD(d_bw_in, gs_ref,
+                         (size_t)gs_size * sizeof(double complex), stream);
+  if (g->ray_distribution) {
+    fft_3d_gpu_bw_ray_device(
+        d_bw_in, g->gspace.index_to_ray, g->npts_gs_local, d_bw_out, true,
+        g->npts_global, g->proc2local_rs, g->proc2local_ms,
+        g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
+        g->sub_comm, (void *)stream, true);
+  } else {
+    fft_3d_gpu_bw_blocked_device(
+        d_bw_in, g->gspace.index_to_cart, g->npts_gs_local, d_bw_out, true,
+        g->npts_global, g->proc2local_rs, g->proc2local_ms, g->proc2local_gs,
+        g->proc2local_x_gs, g->proc2local_y_gs, g->redistribution, g->comm,
+        g->sub_comm, (void *)stream, true);
+  }
+  double complex *rs_back_dev =
+      (double complex *)malloc((size_t)rs_size * sizeof(double complex));
+  assert(rs_back_dev != NULL);
+  offloadMemcpyAsyncDtoH(rs_back_dev, d_bw_out,
+                         (size_t)rs_size * sizeof(double complex), stream);
+  offloadStreamSynchronize(stream);
   offloadStreamDestroy(stream);
   offloadFree(d_rs);
   offloadFree(d_gs);
   offloadFree(d_ip);
+  offloadFree(d_bw_in);
+  offloadFree(d_bw_out);
 
   double max_error = 0.0;
   for (int i = 0; i < g->npts_gs_local; i++)
@@ -1636,21 +1670,123 @@ int fft_test_device_stream() {
   double max_error_ip = 0.0;
   for (int i = 0; i < g->npts_gs_local; i++)
     max_error_ip = fmax(max_error_ip, cabs(gs_ip[i] - gs_ref[i]));
+  double max_error_bw = 0.0;
+  for (int i = 0; i < rs_size; i++)
+    max_error_bw = fmax(max_error_bw, cabs(rs_back_dev[i] - rs_back_ref[i]));
   cp_mpi_max_double(&max_error, 1, comm);
   cp_mpi_max_double(&max_error_ip, 1, comm);
+  cp_mpi_max_double(&max_error_bw, 1, comm);
 
-  const int errors = (max_error > 1e-10 || max_error_ip > 1e-10) ? 1 : 0;
+  const int errors = (max_error > 1e-10 || max_error_ip > 1e-10 ||
+                      max_error_bw > 1e-10)
+                         ? 1
+                         : 0;
   if (errors && my_process == 0)
     printf("The device 3D FFT on a non-default stream does not work correctly "
-           "(%i %i %i): %f / in-place %f!\n",
+           "(%i %i %i): %f / reuse %f / bw %f!\n",
            npts_global[0], npts_global[1], npts_global[2], max_error,
-           max_error_ip);
+           max_error_ip, max_error_bw);
   else if (my_process == 0 && errors == 0)
     printf("The device 3D FFT on a non-default stream works correctly "
-           "(%i %i %i), including input reuse!\n",
+           "(%i %i %i), including input reuse and backward!\n",
            npts_global[0], npts_global[1], npts_global[2]);
 
   free(gs_ip);
+  free(rs_back_ref);
+  free(rs_back_dev);
+  free(rs);
+  free(gs_ref);
+  free(gs_dev);
+  grid_free_fft_grid_layout(g);
+  return errors;
+#else
+  return 0;
+#endif
+}
+
+/*******************************************************************************
+ * \brief Verifies that a half-space R2C transform run through the device entry
+ *        point on a caller-owned stream matches the host-facing wrapper.
+ * \author Frederick Stein
+ ******************************************************************************/
+int fft_test_device_stream_r2c() {
+#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
+  const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
+  const int my_process = cp_mpi_comm_rank(comm);
+  if (!fft_lib_use_gpu_driver())
+    return 0;
+
+  const int npts_global[3] = {2, 4, 8};
+  const double dh_inv[3][3] = {
+      {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+  fft_grid_layout *g = NULL;
+  grid_create_fft_grid_layout(&g, comm, npts_global, dh_inv, true, -1.0, NULL,
+                              NULL, false);
+
+  int (*my_bounds_rs)[2] = g->proc2local_rs[my_process];
+  const int rs_size = imax(1, my_bounds_rs[0][1] * my_bounds_rs[1][1] *
+                                  my_bounds_rs[2][1]);
+  const int out_n = imax(1, g->npts_gs_local);
+
+  double *rs = (double *)malloc((size_t)rs_size * sizeof(double));
+  double complex *gs_ref =
+      (double complex *)malloc((size_t)out_n * sizeof(double complex));
+  double complex *gs_dev =
+      (double complex *)malloc((size_t)out_n * sizeof(double complex));
+  assert(rs != NULL && gs_ref != NULL && gs_dev != NULL);
+  for (int i = 0; i < rs_size; i++)
+    rs[i] = (double)(i % 11) - 5.0;
+
+  memset(gs_ref, 0, (size_t)out_n * sizeof(double complex));
+  fft_3d_fw_r2c_with_layout(rs, gs_ref, g);
+
+  offload_activate_chosen_device();
+  double *d_rs = NULL;
+  double complex *d_gs = NULL;
+  offloadMalloc((void **)&d_rs, (size_t)rs_size * sizeof(double));
+  offloadMalloc((void **)&d_gs, (size_t)out_n * sizeof(double complex));
+  offloadStream_t stream;
+  offloadStreamCreate(&stream);
+  offloadMemcpyAsyncHtoD(d_rs, rs, (size_t)rs_size * sizeof(double), stream);
+  if (g->ray_distribution) {
+    fft_3d_gpu_fw_r2c_ray_device(
+        d_rs, d_gs, g->gspace.index_to_ray_pos, g->gspace.index_to_ray_neg,
+        g->gspace.number_of_positive_gs_points, g->gspace.number_of_ray_pos_conj,
+        g->gspace.number_of_negative_gs_points, g->npts_global,
+        GRID_NPTS_GSPACE(g), g->proc2local_rs, g->proc2local_ms,
+        g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
+        g->sub_comm, (void *)stream);
+  } else {
+    fft_3d_gpu_fw_r2c_blocked_device(
+        d_rs, d_gs, g->gspace.index_to_cart_pos, g->gspace.index_to_cart_neg,
+        g->gspace.number_of_positive_gs_points,
+        g->gspace.number_of_negative_gs_points, g->npts_global,
+        GRID_NPTS_GSPACE(g), g->proc2local_rs, g->proc2local_ms,
+        g->proc2local_gs, g->proc2local_x_gs, g->proc2local_y_gs,
+        g->redistribution, g->comm, g->sub_comm, (void *)stream);
+  }
+  offloadMemcpyAsyncDtoH(gs_dev, d_gs, (size_t)out_n * sizeof(double complex),
+                         stream);
+  offloadStreamSynchronize(stream);
+  offloadStreamDestroy(stream);
+  offloadFree(d_rs);
+  offloadFree(d_gs);
+
+  double max_error = 0.0;
+  for (int i = 0; i < g->npts_gs_local; i++)
+    max_error = fmax(max_error, cabs(gs_dev[i] - gs_ref[i]));
+  cp_mpi_max_double(&max_error, 1, comm);
+
+  const int errors = (max_error > 1e-10) ? 1 : 0;
+  if (errors && my_process == 0)
+    printf("The device half-space R2C FFT on a non-default stream does not work "
+           "correctly (%i %i %i): %f!\n",
+           npts_global[0], npts_global[1], npts_global[2], max_error);
+  else if (my_process == 0 && errors == 0)
+    printf("The device half-space R2C FFT on a non-default stream works "
+           "correctly (%i %i %i)!\n",
+           npts_global[0], npts_global[1], npts_global[2]);
+
   free(rs);
   free(gs_ref);
   free(gs_dev);
@@ -1723,6 +1859,7 @@ int fft_test_3d() {
 
   // Check that the device entry points honour a caller-owned stream
   errors += fft_test_device_stream();
+  errors += fft_test_device_stream_r2c();
 
   clock_t end = clock();
 
