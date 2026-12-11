@@ -1564,7 +1564,9 @@ int fft_test_device_stream() {
                                                     sizeof(double complex));
   double complex *gs_dev = (double complex *)malloc((size_t)gs_size *
                                                     sizeof(double complex));
-  assert(rs != NULL && gs_ref != NULL && gs_dev != NULL);
+  double complex *rs_in_check = (double complex *)malloc(
+      (size_t)rs_size * sizeof(double complex));
+  assert(rs != NULL && gs_ref != NULL && gs_dev != NULL && rs_in_check != NULL);
   for (int i = 0; i < rs_size; i++)
     rs[i] = (double)(i % 7) + I * (double)(i % 5);
 
@@ -1587,20 +1589,22 @@ int fft_test_device_stream() {
         d_rs, true, d_gs, g->npts_gs_local, g->npts_global,
         g->gspace.index_to_ray, g->proc2local_rs, g->proc2local_ms,
         g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream, false);
+        g->sub_comm, (void *)stream);
   } else {
     fft_3d_gpu_fw_blocked_device(
         d_rs, true, d_gs, g->gspace.index_to_cart, g->npts_gs_local,
         g->npts_global, g->proc2local_rs, g->proc2local_ms, g->proc2local_gs,
         g->proc2local_x_gs, g->proc2local_y_gs, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream, false);
+        g->sub_comm, (void *)stream);
   }
   offloadMemcpyAsyncDtoH(gs_dev, d_gs, (size_t)gs_size * sizeof(double complex),
                          stream);
+  offloadMemcpyAsyncDtoH(rs_in_check, d_rs,
+                         (size_t)rs_size * sizeof(double complex), stream);
   offloadStreamSynchronize(stream);
 
-  // Input-reuse variant: the device transform uses the input buffer as work
-  // buffer directly, avoiding the internal D2D copy.
+  // In-place output variant: the result is written into the same device buffer
+  // that holds the input, which the routine may only read before writing.
   const int ip_size = imax(rs_size, gs_size);
   double complex *d_ip = NULL;
   offloadMalloc((void **)&d_ip, (size_t)ip_size * sizeof(double complex));
@@ -1614,13 +1618,13 @@ int fft_test_device_stream() {
         d_ip, true, d_ip, g->npts_gs_local, g->npts_global,
         g->gspace.index_to_ray, g->proc2local_rs, g->proc2local_ms,
         g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream, true);
+        g->sub_comm, (void *)stream);
   } else {
     fft_3d_gpu_fw_blocked_device(
         d_ip, true, d_ip, g->gspace.index_to_cart, g->npts_gs_local,
         g->npts_global, g->proc2local_rs, g->proc2local_ms, g->proc2local_gs,
         g->proc2local_x_gs, g->proc2local_y_gs, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream, true);
+        g->sub_comm, (void *)stream);
   }
   offloadMemcpyAsyncDtoH(gs_ip, d_ip, (size_t)gs_size * sizeof(double complex),
                          stream);
@@ -1643,13 +1647,13 @@ int fft_test_device_stream() {
         d_bw_in, g->gspace.index_to_ray, g->npts_gs_local, d_bw_out, true,
         g->npts_global, g->proc2local_rs, g->proc2local_ms,
         g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream, true);
+        g->sub_comm, (void *)stream);
   } else {
     fft_3d_gpu_bw_blocked_device(
         d_bw_in, g->gspace.index_to_cart, g->npts_gs_local, d_bw_out, true,
         g->npts_global, g->proc2local_rs, g->proc2local_ms, g->proc2local_gs,
         g->proc2local_x_gs, g->proc2local_y_gs, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream, true);
+        g->sub_comm, (void *)stream);
   }
   double complex *rs_back_dev =
       (double complex *)malloc((size_t)rs_size * sizeof(double complex));
@@ -1673,25 +1677,30 @@ int fft_test_device_stream() {
   double max_error_bw = 0.0;
   for (int i = 0; i < rs_size; i++)
     max_error_bw = fmax(max_error_bw, cabs(rs_back_dev[i] - rs_back_ref[i]));
+  double max_error_in = 0.0;
+  for (int i = 0; i < rs_size; i++)
+    max_error_in = fmax(max_error_in, cabs(rs_in_check[i] - rs[i]));
   cp_mpi_max_double(&max_error, 1, comm);
   cp_mpi_max_double(&max_error_ip, 1, comm);
   cp_mpi_max_double(&max_error_bw, 1, comm);
+  cp_mpi_max_double(&max_error_in, 1, comm);
 
   const int errors = (max_error > 1e-10 || max_error_ip > 1e-10 ||
-                      max_error_bw > 1e-10)
+                      max_error_bw > 1e-10 || max_error_in > 1e-10)
                          ? 1
                          : 0;
   if (errors && my_process == 0)
     printf("The device 3D FFT on a non-default stream does not work correctly "
-           "(%i %i %i): %f / reuse %f / bw %f!\n",
+           "(%i %i %i): %f / in-place %f / bw %f / input-changed %f!\n",
            npts_global[0], npts_global[1], npts_global[2], max_error,
-           max_error_ip, max_error_bw);
+           max_error_ip, max_error_bw, max_error_in);
   else if (my_process == 0 && errors == 0)
     printf("The device 3D FFT on a non-default stream works correctly "
-           "(%i %i %i), including input reuse and backward!\n",
+           "(%i %i %i), including in-place output and backward!\n",
            npts_global[0], npts_global[1], npts_global[2]);
 
   free(gs_ip);
+  free(rs_in_check);
   free(rs_back_ref);
   free(rs_back_dev);
   free(rs);

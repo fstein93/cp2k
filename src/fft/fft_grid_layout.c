@@ -3303,7 +3303,7 @@ void fft_3d_fw_with_layout(const double complex *restrict grid_rs,
                         grid_layout->proc2local_x_gs,
                         grid_layout->rays_per_process,
                         grid_layout->redistribution, grid_layout->comm,
-                        grid_layout->sub_comm, false);
+                        grid_layout->sub_comm);
     } else {
       fft_3d_fw_ray(grid_rs, true, grid_gs, grid_layout->npts_gs_local,
                     grid_layout->npts_global, grid_layout->gspace.index_to_ray,
@@ -3320,7 +3320,7 @@ void fft_3d_fw_with_layout(const double complex *restrict grid_rs,
           grid_layout->proc2local_rs, grid_layout->proc2local_ms,
           grid_layout->proc2local_gs, grid_layout->proc2local_x_gs,
           grid_layout->proc2local_y_gs, grid_layout->redistribution,
-          grid_layout->comm, grid_layout->sub_comm, false);
+          grid_layout->comm, grid_layout->sub_comm);
     } else {
       fft_3d_fw_blocked(
           grid_rs, true, grid_gs, grid_layout->gspace.index_to_cart,
@@ -3362,7 +3362,7 @@ void fft_3d_fw_with_layout_to_cart(const double complex *restrict grid_rs,
         grid_layout->proc2local_rs, grid_layout->proc2local_ms,
         grid_layout->proc2local_gs, grid_layout->proc2local_x_gs,
         grid_layout->proc2local_y_gs, grid_layout->redistribution,
-        grid_layout->comm, grid_layout->sub_comm, false);
+        grid_layout->comm, grid_layout->sub_comm);
   } else {
     fft_3d_fw_blocked(grid_rs, true, grid_gs, NULL, 0, grid_layout->npts_global,
                       grid_layout->proc2local_rs, grid_layout->proc2local_ms,
@@ -3421,7 +3421,7 @@ void fft_3d_fw_r2c_with_layout_to_cart(const double *restrict grid_rs,
           grid_layout->proc2local_ms, grid_layout->proc2local_gs,
           grid_layout->proc2local_x_gs, grid_layout->proc2local_y_gs,
           grid_layout->redistribution, grid_layout->comm,
-          grid_layout->sub_comm, false);
+          grid_layout->sub_comm);
     } else {
       fft_3d_fw_blocked((const double complex *)grid_rs, false, grid_gs, NULL,
                         0, grid_layout->npts_global, grid_layout->proc2local_rs,
@@ -3516,7 +3516,7 @@ void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
             grid_layout->gspace.index_to_ray, grid_layout->proc2local_rs,
             grid_layout->proc2local_ms, grid_layout->proc2local_x_gs,
             grid_layout->rays_per_process, grid_layout->redistribution,
-            grid_layout->comm, grid_layout->sub_comm, false);
+            grid_layout->comm, grid_layout->sub_comm);
       } else {
         fft_3d_fw_ray((const double complex *)grid_rs, false, grid_gs,
                       grid_layout->npts_gs_local, grid_layout->npts_global,
@@ -3535,7 +3535,7 @@ void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
             grid_layout->proc2local_ms, grid_layout->proc2local_gs,
             grid_layout->proc2local_x_gs, grid_layout->proc2local_y_gs,
             grid_layout->redistribution, grid_layout->comm,
-            grid_layout->sub_comm, false);
+            grid_layout->sub_comm);
       } else {
         fft_3d_fw_blocked(
             (const double complex *)grid_rs, false, grid_gs,
@@ -3582,7 +3582,7 @@ void fft_3d_bw_with_layout(const double complex *restrict grid_gs,
           grid_rs, true, grid_layout->npts_global, grid_layout->proc2local_rs,
           grid_layout->proc2local_ms, grid_layout->proc2local_x_gs,
           grid_layout->rays_per_process, grid_layout->redistribution,
-          grid_layout->comm, grid_layout->sub_comm, false);
+          grid_layout->comm, grid_layout->sub_comm);
     } else {
       fft_3d_bw_ray(grid_gs, grid_layout->gspace.index_to_ray,
                     grid_layout->npts_gs_local, grid_rs, true,
@@ -3599,7 +3599,7 @@ void fft_3d_bw_with_layout(const double complex *restrict grid_gs,
           grid_layout->proc2local_ms, grid_layout->proc2local_gs,
           grid_layout->proc2local_x_gs, grid_layout->proc2local_y_gs,
           grid_layout->redistribution, grid_layout->comm,
-          grid_layout->sub_comm, false);
+          grid_layout->sub_comm);
     } else {
       fft_3d_bw_blocked(
           grid_gs, grid_layout->gspace.index_to_cart, grid_layout->npts_gs_local,
@@ -3642,7 +3642,7 @@ void fft_3d_bw_with_layout_from_cart(const double complex *restrict grid_gs,
         grid_layout->proc2local_rs, grid_layout->proc2local_ms,
         grid_layout->proc2local_gs, grid_layout->proc2local_x_gs,
         grid_layout->proc2local_y_gs, grid_layout->redistribution,
-        grid_layout->comm, grid_layout->sub_comm, false);
+        grid_layout->comm, grid_layout->sub_comm);
   } else {
     fft_3d_bw_blocked(grid_gs, NULL, 0, grid_rs, true, grid_layout->npts_global,
                       grid_layout->proc2local_rs, grid_layout->proc2local_ms,
@@ -3736,7 +3736,7 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
             grid_layout->proc2local_rs, grid_layout->proc2local_ms,
             grid_layout->proc2local_x_gs, grid_layout->rays_per_process,
             grid_layout->redistribution, grid_layout->comm,
-            grid_layout->sub_comm, false);
+            grid_layout->sub_comm);
       } else {
         fft_3d_bw_ray(
             grid_gs, grid_layout->gspace.index_to_ray, grid_layout->npts_gs_local,
@@ -3754,7 +3754,7 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
             grid_layout->proc2local_rs, grid_layout->proc2local_ms,
             grid_layout->proc2local_gs, grid_layout->proc2local_x_gs,
             grid_layout->proc2local_y_gs, grid_layout->redistribution,
-            grid_layout->comm, grid_layout->sub_comm, false);
+            grid_layout->comm, grid_layout->sub_comm);
       } else {
         fft_3d_bw_blocked(
             grid_gs, grid_layout->gspace.index_to_cart, grid_layout->npts_gs_local,
@@ -3818,7 +3818,7 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
           grid_layout->proc2local_ms, grid_layout->proc2local_gs,
           grid_layout->proc2local_x_gs, grid_layout->proc2local_y_gs,
           grid_layout->redistribution, grid_layout->comm,
-          grid_layout->sub_comm, false);
+          grid_layout->sub_comm);
     } else {
       fft_3d_bw_blocked(grid_gs, NULL, 0, (double complex *)grid_rs, false,
                         grid_layout->npts_global, grid_layout->proc2local_rs,

@@ -30,16 +30,6 @@
 #define FFT_D2H(dst, src, size)                                                \
   offloadMemcpyAsyncDtoH((dst), (src), (size), FFT_STREAM)
 
-/* Loads an input grid into the next working buffer.  When the caller allows it,
- * the input buffer itself becomes the working buffer, which avoids a full
- * device-to-device copy (the input is then overwritten). */
-#define FFT_LOAD_INPUT(reuse, dst, src, size)                                  \
-  do {                                                                         \
-    if (reuse)                                                                 \
-      (dst) = (double complex *)(src);                                         \
-    else                                                                       \
-      offloadMemcpyAsyncDtoD((dst), (src), (size), (offloadStream_t)stream);   \
-  } while (0)
 
 static inline void reorder_gather_index(const double complex *src,
                                         double complex *dst, const int *idx,
@@ -1321,7 +1311,7 @@ void fft_3d_gpu_fw_blocked_device(const double complex *grid_rs,
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
                            fft_redistribution_t *redistribution,
                            cp_mpi_comm_t comm,
-                           const cp_mpi_comm_t sub_comm[2], void *stream, bool reuse_input) {
+                           const cp_mpi_comm_t sub_comm[2], void *stream) {
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -1429,12 +1419,10 @@ void fft_3d_gpu_fw_blocked_device(const double complex *grid_rs,
         double complex *d2 = fft_gpu_get_buffer_2();
         double complex *din, *dt, *dout, *dfin;
         if (is_complex) {
-          FFT_LOAD_INPUT(reuse_input, d1, grid_rs, (( (size_t)rs_vol * sizeof(double complex))));
-          din = d1;
+          din = (double complex *)grid_rs;
           dt = d2;
         } else {
-          FFT_LOAD_INPUT(reuse_input, d1, grid_rs, (( (size_t)rs_vol * sizeof(double))));
-          fft_gpu_launch_real_to_complex((const double *)d1, (double *)d2,
+          fft_gpu_launch_real_to_complex((const double *)grid_rs, (double *)d2,
                                          rs_vol, FFT_STREAM);
           din = d2;
           dt = d1;
@@ -1550,7 +1538,7 @@ void fft_3d_gpu_fw_blocked_device(const double complex *grid_rs,
           double complex *d2 = fft_gpu_get_buffer_2();
           double complex *din, *dout, *dfin;
           if (is_complex) {
-            FFT_LOAD_INPUT(reuse_input, d1, grid_rs, (( (size_t)rs_vol * sizeof(double complex))));
+            offloadMemcpyAsyncDtoD((d1), (grid_rs), ((( (size_t)rs_vol * sizeof(double complex)))), (offloadStream_t)stream);;
             if (fft_sizes_rs[2] == 1)
               fft_gpu_launch_transpose_2d(
                   (const double *)d1, (double *)d2, fft_sizes_rs[1],
@@ -1564,8 +1552,7 @@ void fft_3d_gpu_fw_blocked_device(const double complex *grid_rs,
                   FFT_STREAM);
             din = d2;
           } else {
-            FFT_LOAD_INPUT(reuse_input, d1, grid_rs, (( (size_t)rs_vol * sizeof(double))));
-            fft_gpu_launch_real_to_complex((const double *)d1, (double *)d2,
+            fft_gpu_launch_real_to_complex((const double *)grid_rs, (double *)d2,
                                            rs_vol, FFT_STREAM);
             if (fft_sizes_rs[2] == 1)
               fft_gpu_launch_transpose_2d(
@@ -1666,12 +1653,11 @@ void fft_3d_gpu_fw_blocked_device(const double complex *grid_rs,
     void *fft_stream = stream;
 
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, ((
-              product3(fft_sizes_rs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_rs), (((
+              product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
       const int npts_real = product3(fft_sizes_rs);
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, (( npts_real * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_2,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_1, npts_real,
                                      FFT_STREAM);
     }
@@ -1755,12 +1741,11 @@ fft_done:
       // Perform the first FFT
 
       if (is_complex) {
-        FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, ((
-                product3(fft_sizes_rs) * sizeof(double complex))));
+        offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_rs), (((
+                product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
       } else {
         const int npts_real = product3(fft_sizes_rs);
-        FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, (( npts_real * sizeof(double))));
-        fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_2,
+        fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                        (double *)grid_buffer_dev_1, npts_real,
                                        FFT_STREAM);
       }
@@ -1821,12 +1806,11 @@ fft_done:
     cp_assert(fft_sizes_rs[1] == npts_global[1]);
 
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, ((
-              product3(fft_sizes_rs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_rs), (((
+              product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
       const int npts_real = product3(fft_sizes_rs);
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, (( npts_real * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_1,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_2, npts_real,
                                      FFT_STREAM);
     }
@@ -1870,12 +1854,11 @@ fft_done:
       // Perform the first FFT
 
       if (is_complex) {
-        FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, ((
-                product3(fft_sizes_rs) * sizeof(double complex))));
+        offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_rs), (((
+                product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
       } else {
         const int npts_real = product3(fft_sizes_rs);
-        FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, (( npts_real * sizeof(double))));
-        fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_2,
+        fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                        (double *)grid_buffer_dev_1, npts_real,
                                        FFT_STREAM);
       }
@@ -1915,12 +1898,11 @@ fft_done:
     }
   } else {
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, ((
-              product3(fft_sizes_rs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_rs), (((
+              product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
       const int npts_real = product3(fft_sizes_rs);
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, (( npts_real * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_2,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_1, npts_real,
                                      FFT_STREAM);
     }
@@ -1962,7 +1944,7 @@ void fft_3d_gpu_fw_blocked(const double complex *grid_rs,
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
                            fft_redistribution_t *redistribution,
                            cp_mpi_comm_t comm,
-                           const cp_mpi_comm_t sub_comm[2], bool reuse_input) {
+                           const cp_mpi_comm_t sub_comm[2]) {
   const int my_process = cp_mpi_comm_rank(comm);
   const int rs_count = proc2local_rs[my_process][0][1] *
                        proc2local_rs[my_process][1][1] *
@@ -1982,7 +1964,7 @@ void fft_3d_gpu_fw_blocked(const double complex *grid_rs,
   fft_3d_gpu_fw_blocked_device(
       dev_rs, is_complex, dev_gs, index_to_cart, npts_gs_local, npts_global,
       proc2local_rs, proc2local_ms, proc2local_gs, proc2local_x_gs,
-      proc2local_y_gs, redistribution, comm, sub_comm, stream, reuse_input);
+      proc2local_y_gs, redistribution, comm, sub_comm, stream);
   offloadMemcpyAsyncDtoH(grid_gs, dev_gs,
                          (size_t)gs_count * sizeof(double complex),
                          (offloadStream_t)stream);
@@ -2121,10 +2103,10 @@ void fft_3d_gpu_fw_r2c_blocked_device(
             imax(imax(gs_vol, req_r2c), (rs_vol + 1) / 2));
         double complex *d1 = fft_gpu_get_buffer_1();
         double complex *d2 = fft_gpu_get_buffer_2();
-        offloadMemcpyAsyncDtoD((d1), ( grid_rs), ( (size_t)rs_vol * sizeof(double)), (offloadStream_t)stream);
+
         fft_cufftmp_mpi_3d_r2c_distributed_device(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
-            sub_comm[0], (const double *)d1, d2, stream);
+            sub_comm[0], (const double *)(const void *)grid_rs, d2, stream);
         if (index_to_cart_pos != NULL && index_to_cart_neg != NULL) {
           const int npts_halfspace =
               number_of_positive_points + number_of_negative_points;
@@ -2351,13 +2333,12 @@ fw_r2c_done:
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     if (fft_sizes_rs[2] > 0) {
       // Perform the first FFT
-      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), ( grid_rs), (
-              product3(fft_sizes_rs) * sizeof(double)), (offloadStream_t)stream);
+
 
       fft_gpu_1d_r2c_local_device(
           npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
           fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0] / 2 + 1,
-          (double *)grid_buffer_dev_1, grid_buffer_dev_2, stream);
+          (const double *)grid_rs, grid_buffer_dev_2, stream);
 
       // Pack buffer
       collect_y_and_distribute_x_blocked_pack_device(
@@ -2476,13 +2457,12 @@ fw_r2c_done:
       // Perform the first FFT
 
       cp_assert(grid_rs != NULL);
-      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), ( grid_rs), (
-              product3(fft_sizes_rs) * sizeof(double)), (offloadStream_t)stream);
+
 
       fft_gpu_1d_r2c_local_device(
           npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true, false,
           fft_sizes_rs[1] * fft_sizes_rs[2], npts_global[0] / 2 + 1,
-          (double *)grid_buffer_dev_1, grid_buffer_dev_2, stream);
+          (const double *)grid_rs, grid_buffer_dev_2, stream);
 
       // Pack buffer
       collect_y_and_distribute_x_blocked_pack_device(
@@ -2524,13 +2504,12 @@ fw_r2c_done:
     if (fft_sizes_rs[2] > 0) {
       // Perform the first FFT
 
-      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), ( grid_rs), (
-              product3(fft_sizes_rs) * sizeof(double)), (offloadStream_t)stream);
+
 
       fft_gpu_1d_r2c_local_device(
           npts_global[0], fft_sizes_rs[1] * fft_sizes_rs[2], true, true,
           fft_sizes_rs[1] * fft_sizes_rs[2], fft_sizes_rs[1] * fft_sizes_rs[2],
-          (double *)grid_buffer_dev_1, grid_buffer_dev_2, stream);
+          (const double *)grid_rs, grid_buffer_dev_2, stream);
 
       // Perform the second FFT
       fft_gpu_2d_local_device(
@@ -2616,7 +2595,7 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
                            fft_redistribution_t *redistribution,
                            cp_mpi_comm_t comm,
-                           const cp_mpi_comm_t sub_comm[2], void *stream, bool reuse_input) {
+                           const cp_mpi_comm_t sub_comm[2], void *stream) {
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -2667,14 +2646,14 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
     double complex *d2 = fft_gpu_get_buffer_2();
 
     if (index_to_cart != NULL) {
-      FFT_LOAD_INPUT(reuse_input, d2, grid_gs, ((
-              (size_t)number_of_local_gpts * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((d2), (grid_gs), (((
+              (size_t)number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
       offloadMemsetAsync(d1, 0, (size_t)gs_vol * sizeof(double complex),
                          FFT_STREAM);
       reorder_scatter_index(d2, d1, index_to_cart, number_of_local_gpts, 1.0,
                             false, fft_stream);
     } else {
-      FFT_LOAD_INPUT(reuse_input, d1, grid_gs, (( (size_t)gs_vol * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((d1), (grid_gs), ((( (size_t)gs_vol * sizeof(double complex)))), (offloadStream_t)stream);;
     }
 
     fft_gpu_1d_local_device(false, npts_global[2],
@@ -2706,15 +2685,15 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
         double complex *d2 = fft_gpu_get_buffer_2();
         double complex *din, *dout, *dtmp;
         if (index_to_cart != NULL) {
-          FFT_LOAD_INPUT(reuse_input, d2, grid_gs, ((
-                  (size_t)number_of_local_gpts * sizeof(double complex))));
+          offloadMemcpyAsyncDtoD((d2), (grid_gs), (((
+                  (size_t)number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
           offloadMemsetAsync(d1, 0, (size_t)gs_vol * sizeof(double complex),
                              FFT_STREAM);
           reorder_scatter_index(d2, d1, index_to_cart, number_of_local_gpts, 1.0,
                                 false, fft_stream);
           din = d1;
         } else {
-          FFT_LOAD_INPUT(reuse_input, d1, grid_gs, (( (size_t)gs_vol * sizeof(double complex))));
+          offloadMemcpyAsyncDtoD((d1), (grid_gs), ((( (size_t)gs_vol * sizeof(double complex)))), (offloadStream_t)stream);;
           fft_gpu_launch_transpose_2d(
               (const double *)d1, (double *)d2,
               fft_sizes_gs[1] * fft_sizes_gs[2], fft_sizes_gs[0],
@@ -2828,8 +2807,8 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
         double complex *din, *dout, *dtmp;
         if (index_to_cart != NULL) {
           if (number_of_local_gpts > 0)
-            FFT_LOAD_INPUT(reuse_input, d2, grid_gs, ((
-                    (size_t)number_of_local_gpts * sizeof(double complex))));
+            offloadMemcpyAsyncDtoD((d2), (grid_gs), (((
+                    (size_t)number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
           offloadMemsetAsync(d1, 0, (size_t)gs_vol * sizeof(double complex),
                              FFT_STREAM);
           if (number_of_local_gpts > 0)
@@ -2837,7 +2816,7 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
                                   1.0, false, fft_stream);
           din = d1;
         } else {
-          FFT_LOAD_INPUT(reuse_input, d1, grid_gs, (( (size_t)gs_vol * sizeof(double complex))));
+          offloadMemcpyAsyncDtoD((d1), (grid_gs), ((( (size_t)gs_vol * sizeof(double complex)))), (offloadStream_t)stream);;
           din = d1;
         }
         offloadStreamSynchronize((offloadStream_t)fft_stream);
@@ -2946,8 +2925,8 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
     void *fft_stream = stream;
 
     if (index_to_cart != NULL) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-              number_of_local_gpts * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+              number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
       offloadMemsetAsync(
           grid_buffer_dev_1, 0,
           (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
@@ -2955,8 +2934,8 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
       reorder_scatter_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                             number_of_local_gpts, 1.0, false, fft_stream);
     } else {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_gs, ((
-              product3(fft_sizes_gs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_gs), (((
+              product3(fft_sizes_gs) * sizeof(double complex)))), (offloadStream_t)stream);;
     }
 
     fft_gpu_3d_local_device(false, npts_global, 1, false, false,
@@ -3022,8 +3001,8 @@ bw_done:
   // FFTW interface
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     if (index_to_cart != NULL) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-              number_of_local_gpts * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+              number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
       offloadMemsetAsync(grid_buffer_dev_1, 0,
                          (size_t)fft_gpu_get_buffer_size() *
                              sizeof(double complex),
@@ -3031,8 +3010,8 @@ bw_done:
       reorder_scatter_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                             number_of_local_gpts, 1.0, false, fft_stream);
     } else {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_gs, ((
-              product3(fft_sizes_gs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_gs), (((
+              product3(fft_sizes_gs) * sizeof(double complex)))), (offloadStream_t)stream);;
     }
 
     // Perform the first FFT in z-direction
@@ -3090,8 +3069,8 @@ bw_done:
   } else if (proc_grid[0] > 1) {
 
     if (index_to_cart != NULL) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-              number_of_local_gpts * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+              number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
       offloadMemsetAsync(grid_buffer_dev_1, 0,
                          (size_t)fft_gpu_get_buffer_size() *
                              sizeof(double complex),
@@ -3099,8 +3078,8 @@ bw_done:
       reorder_scatter_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                             number_of_local_gpts, 1.0, false, fft_stream);
     } else {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_gs, ((
-              product3(fft_sizes_gs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_gs), (((
+              product3(fft_sizes_gs) * sizeof(double complex)))), (offloadStream_t)stream);;
     }
 
     // Perform the first FFT and one transposition (x,y_d,z)->(z,x,y_d)
@@ -3138,8 +3117,8 @@ bw_done:
 
   } else if (proc_grid[1] > 1) {
     if (index_to_cart != NULL) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-              number_of_local_gpts * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+              number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
       offloadMemsetAsync(grid_buffer_dev_1, 0,
                          (size_t)fft_gpu_get_buffer_size() *
                              sizeof(double complex),
@@ -3147,8 +3126,8 @@ bw_done:
       reorder_scatter_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                             number_of_local_gpts, 1.0, false, fft_stream);
     } else {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_gs, ((
-              product3(fft_sizes_gs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_gs), (((
+              product3(fft_sizes_gs) * sizeof(double complex)))), (offloadStream_t)stream);;
     }
 
     if (fft_sizes_rs[2] > 0) {
@@ -3189,8 +3168,8 @@ bw_done:
     }
   } else {
     if (index_to_cart != NULL) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-              number_of_local_gpts * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+              number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
       offloadMemsetAsync(grid_buffer_dev_1, 0,
                          (size_t)fft_gpu_get_buffer_size() *
                              sizeof(double complex),
@@ -3198,8 +3177,8 @@ bw_done:
       reorder_scatter_index(grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart,
                             number_of_local_gpts, 1.0, false, fft_stream);
     } else {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_gs, ((
-              product3(fft_sizes_gs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_gs), (((
+              product3(fft_sizes_gs) * sizeof(double complex)))), (offloadStream_t)stream);;
     }
 
     fft_gpu_3d_local_device(false, npts_global, 1, false, false,
@@ -3237,7 +3216,7 @@ void fft_3d_gpu_bw_blocked(const double complex *grid_gs,
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
                            fft_redistribution_t *redistribution,
                            cp_mpi_comm_t comm,
-                           const cp_mpi_comm_t sub_comm[2], bool reuse_input) {
+                           const cp_mpi_comm_t sub_comm[2]) {
   const int my_process = cp_mpi_comm_rank(comm);
   const int rs_count = proc2local_rs[my_process][0][1] *
                        proc2local_rs[my_process][1][1] *
@@ -3256,7 +3235,7 @@ void fft_3d_gpu_bw_blocked(const double complex *grid_gs,
   fft_3d_gpu_bw_blocked_device(
       dev_gs, index_to_cart, number_of_local_gpts, dev_rs, is_complex,
       npts_global, proc2local_rs, proc2local_ms, proc2local_gs,
-      proc2local_x_gs, proc2local_y_gs, redistribution, comm, sub_comm, stream, reuse_input);
+      proc2local_x_gs, proc2local_y_gs, redistribution, comm, sub_comm, stream);
   const size_t rs_bytes =
       is_complex ? (size_t)rs_count * sizeof(double complex)
                  : (size_t)rs_count * sizeof(double);
@@ -3316,16 +3295,12 @@ void fft_3d_gpu_bw_c2r_blocked_device(
     double complex *gb_dev_1 = fft_gpu_get_buffer_1();
     double complex *gb_dev_2 = fft_gpu_get_buffer_2();
     if (index_to_cart_pos != NULL) {
-      if (npos > 0)
-        offloadMemcpyAsyncDtoD((gb_dev_2), (grid_gs),
-                               ((size_t)npos * sizeof(double complex)),
-                               (offloadStream_t)stream);
       offloadMemsetAsync(
           gb_dev_1, 0,
           (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
           (offloadStream_t)stream);
       if (npos > 0)
-        reorder_scatter_pairs_reverse(gb_dev_2, gb_dev_1, index_to_cart_pos,
+        reorder_scatter_pairs_reverse( (const double complex *)grid_gs, gb_dev_1, index_to_cart_pos,
                                       npos, 1.0, false, stream);
     } else {
       offloadMemcpyAsyncDtoD(
@@ -3349,16 +3324,12 @@ void fft_3d_gpu_bw_c2r_blocked_device(
     double complex *gb_dev_1 = fft_gpu_get_buffer_1();
     double complex *gb_dev_2 = fft_gpu_get_buffer_2();
     if (index_to_cart_pos != NULL) {
-      if (npos > 0)
-        offloadMemcpyAsyncDtoD((gb_dev_2), (grid_gs),
-                               ((size_t)npos * sizeof(double complex)),
-                               (offloadStream_t)stream);
       offloadMemsetAsync(
           gb_dev_1, 0,
           (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
           (offloadStream_t)stream);
       if (npos > 0)
-        reorder_scatter_pairs_reverse(gb_dev_2, gb_dev_1, index_to_cart_pos,
+        reorder_scatter_pairs_reverse( (const double complex *)grid_gs, gb_dev_1, index_to_cart_pos,
                                       npos, 1.0, false, stream);
     } else {
       offloadMemcpyAsyncDtoD(
@@ -3405,13 +3376,10 @@ void fft_3d_gpu_bw_c2r_blocked_device(
         double complex *d1 = fft_gpu_get_buffer_1();
         double complex *d2 = fft_gpu_get_buffer_2();
         if (index_to_cart_pos != NULL) {
-          if (npos > 0)
-            offloadMemcpyAsyncDtoD((d2), ( grid_gs), ( (size_t)npos * sizeof(double complex)), (offloadStream_t)stream);
           offloadMemsetAsync(d1, 0, (size_t)gs_vol * sizeof(double complex),
                              FFT_STREAM);
           if (npos > 0)
-            reorder_scatter_pairs_reverse(
-                d2, d1, (const int(*)[2])index_to_cart_pos, npos, 1.0, false,
+            reorder_scatter_pairs_reverse( (const double complex *)grid_gs, d1, (const int(*)[2])index_to_cart_pos, npos, 1.0, false,
                 fft_stream);
           fft_cufftmp_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
@@ -3596,12 +3564,11 @@ bw_c2r_done:
           : (int)product3(fft_sizes_gs);
 
   if (index_to_cart_pos != NULL) {
-    offloadMemcpyAsyncDtoD((grid_buffer_dev_2), ( grid_gs), (
-            (size_t)gs_src_extent * sizeof(double complex)), (offloadStream_t)stream);
+
     offloadMemsetAsync(grid_buffer_dev_1, 0,
                        product3(fft_sizes_gs) * sizeof(double complex),
                        FFT_STREAM);
-    reorder_scatter_pairs_reverse(grid_buffer_dev_2, grid_buffer_dev_1,
+    reorder_scatter_pairs_reverse( (const double complex *)grid_gs, grid_buffer_dev_1,
                                   index_to_cart_pos, number_of_positive_points,
                                   1.0, false, fft_stream);
   }
@@ -3614,13 +3581,11 @@ bw_c2r_done:
   // FFTW interface
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     if (index_to_cart_pos != NULL) {
-      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), ( grid_gs), (
-              (size_t)gs_src_extent * sizeof(double complex)), (offloadStream_t)stream);
+
       offloadMemsetAsync(grid_buffer_dev_1, 0,
                          product3(fft_sizes_gs) * sizeof(double complex),
                          FFT_STREAM);
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart_pos,
+      reorder_scatter_pairs_reverse( (const double complex *)grid_gs, grid_buffer_dev_1, index_to_cart_pos,
           number_of_positive_points, 1.0, false, fft_stream);
     }
 
@@ -3668,13 +3633,11 @@ bw_c2r_done:
   } else if (proc_grid[0] > 1) {
 
     if (index_to_cart_pos != NULL) {
-      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), ( grid_gs), (
-              (size_t)gs_src_extent * sizeof(double complex)), (offloadStream_t)stream);
+
       offloadMemsetAsync(grid_buffer_dev_1, 0,
                          product3(fft_sizes_gs) * sizeof(double complex),
                          FFT_STREAM);
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart_pos,
+      reorder_scatter_pairs_reverse( (const double complex *)grid_gs, grid_buffer_dev_1, index_to_cart_pos,
           number_of_positive_points, 1.0, false, fft_stream);
     }
 
@@ -3709,13 +3672,11 @@ bw_c2r_done:
 
   } else if (proc_grid[1] > 1) {
     if (index_to_cart_pos != NULL) {
-      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), ( grid_gs), (
-              (size_t)gs_src_extent * sizeof(double complex)), (offloadStream_t)stream);
+
       offloadMemsetAsync(grid_buffer_dev_1, 0,
                          product3(fft_sizes_gs) * sizeof(double complex),
                          FFT_STREAM);
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart_pos,
+      reorder_scatter_pairs_reverse( (const double complex *)grid_gs, grid_buffer_dev_1, index_to_cart_pos,
           number_of_positive_points, 1.0, false, fft_stream);
     }
 
@@ -3745,13 +3706,11 @@ bw_c2r_done:
     }
   } else {
     if (index_to_cart_pos != NULL) {
-      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), ( grid_gs), (
-              (size_t)gs_src_extent * sizeof(double complex)), (offloadStream_t)stream);
+
       offloadMemsetAsync(grid_buffer_dev_1, 0,
                          product3(fft_sizes_gs) * sizeof(double complex),
                          FFT_STREAM);
-      reorder_scatter_pairs_reverse(
-          grid_buffer_dev_2, grid_buffer_dev_1, index_to_cart_pos,
+      reorder_scatter_pairs_reverse( (const double complex *)grid_gs, grid_buffer_dev_1, index_to_cart_pos,
           number_of_positive_points, 1.0, false, fft_stream);
     }
 
@@ -4282,7 +4241,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
                        int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
                        int (*proc2local_x_gs)[2], int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-                       const cp_mpi_comm_t sub_comm[2], void *stream, bool reuse_input) {
+                       const cp_mpi_comm_t sub_comm[2], void *stream) {
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -4337,10 +4296,9 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
     double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
     double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, (( rs_vol * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_rs), ((( rs_vol * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, (( rs_vol * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_2,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_1, rs_vol,
                                      FFT_STREAM);
     }
@@ -4365,12 +4323,11 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
     double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
     void *fft_stream = stream;
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, ((
-              product3(fft_sizes_rs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_rs), (((
+              product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
       const int npts_real = product3(fft_sizes_rs);
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, (( npts_real * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_2,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_1, npts_real,
                                      FFT_STREAM);
     }
@@ -4408,10 +4365,9 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
     double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
     double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, (( rs_vol * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_rs), ((( rs_vol * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, (( rs_vol * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_2,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_1, rs_vol,
                                      FFT_STREAM);
     }
@@ -4437,7 +4393,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
     double complex *gb_dev_1 = fft_gpu_get_buffer_1();
     double complex *gb_dev_2 = fft_gpu_get_buffer_2();
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, gb_dev_1, grid_rs, ((size_t)rs_vol_ray * sizeof(double complex)));
+      offloadMemcpyAsyncDtoD((gb_dev_1), (grid_rs), (((size_t)rs_vol_ray * sizeof(double complex))), (offloadStream_t)stream);;
     } else {
       fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)gb_dev_1, rs_vol_ray,
@@ -4506,12 +4462,11 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
 
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, ((
-              product3(fft_sizes_rs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_rs), (((
+              product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
       const int npts_real = product3(fft_sizes_rs);
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, (( npts_real * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_1,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_2, npts_real,
                                      FFT_STREAM);
     }
@@ -4558,12 +4513,11 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
     offloadMemcpyAsyncDtoD((grid_gs), ( grid_buffer_dev_1), ( npts_gs_local * sizeof(double complex)), (offloadStream_t)stream);
   } else if (proc_grid[0] > 1) {
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, ((
-              product3(fft_sizes_rs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_rs), (((
+              product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
       const int npts_real = product3(fft_sizes_rs);
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, (( npts_real * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_2,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_1, npts_real,
                                      FFT_STREAM);
     }
@@ -4593,12 +4547,11 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
   } else if (proc_grid[1] > 1) {
 
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, ((
-              product3(fft_sizes_rs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_rs), (((
+              product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
       const int npts_real = product3(fft_sizes_rs);
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, (( npts_real * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_1,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_2, npts_real,
                                      FFT_STREAM);
     }
@@ -4644,12 +4597,11 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
     offloadMemcpyAsyncDtoD((grid_gs), ( grid_buffer_dev_1), ( npts_gs_local * sizeof(double complex)), (offloadStream_t)stream);
   } else {
     if (is_complex) {
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_rs, ((
-              product3(fft_sizes_rs) * sizeof(double complex))));
+      offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_rs), (((
+              product3(fft_sizes_rs) * sizeof(double complex)))), (offloadStream_t)stream);;
     } else {
       const int npts_real = product3(fft_sizes_rs);
-      FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_rs, (( npts_real * sizeof(double))));
-      fft_gpu_launch_real_to_complex((const double *)grid_buffer_dev_1,
+      fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                      (double *)grid_buffer_dev_2, npts_real,
                                      FFT_STREAM);
     }
@@ -4677,7 +4629,7 @@ void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
                        int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
                        int (*proc2local_x_gs)[2], int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-                       const cp_mpi_comm_t sub_comm[2], bool reuse_input) {
+                       const cp_mpi_comm_t sub_comm[2]) {
   const int my_process = cp_mpi_comm_rank(comm);
   const int rs_count = proc2local_rs[my_process][0][1] *
                        proc2local_rs[my_process][1][1] *
@@ -4696,7 +4648,7 @@ void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
   fft_3d_gpu_fw_ray_device(dev_rs, is_complex, dev_gs, npts_gs_local,
                            npts_global, index_to_ray, proc2local_rs,
                            proc2local_ms, proc2local_x_gs, rays_per_process,
-                           redistribution, comm, sub_comm, stream, reuse_input);
+                           redistribution, comm, sub_comm, stream);
   if (npts_gs_local > 0)
     offloadMemcpyAsyncDtoH(grid_gs, dev_gs,
                            (size_t)npts_gs_local * sizeof(double complex),
@@ -5211,7 +5163,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
                        int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
                        int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-                       const cp_mpi_comm_t sub_comm[2], void *stream, bool reuse_input) {
+                       const cp_mpi_comm_t sub_comm[2], void *stream) {
   if (fft_lib_uses_cufftmp() &&
       fft_lib_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
@@ -5254,7 +5206,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
     fft_gpu_ensure_buffer_size(imax(rs_vol, req));
     double complex *dev1 = fft_gpu_get_buffer_1();
     double complex *dev2 = fft_gpu_get_buffer_2();
-    FFT_LOAD_INPUT(reuse_input, dev2, grid_gs, (( number_of_local_gpts * sizeof(double complex))));
+    offloadMemcpyAsyncDtoD((dev2), (grid_gs), ((( number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
     offloadMemsetAsync(
         dev1, 0, (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
         FFT_STREAM);
@@ -5283,8 +5235,8 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
     double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
     double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
     void *fft_stream = stream;
-    FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-            number_of_local_gpts * sizeof(double complex))));
+    offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+            number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
@@ -5329,7 +5281,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
     fft_gpu_ensure_buffer_size(imax(rs_vol, req));
     double complex *dev1 = fft_gpu_get_buffer_1();
     double complex *dev2 = fft_gpu_get_buffer_2();
-    FFT_LOAD_INPUT(reuse_input, dev2, grid_gs, (( number_of_local_gpts * sizeof(double complex))));
+    offloadMemcpyAsyncDtoD((dev2), (grid_gs), ((( number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
     offloadMemsetAsync(
         dev1, 0, (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
         FFT_STREAM);
@@ -5425,8 +5377,8 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
   // require the implementation of the Guru interface which is not available
   // with all implementations of the FFTW interface
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
-    FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-            number_of_local_gpts * sizeof(double complex))));
+    offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+            number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
@@ -5482,8 +5434,8 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
     }
 
   } else if (proc_grid[0] > 1) {
-    FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-            number_of_local_gpts * sizeof(double complex))));
+    offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+            number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
@@ -5519,8 +5471,8 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
               product3(fft_sizes_rs) * sizeof(double)), (offloadStream_t)stream);
     }
   } else if (proc_grid[1] > 1) {
-    FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_2, grid_gs, ((
-            number_of_local_gpts * sizeof(double complex))));
+    offloadMemcpyAsyncDtoD((grid_buffer_dev_2), (grid_gs), (((
+            number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
     offloadMemsetAsync(
         grid_buffer_dev_1, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
@@ -5576,8 +5528,8 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
 
   } else {
     // Ray distribution
-    FFT_LOAD_INPUT(reuse_input, grid_buffer_dev_1, grid_gs, ((
-            number_of_local_gpts * sizeof(double complex))));
+    offloadMemcpyAsyncDtoD((grid_buffer_dev_1), (grid_gs), (((
+            number_of_local_gpts * sizeof(double complex)))), (offloadStream_t)stream);;
     offloadMemsetAsync(
         grid_buffer_dev_2, 0,
         (size_t)fft_gpu_get_buffer_size() * sizeof(double complex), FFT_STREAM);
@@ -5617,7 +5569,7 @@ void fft_3d_gpu_bw_ray(const double complex *grid_gs,
                        int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
                        int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-                       const cp_mpi_comm_t sub_comm[2], bool reuse_input) {
+                       const cp_mpi_comm_t sub_comm[2]) {
   const int my_process = cp_mpi_comm_rank(comm);
   const int rs_count = proc2local_rs[my_process][0][1] *
                        proc2local_rs[my_process][1][1] *
@@ -5635,7 +5587,7 @@ void fft_3d_gpu_bw_ray(const double complex *grid_gs,
   fft_3d_gpu_bw_ray_device(
       dev_gs, index_to_ray, number_of_local_gpts, dev_rs, is_complex,
       npts_global, proc2local_rs, proc2local_ms, proc2local_x_gs,
-      rays_per_process, redistribution, comm, sub_comm, stream, reuse_input);
+      rays_per_process, redistribution, comm, sub_comm, stream);
   if (rs_count > 0) {
     const size_t rs_bytes =
         is_complex ? (size_t)rs_count * sizeof(double complex)
@@ -6225,8 +6177,7 @@ void fft_3d_gpu_fw_blocked(const double complex *grid_rs,
                            int (*proc2local_gs)[3][2],
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
                            fft_redistribution_t *redistribution,
-                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], bool reuse_input) {
-  (void)reuse_input;
+                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
   (void)grid_rs;
   (void)is_complex;
   (void)grid_gs;
@@ -6276,8 +6227,7 @@ void fft_3d_gpu_bw_blocked(const double complex *grid_gs,
                            int (*proc2local_gs)[3][2],
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
                            fft_redistribution_t *redistribution,
-                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], bool reuse_input) {
-  (void)reuse_input;
+                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
   (void)grid_gs;
   (void)index_to_cart;
   (void)number_of_local_gpts;
@@ -6323,8 +6273,7 @@ void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
                        int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
                        int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-                       const cp_mpi_comm_t sub_comm[2], bool reuse_input) {
-  (void)reuse_input;
+                       const cp_mpi_comm_t sub_comm[2]) {
   (void)grid_rs;
   (void)is_complex;
   (void)grid_gs;
@@ -6373,8 +6322,7 @@ void fft_3d_gpu_bw_ray(const double complex *grid_gs, int *index_to_g,
                        int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
                        int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-                       const cp_mpi_comm_t sub_comm[2], bool reuse_input) {
-  (void)reuse_input;
+                       const cp_mpi_comm_t sub_comm[2]) {
   (void)grid_gs;
   (void)index_to_g;
   (void)number_of_local_gpts;

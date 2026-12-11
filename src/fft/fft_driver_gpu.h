@@ -68,14 +68,13 @@ void fft_3d_gpu_fw_blocked(const double complex *grid_rs,
                            int (*proc2local_gs)[3][2],
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
                            fft_redistribution_t *redistribution,
-                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], bool reuse_input);
+                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]);
 
 /*******************************************************************************
  * \brief Device entry point for a forward 3D-FFT (blocked). Operates on device
- *        grid pointers and enqueues all work on the supplied stream. When
- *        reuse_input is true the input buffer is used directly as the initial
- *        work buffer (avoiding a D2D copy) and is overwritten; it must then be
- *        large enough for the largest intermediate buffer.
+ *        grid pointers and enqueues all work on the supplied stream. The input
+ *        buffer is left unmodified; all intermediate work uses internal
+ *        buffers.
  * \author Frederick Stein
  ******************************************************************************/
 void fft_3d_gpu_fw_blocked_device(
@@ -85,7 +84,7 @@ void fft_3d_gpu_fw_blocked_device(
     int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
-    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream, bool reuse_input);
+    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream);
 
 /*******************************************************************************
  * \brief Performs a forward 3D-FFT using a blocked distribution.
@@ -128,14 +127,13 @@ void fft_3d_gpu_bw_blocked(const double complex *grid_gs,
                            int (*proc2local_gs)[3][2],
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
                            fft_redistribution_t *redistribution,
-                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], bool reuse_input);
+                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]);
 
 /*******************************************************************************
  * \brief Device entry point for a backward 3D-FFT (blocked). Operates on device
- *        grid pointers and enqueues all work on the supplied stream. When
- *        reuse_input is true the input buffer is used directly as the initial
- *        work buffer (avoiding a D2D copy) and is overwritten; it must then be
- *        large enough for the largest intermediate buffer.
+ *        grid pointers and enqueues all work on the supplied stream. The input
+ *        buffer is left unmodified; all intermediate work uses internal
+ *        buffers.
  * \author Frederick Stein
  ******************************************************************************/
 void fft_3d_gpu_bw_blocked_device(
@@ -145,7 +143,7 @@ void fft_3d_gpu_bw_blocked_device(
     int (*proc2local_ms)[3][2], int (*proc2local_gs)[3][2],
     int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-    const cp_mpi_comm_t sub_comm[2], void *stream, bool reuse_input);
+    const cp_mpi_comm_t sub_comm[2], void *stream);
 
 /*******************************************************************************
  * \brief Performs a backward 3D-FFT using a blocked distribution.
@@ -185,7 +183,7 @@ void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
                        int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
                        int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-                       const cp_mpi_comm_t sub_comm[2], bool reuse_input);
+                       const cp_mpi_comm_t sub_comm[2]);
 
 /*******************************************************************************
  * \brief Performs a forward 3D-FFT using a ray distribution.
@@ -213,7 +211,7 @@ void fft_3d_gpu_bw_ray(const double complex *grid_gs, int *index_to_g,
                        int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
                        int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-                       const cp_mpi_comm_t sub_comm[2], bool reuse_input);
+                       const cp_mpi_comm_t sub_comm[2]);
 
 /*******************************************************************************
  * \brief Performs a backward 3D-FFT overwriting the buffers.
@@ -235,10 +233,9 @@ void fft_3d_gpu_bw_c2r_ray(const double complex *restrict grid_gs,
 
 /*******************************************************************************
  * \brief Device entry points for the ray-distributed 3D FFTs. They operate on
- *        device grid pointers and synchronize on the supplied stream. For the
- *        C2C variants, reuse_input uses the input buffer directly as the initial
- *        work buffer (avoiding a D2D copy) and overwrites it; the input buffer
- *        must then be large enough for the largest intermediate buffer.
+ *        device grid pointers and synchronize on the supplied stream. The input
+ *        buffers are left unmodified; all intermediate work uses internal
+ *        buffers.
  * \author Frederick Stein
  ******************************************************************************/
 void fft_3d_gpu_fw_ray_device(
@@ -248,7 +245,7 @@ void fft_3d_gpu_fw_ray_device(
     int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
     int (*proc2local_x_gs)[2], int *rays_per_process,
     fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-    const cp_mpi_comm_t sub_comm[2], void *stream, bool reuse_input);
+    const cp_mpi_comm_t sub_comm[2], void *stream);
 
 void fft_3d_gpu_fw_r2c_ray_device(
     const double *restrict grid_rs, double complex *restrict grid_gs,
@@ -270,7 +267,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
                               int *rays_per_process,
                               fft_redistribution_t *redistribution,
                               cp_mpi_comm_t comm,
-                              const cp_mpi_comm_t sub_comm[2], void *stream, bool reuse_input);
+                              const cp_mpi_comm_t sub_comm[2], void *stream);
 
 void fft_3d_gpu_bw_c2r_ray_device(
     const double complex *restrict grid_gs, int (*index_to_ray_pos)[2],
