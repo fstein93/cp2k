@@ -805,14 +805,29 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
                   "cufftXtMalloc");
     cp_assert(desc->descriptor->size[0] >= in_bytes);
     cp_assert(desc->descriptor->size[0] >= out_bytes);
-    cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
-    cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro, in_bytes,
-                         cudaMemcpyDeviceToDevice) == cudaSuccess);
+    /* If the plan accepts our stream, the pack, the transform and the unpack
+     * copy stay ordered on that stream and no device-wide barrier is needed. */
+    const bool exec_on_stream =
+        (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
+    if (exec_on_stream) {
+      cp_assert(cudaMemcpyAsync(desc->descriptor->data[0], e->dev_ro, in_bytes,
+                                cudaMemcpyDeviceToDevice, s) == cudaSuccess);
+    } else {
+      cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
+      cp_assert(cudaMemcpy(desc->descriptor->data[0], e->dev_ro, in_bytes,
+                           cudaMemcpyDeviceToDevice) == cudaSuccess);
+    }
     cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
                   "cufftXtExecDescriptor");
-    cp_assert(cudaDeviceSynchronize() == cudaSuccess);
-    cp_assert(cudaMemcpy(e->dev_ro, desc->descriptor->data[0], out_bytes,
-                         cudaMemcpyDeviceToDevice) == cudaSuccess);
+    if (exec_on_stream) {
+      cp_assert(cudaMemcpyAsync(e->dev_ro, desc->descriptor->data[0], out_bytes,
+                                cudaMemcpyDeviceToDevice, s) == cudaSuccess);
+      cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
+    } else {
+      cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+      cp_assert(cudaMemcpy(e->dev_ro, desc->descriptor->data[0], out_bytes,
+                           cudaMemcpyDeviceToDevice) == cudaSuccess);
+    }
     cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 
     if (dim3) {
@@ -878,16 +893,19 @@ void fft_cufftmp_mpi_3d_r2c_distributed_device(
   cp_assert(desc->descriptor->size[0] >= in_bytes);
   cp_assert(desc->descriptor->size[0] >= out_bytes);
 
+  const bool exec_on_stream = (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
   /* Pack the natural real-space layout into the distributed input format:
    * (x,y,z) -> (z,y,x). */
   fft_gpu_launch_transpose_xyz2zyx(
       (const double *)dev_in, (double *)desc->descriptor->data[0], nx, ny, nz,
       ny, nz, ny, nx, 1, s);
-  cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
+  if (!exec_on_stream)
+    cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, CUFFT_FORWARD),
                 "cufftXtExecDescriptor");
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+  if (!exec_on_stream)
+    cp_assert(cudaDeviceSynchronize() == cudaSuccess);
 
   cp_assert(e->produced_elems == (size_t)e->n0 * e->l1 * e->seg_out);
   fft_gpu_launch_packed_block_transpose(
@@ -921,15 +939,18 @@ void fft_cufftmp_mpi_3d_c2r_distributed_device(
   cp_assert(desc->descriptor->size[0] >= in_bytes);
   cp_assert(desc->descriptor->size[0] >= out_bytes);
 
+  const bool exec_on_stream = (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
   /* Pack the native g-space layout into the distributed output format. */
   fft_gpu_launch_packed_block_transpose(
       (const double *)dev_in, (double *)desc->descriptor->data[0], e->n0,
       e->l1, e->seg_out, e->host_last_out, e->seg_out, 0, s);
-  cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
+  if (!exec_on_stream)
+    cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, CUFFT_INVERSE),
                 "cufftXtExecDescriptor");
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+  if (!exec_on_stream)
+    cp_assert(cudaDeviceSynchronize() == cudaSuccess);
 
   /* Unpack the real-space result and apply the inverse axis permutation:
    * (z,y,x) -> (x,y,z). */
