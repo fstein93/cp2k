@@ -8,6 +8,7 @@
 #include "../../mpiwrap/cp_mpi.h"
 #include "../../offload/offload_runtime.h"
 #include "../fft_key.h"
+#include "../fft_lib_cufftmp_mpi.h"
 #include "../fft_utils.h"
 
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
@@ -138,15 +139,48 @@ static gpu_thread_data *ensure_thread_data(void) {
 }
 #endif
 
+static bool cufftmp_initialized = false;
+
+bool fft_gpu_cufftmp_supported(const int npts_global[3], int P) {
+#if defined(__CUFFTMP) && defined(__parallel)
+  for (int d = 0; d < 3; d++) {
+    if (npts_global[d] > 0 && P > npts_global[d])
+      return false;
+    if (npts_global[d] > 0 && P > npts_global[d] / 2 + 1)
+      return false;
+  }
+  return true;
+#else
+  (void)npts_global;
+  (void)P;
+  return false;
+#endif
+}
+
+bool fft_gpu_cufftmp_is_initialized(void) { return cufftmp_initialized; }
+
 /*******************************************************************************
  * \brief Initializes the fft_gpu library.
  * \author Ole Schuett
  ******************************************************************************/
-void fft_gpu_init(void) {
+int fft_gpu_init(const bool use_mpi) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   if (is_initialized) {
-    return;
+    return 0;
   }
+#if defined(__CUFFTMP) && defined(__parallel)
+  // cuFFTMp is the distributed FFT backend when an MPI backend is requested
+  // (analogous to FFTW-MPI); initialize it here so the GPU driver can use
+  // its device entry points without a separate init step.
+  if (use_mpi) {
+    if (fft_cufftmp_mpi_init_lib() != 0) {
+      return 1;
+    }
+    cufftmp_initialized = true;
+  }
+#else
+  (void)use_mpi;
+#endif
   number_of_gpu_threads = omp_get_max_threads();
   if (number_of_gpu_threads < 1)
     number_of_gpu_threads = 1;
@@ -164,8 +198,10 @@ void fft_gpu_init(void) {
     init_thread_data(&gpu_data[thread_id]);
   }
   is_initialized = true;
+  return 0;
 #else
-// Nothing to initialize
+  (void)use_mpi;
+  return 0;
 #endif
 }
 
@@ -179,6 +215,12 @@ void fft_gpu_finalize(void) {
     return;
   }
   offload_activate_chosen_device();
+#if defined(__CUFFTMP) && defined(__parallel)
+  if (cufftmp_initialized) {
+    fft_cufftmp_mpi_finalize_lib();
+    cufftmp_initialized = false;
+  }
+#endif
   for (int i = 0; i < plan_count; i++) {
     if (plan_handles[i] != NULL) {
       offload_fftDestroy(*plan_handles[i]);

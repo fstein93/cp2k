@@ -36,8 +36,6 @@ bool fft_lib_initialized = false;
 // backend is requested (analogous to the FFTW-MPI backend).  Local and serial
 // transforms always run on the GPU.  Without an MPI backend the distributed
 // transforms are performed by the device-resident GPU driver instead.
-bool fft_lib_use_cufftmp = false;
-static bool fft_lib_cufftmp_initialized = false;
 
 double complex *buffer_1 = NULL;
 double complex *buffer_2 = NULL;
@@ -65,7 +63,7 @@ static int fft_timer_start(const char *format, ...) {
   do {                                                                         \
     switch (fft_lib_choice) {                                                  \
     case FFT_LIB_GPU:                                                          \
-      if (fft_lib_use_cufftmp) {                                               \
+      if (fft_lib_use_mpi()) {                                                 \
         fftw_call;                                                             \
       } else {                                                                 \
         gpu_call;                                                              \
@@ -83,11 +81,11 @@ static int fft_timer_start(const char *format, ...) {
  * \brief Initialize the accelerated FFT library.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_init_acc_lib() {
+int fft_init_acc_lib(const bool use_mpi) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
-  fft_gpu_init();
-  return 0;
+  return fft_gpu_init(use_mpi);
 #else
+  (void)use_mpi;
   return 1;
 #endif
 }
@@ -118,37 +116,32 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
     // Distributed FFTs always use the GPU backend, so it must be initialized
     // even when FFTW3 is selected for the local FFTs.
     if (status == 0) {
-      status = fft_init_acc_lib();
+      status = fft_init_acc_lib(use_fft_mpi);
     }
 #endif
     break;
   case FFT_LIB_GPU:
 #if defined(__CUFFTMP) && defined(__parallel) && defined(__FFTW3)
     // cuFFTMp is the distributed FFT backend of the GPU backend.  It is only
-    // engaged when an MPI backend is requested, analogous to FFTW-MPI.  The
-    // local transforms still use FFTW plans on host buffers, which is how the
-    // cuFFTMp wrapper distributes and gathers its data.
-    fft_lib_use_cufftmp = use_fft_mpi;
-#else
-    (void)use_fft_mpi;
-    fft_lib_use_cufftmp = false;
-#endif
-    if (fft_lib_use_cufftmp) {
+    // engaged when an MPI backend is requested, analogous to FFTW-MPI; its
+    // initialization is handled by fft_gpu_init() (via fft_init_acc_lib()).
+    // The local transforms still use FFTW plans on host buffers when cuFFTMp
+    // is active, which is how the cuFFTMp wrapper distributes and gathers
+    // its data.
+    if (use_fft_mpi) {
       status = fft_fftw_init_lib(fftw_planning_flag, true, use_guru_interface,
                                  wisdom_file);
-      if (status == 0) {
-        status = fft_cufftmp_mpi_init_lib();
-      }
-      if (status == 0) {
-        fft_lib_cufftmp_initialized = true;
-      }
     } else {
       status = 0;
     }
+#else
+    (void)use_fft_mpi;
+    status = 0;
+#endif
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
     // Local and serial transforms always use the GPU implementation.
     if (status == 0) {
-      status = fft_init_acc_lib();
+      status = fft_init_acc_lib(use_fft_mpi);
     }
 #else
     // The GPU backend was requested but this build has no offload support.
@@ -197,30 +190,9 @@ void fft_finalize_lib(const char *wisdom_file) {
   buffer_2 = NULL;
   buffer_size = -1;
   host_buffer_size = -1;
-  if (fft_lib_choice == FFT_LIB_GPU && fft_lib_cufftmp_initialized) {
-    fft_cufftmp_mpi_finalize_lib();
-  }
   fft_fftw_finalize_lib(wisdom_file);
   fft_finalize_acc_lib();
-  fft_lib_use_cufftmp = false;
-  fft_lib_cufftmp_initialized = false;
   fft_lib_initialized = false;
-}
-
-bool fft_lib_cufftmp_supported(const int npts_global[3], int P) {
-#if defined(__CUFFTMP) && defined(__parallel)
-  for (int d = 0; d < 3; d++) {
-    if (npts_global[d] > 0 && P > npts_global[d])
-      return false;
-    if (npts_global[d] > 0 && P > npts_global[d] / 2 + 1)
-      return false;
-  }
-  return true;
-#else
-  (void)npts_global;
-  (void)P;
-  return false;
-#endif
 }
 
 /*******************************************************************************
@@ -244,14 +216,12 @@ bool fft_lib_use_mpi() {
   case FFT_LIB_FFTW:
     return fft_fftw_lib_use_mpi();
   case FFT_LIB_GPU:
-    return fft_lib_use_cufftmp;
+    return fft_gpu_cufftmp_is_initialized();
   default:
     cp_assert(0 && "Unknown FFT library.");
     return false;
   }
 }
-
-bool fft_lib_uses_cufftmp() { return fft_lib_use_cufftmp; }
 
 /*******************************************************************************
  * \brief Whether the device-resident GPU driver is the active FFT driver.
@@ -1349,9 +1319,13 @@ int fft_2d_distributed_sizes(const int npts_global[2], const int number_of_ffts,
                                          local_n0, local_n0_start, local_n1,
                                          local_n1_start);
   } else if (fft_lib_choice == FFT_LIB_GPU) {
-    return fft_cufftmp_mpi_2d_distributed_sizes(npts_global, number_of_ffts, comm,
-                                            local_n0, local_n0_start, local_n1,
-                                            local_n1_start);
+    if (!fft_lib_use_mpi()) {
+      cp_assert(0 && "Distributed FFT not available.");
+      return -1;
+    }
+    return fft_cufftmp_mpi_2d_distributed_sizes(npts_global, number_of_ffts,
+                                                comm, local_n0, local_n0_start,
+                                                local_n1, local_n1_start);
   } else {
     cp_assert(0 && "Unknown FFT library.");
     return -1;
@@ -1372,6 +1346,10 @@ int fft_2d_distributed_sizes_r2c(const int npts_global[2],
                                              local_n0, local_n0_start, local_n1,
                                              local_n1_start);
   } else if (fft_lib_choice == FFT_LIB_GPU) {
+    if (!fft_lib_use_mpi()) {
+      cp_assert(0 && "Distributed FFT not available.");
+      return -1;
+    }
     return fft_cufftmp_mpi_2d_distributed_sizes_r2c(
         npts_global, number_of_ffts, comm, local_n0, local_n0_start, local_n1,
         local_n1_start);
@@ -1392,9 +1370,13 @@ int fft_3d_distributed_sizes(const int npts_global[3], const cp_mpi_comm_t comm,
     return fft_fftw_3d_distributed_sizes(
         npts_global, comm, local_n2, local_n2_start, local_n1, local_n1_start);
   } else if (fft_lib_choice == FFT_LIB_GPU) {
+    if (!fft_lib_use_mpi()) {
+      cp_assert(0 && "Distributed FFT not available.");
+      return -1;
+    }
     return fft_cufftmp_mpi_3d_distributed_sizes(npts_global, comm, local_n2,
-                                            local_n2_start, local_n1,
-                                            local_n1_start);
+                                                local_n2_start, local_n1,
+                                                local_n1_start);
   } else {
     cp_assert(0 && "Unknown FFT library.");
     return -1;
@@ -1413,6 +1395,10 @@ int fft_3d_distributed_sizes_r2c(const int npts_global[3],
     return fft_fftw_3d_distributed_sizes_r2c(
         npts_global, comm, local_n0, local_n0_start, local_n1, local_n1_start);
   } else if (fft_lib_choice == FFT_LIB_GPU) {
+    if (!fft_lib_use_mpi()) {
+      cp_assert(0 && "Distributed FFT not available.");
+      return -1;
+    }
     return fft_cufftmp_mpi_3d_distributed_sizes_r2c(
         npts_global, comm, local_n0, local_n0_start, local_n1, local_n1_start);
   } else {

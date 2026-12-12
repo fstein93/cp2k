@@ -380,9 +380,9 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
       calloc(2 * my_fft_grid->proc_grid[0], sizeof(int));
 
   bool cufftmp_layout_ok = true;
-  if (fft_lib_uses_cufftmp()) {
+  if (fft_lib_use_gpu_driver() && fft_lib_use_mpi()) {
     cufftmp_layout_ok =
-        fft_lib_cufftmp_supported(my_fft_grid->npts_global,
+        fft_gpu_cufftmp_supported(my_fft_grid->npts_global,
                                   cp_mpi_comm_size(my_fft_grid->comm));
   }
 

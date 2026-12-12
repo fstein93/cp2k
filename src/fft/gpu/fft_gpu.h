@@ -12,13 +12,23 @@
  * \brief Initializes the fft_gpu library.
  * \author Ole Schuett
  ******************************************************************************/
-void fft_gpu_init(void);
+int fft_gpu_init(const bool use_mpi);
 
 /*******************************************************************************
  * \brief Releases resources held by the fft_gpu library.
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_finalize(void);
+
+/*******************************************************************************
+ * \brief Whether the current grid size is supported by cuFFTMp.
+ ******************************************************************************/
+bool fft_gpu_cufftmp_supported(const int npts_global[3], int P);
+
+/*******************************************************************************
+ * \brief Whether the cuFFTMp backend is initialized by the GPU backend.
+ ******************************************************************************/
+bool fft_gpu_cufftmp_is_initialized(void);
 
 /*******************************************************************************
  * \brief Checks size of device buffers and re-allocates them if necessary.
