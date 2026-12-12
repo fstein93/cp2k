@@ -25,10 +25,6 @@
 
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 #define FFT_STREAM ((offloadStream_t)fft_stream)
-#define FFT_H2D(dst, src, size)                                                \
-  offloadMemcpyAsyncHtoD((dst), (src), (size), FFT_STREAM)
-#define FFT_D2H(dst, src, size)                                                \
-  offloadMemcpyAsyncDtoH((dst), (src), (size), FFT_STREAM)
 
 
 static inline void reorder_gather_index(const double complex *src,
@@ -763,25 +759,30 @@ static void ray_bw_c2c_2d_device_d2d(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, dev_in, dout, fft_stream);
   double complex *dtmp = (dout == d1) ? d2 : d1;
-  if (fft_sizes_rs[2] == 1)
-    fft_gpu_launch_transpose_2d((const double *)dout, (double *)dtmp,
-                                fft_sizes_rs[0], fft_sizes_rs[1],
-                                fft_sizes_rs[0], fft_sizes_rs[1], 2,
-                                FFT_STREAM);
-  else
-    fft_gpu_launch_transpose_2d_block(
-        (const double *)dout, (double *)dtmp, fft_sizes_rs[0],
-        fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
-        fft_sizes_rs[1], fft_sizes_rs[2], 2, FFT_STREAM);
   if (is_complex) {
-    offloadMemcpyAsyncDtoD(grid_rs, dtmp,
-                           (size_t)rs_vol * sizeof(double complex),
-                           (offloadStream_t)fft_stream);
+    if (fft_sizes_rs[2] == 1)
+      fft_gpu_launch_transpose_2d((const double *)dout, (double *)grid_rs,
+                                  fft_sizes_rs[0], fft_sizes_rs[1],
+                                  fft_sizes_rs[0], fft_sizes_rs[1], 2,
+                                  FFT_STREAM);
+    else
+      fft_gpu_launch_transpose_2d_block(
+          (const double *)dout, (double *)grid_rs, fft_sizes_rs[0],
+          fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
+          fft_sizes_rs[1], fft_sizes_rs[2], 2, FFT_STREAM);
   } else {
-    fft_gpu_launch_complex_to_real((const double *)dtmp, (double *)dout, rs_vol,
-                                   FFT_STREAM);
-    offloadMemcpyAsyncDtoD(grid_rs, dout, (size_t)rs_vol * sizeof(double),
-                           (offloadStream_t)fft_stream);
+    if (fft_sizes_rs[2] == 1)
+      fft_gpu_launch_transpose_2d((const double *)dout, (double *)dtmp,
+                                  fft_sizes_rs[0], fft_sizes_rs[1],
+                                  fft_sizes_rs[0], fft_sizes_rs[1], 2,
+                                  FFT_STREAM);
+    else
+      fft_gpu_launch_transpose_2d_block(
+          (const double *)dout, (double *)dtmp, fft_sizes_rs[0],
+          fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
+          fft_sizes_rs[1], fft_sizes_rs[2], 2, FFT_STREAM);
+    fft_gpu_launch_complex_to_real((const double *)dtmp, (double *)grid_rs,
+                                   rs_vol, FFT_STREAM);
   }
   fft_stop_timer(fft_timer_handle);
 }
@@ -3118,11 +3119,8 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
 
     fft_gpu_3d_local_device(true, npts_global, 1, false, false, din,
                             gb_dev_2, stream);
-    reorder_gather_index(gb_dev_2, gb_dev_1, index_to_ray, npts_gs_local,
+    reorder_gather_index(gb_dev_2, grid_gs, index_to_ray, npts_gs_local,
                          scaling_factor, false, stream);
-    offloadMemcpyAsyncDtoD(grid_gs, gb_dev_1,
-                           (size_t)npts_gs_local * sizeof(double complex),
-                           (offloadStream_t)stream);
   }
 
   fft_stop_timer(handle2);
@@ -3987,11 +3985,8 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
       fft_gpu_3d_local_device(false, npts_global, 1, false, false, gb_dev_2,
                               gb_dev_1, stream);
       fft_gpu_launch_complex_to_real(
-          (const double *)gb_dev_1, (double *)gb_dev_2,
+          (const double *)gb_dev_1, (double *)grid_rs,
           product3(fft_sizes_rs), (offloadStream_t)stream);
-      offloadMemcpyAsyncDtoD(grid_rs, gb_dev_2,
-                             (size_t)product3(fft_sizes_rs) * sizeof(double),
-                             (offloadStream_t)stream);
     }
   }
 

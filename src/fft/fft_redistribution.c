@@ -941,8 +941,6 @@ void collect_xy_and_distribute_z_ray_comm_device(
 
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 #define FFT_STREAM ((offloadStream_t)stream_in)
-#define FFT_D2D_MEMCPY(dst, src, size)                                         \
-  offloadMemcpyAsyncDtoD((dst), (src), (size), FFT_STREAM)
 #define FFT_D2D_MEMCPY2D(dst, dpitch, src, spitch, width, height)              \
   offloadMemcpy2DAsyncDtoD((dst), (dpitch), (src), (spitch), (width),          \
                            (height), FFT_STREAM)
@@ -950,7 +948,6 @@ void collect_xy_and_distribute_z_ray_comm_device(
   offloadMemsetAsync((ptr), (val), (size), FFT_STREAM)
 #else
 #define FFT_STREAM NULL
-#define FFT_D2D_MEMCPY memcpy
 #define FFT_D2D_MEMCPY2D(dst, dpitch, src, spitch, width, height)              \
   do {                                                                         \
     for (size_t _row = 0; _row < (height); _row++) {                           \

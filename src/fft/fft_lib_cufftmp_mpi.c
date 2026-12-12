@@ -92,8 +92,6 @@ typedef struct {
   /* Reusable staging buffer and device descriptor (step 2). */
   char *ro;
   size_t ro_size;
-  cudaLibXtDesc *desc;
-  cufftXtSubFormat desc_format;
   int *dev_map;
   size_t dev_map_elems;
 } cufftmp_plan_entry;
@@ -268,8 +266,6 @@ cufftmp_get_plan(const int rank, const int npts_global[3],
   cufftmp_plan_entry *e = &plan_cache[cache_oldest];
   cache_oldest = (cache_oldest + 1) % CUFFTMP_CACHE_SIZE;
   if (e->used) {
-    if (e->desc != NULL)
-      cufftXtFree(e->desc);
     if (e->ro != NULL)
       offload_host_free(e->ro);
     if (e->dev_map != NULL)
@@ -559,8 +555,6 @@ int fft_cufftmp_mpi_init_lib(void) {
 void fft_cufftmp_mpi_finalize_lib(void) {
   for (int i = 0; i < CUFFTMP_CACHE_SIZE; i++) {
     if (plan_cache[i].used) {
-      if (plan_cache[i].desc != NULL)
-        cufftXtFree(plan_cache[i].desc);
       if (plan_cache[i].ro != NULL)
         offload_host_free(plan_cache[i].ro);
       if (plan_cache[i].dev_map != NULL)
