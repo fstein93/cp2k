@@ -268,7 +268,9 @@ bool fft_lib_has_guru_interface() {
   case FFT_LIB_FFTW:
     return fft_fftw_lib_has_guru_interface();
   case FFT_LIB_GPU:
-    return fft_lib_use_cufftmp ? fft_fftw_lib_has_guru_interface() : false;
+    /* The GPU backend provides no Guru interface; callers must use the
+     * explicit local/distributed GPU routines instead. */
+    return false;
   default:
     cp_assert(0 && "Unknown FFT library.");
     return false;
@@ -727,8 +729,7 @@ void fft_register_guru(const bool dir, const int rank, const fft_iodim *dims,
                            number_of_threads, grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_fftw_register_guru(dir, rank, dims, howmany_rank, howmany_dims,
-                           number_of_threads, grid_in, grid_out);
+    cp_assert(0 && "Guru interface not available for GPU backend.");
     break;
   default:
     cp_assert(0 && "Unknown FFT library.");
@@ -759,8 +760,7 @@ void fft_register_guru_r2c(int rank, const fft_iodim *dims, int howmany_rank,
                                number_of_threads, grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_fftw_register_r2c_guru(rank, dims, howmany_rank, howmany_dims,
-                               number_of_threads, grid_in, grid_out);
+    cp_assert(0 && "Guru interface not available for GPU backend.");
     break;
   default:
     cp_assert(0 && "Unknown FFT library.");
@@ -791,8 +791,7 @@ void fft_register_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
                                number_of_threads, grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_fftw_register_c2r_guru(rank, dims, howmany_rank, howmany_dims,
-                               number_of_threads, grid_in, grid_out);
+    cp_assert(0 && "Guru interface not available for GPU backend.");
     break;
   default:
     cp_assert(0 && "Unknown FFT library.");
@@ -1268,8 +1267,7 @@ void fft_guru(const bool dir, int rank, const fft_iodim *dims, int howmany_rank,
                   number_of_threads, grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_fftw_guru(dir, rank, dims, howmany_rank, howmany_dims,
-                  number_of_threads, grid_in, grid_out);
+    cp_assert(0 && "Guru interface not available for GPU backend.");
     break;
   default:
     cp_assert(0 && "Unknown FFT library.");
@@ -1299,8 +1297,7 @@ void fft_guru_r2c(int rank, const fft_iodim *dims, int howmany_rank,
                       grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_fftw_guru_r2c(rank, dims, howmany_rank, howmany_dims, number_of_threads,
-                      grid_in, grid_out);
+    cp_assert(0 && "Guru interface not available for GPU backend.");
     break;
   default:
     cp_assert(0 && "Unknown FFT library.");
@@ -1330,8 +1327,7 @@ void fft_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
                       grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_fftw_guru_c2r(rank, dims, howmany_rank, howmany_dims, number_of_threads,
-                      grid_in, grid_out);
+    cp_assert(0 && "Guru interface not available for GPU backend.");
     break;
   default:
     cp_assert(0 && "Unknown FFT library.");
