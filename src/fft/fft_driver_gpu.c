@@ -121,10 +121,7 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_gpu_blocked");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_register_3d_gpu_blocked");
 
   (void)sub_comm;
 
@@ -248,10 +245,7 @@ void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
                                      int (*proc2local_gs)[3][2],
                                      cp_mpi_comm_t comm,
                                      const cp_mpi_comm_t sub_comm[2]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_gpu_r2c_blocked");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_register_3d_gpu_r2c_blocked");
 
   (void)sub_comm;
 
@@ -399,10 +393,7 @@ void fft_register_3d_gpu_ray(const int npts_global[3],
                              int (*proc2local_ms)[3][2], int *rays_per_process,
                              cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_gpu_ray");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_register_3d_gpu_ray");
 
   (void)sub_comm;
 
@@ -524,10 +515,7 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int *rays_per_process, cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d_gpu_r2c_ray");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_register_3d_gpu_r2c_ray");
 
   (void)sub_comm;
 
@@ -741,10 +729,7 @@ static void ray_bw_c2c_2d_device_d2d(
     const double complex *dev_in, bool is_complex, const int fft_sizes_rs[3],
     const int npts_global[3], int number_of_ffts, const cp_mpi_comm_t sub_comm,
     double complex *grid_rs, void *fft_stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_bw_c2c_2d_device_d2d");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("ray_bw_c2c_2d_device_d2d");
 
   const int rs_vol = (int)product3(fft_sizes_rs);
   int l0, l0s, l1, l1s;
@@ -806,15 +791,10 @@ void fft_3d_gpu_fw_blocked_device(const double complex *grid_rs,
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
       fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm)) &&
       (proc_grid[0] > 1 || proc_grid[1] > 1)) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_b");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_b_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_fw_b");
+  const int handle2 = fft_timer_start("3d_fw_b_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1021,15 +1001,10 @@ void fft_3d_gpu_fw_blocked_device(const double complex *grid_rs,
     return;
   }
 
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_b");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_b_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_fw_b");
+  const int handle2 = fft_timer_start("3d_fw_b_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1314,15 +1289,10 @@ void fft_3d_gpu_fw_r2c_blocked_device(
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
       fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm)) &&
       proc_grid[0] > 1) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_b");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_b_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_fw_r2c_b");
+  const int handle2 = fft_timer_start("3d_fw_r2c_b_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1446,15 +1416,10 @@ void fft_3d_gpu_fw_r2c_blocked_device(
     return;
   }
 
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_b");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_b_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_fw_r2c_b");
+  const int handle2 = fft_timer_start("3d_fw_r2c_b_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1760,15 +1725,10 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
       fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm)) &&
       (proc_grid[0] > 1 || proc_grid[1] > 1)) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_b");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_b_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_bw_b");
+  const int handle2 = fft_timer_start("3d_bw_b_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1955,15 +1915,10 @@ void fft_3d_gpu_bw_blocked_device(const double complex *grid_gs,
     return;
   }
 
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_b");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_b_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_bw_b");
+  const int handle2 = fft_timer_start("3d_bw_b_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -2238,15 +2193,10 @@ void fft_3d_gpu_bw_c2r_blocked_device(
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
       fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm)) &&
       proc_grid[0] > 1) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_b");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_b_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_bw_c2r_b");
+  const int handle2 = fft_timer_start("3d_bw_c2r_b_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -2355,15 +2305,10 @@ void fft_3d_gpu_bw_c2r_blocked_device(
     return;
   }
 
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_b");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_b_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_bw_c2r_b");
+  const int handle2 = fft_timer_start("3d_bw_c2r_b_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -2567,10 +2512,7 @@ static void ray_fw_c2c_2d_device_resident(
     double complex *dev_out, const int fft_sizes_rs[3],
     const int npts_global[3], int number_of_ffts,
     const cp_mpi_comm_t sub_comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_fw_c2c_2d_dev_res");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("ray_fw_c2c_2d_dev_res");
   void *fft_stream = stream;
 
   if (fft_sizes_rs[2] == 1)
@@ -2596,10 +2538,7 @@ static void ray_fw_r2c_2d_device_resident(
     double complex *dev_out, const int fft_sizes_rs[3],
     const int npts_global[3], const int npts_global_gspace[3],
     int number_of_ffts, const cp_mpi_comm_t sub_comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_fw_r2c_2d_dev_res");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("ray_fw_r2c_2d_dev_res");
   void *fft_stream = stream;
 
   const int gspace0 = npts_global_gspace[0];
@@ -2626,10 +2565,7 @@ static void ray_bw_c2c_2d_device_resident(
     double complex *dev_out, const int fft_sizes_rs[3],
     const int npts_global[3], int number_of_ffts,
     const cp_mpi_comm_t sub_comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_bw_c2c_2d_dev_res");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("ray_bw_c2c_2d_dev_res");
   void *fft_stream = stream;
 
   fft_cufftmp_mpi_2d_distributed_device(
@@ -2655,10 +2591,7 @@ static void ray_bw_c2r_2d_device_resident(
     double complex *dev_out, const int fft_sizes_rs[3],
     const int npts_global[3], const int npts_global_gspace[3],
     int number_of_ffts, const cp_mpi_comm_t sub_comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "ray_bw_c2r_2d_dev_res");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("ray_bw_c2r_2d_dev_res");
   void *fft_stream = stream;
 
   const int gspace0 = npts_global_gspace[0];
@@ -2766,15 +2699,10 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
                        const cp_mpi_comm_t sub_comm[2], void *stream) {
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
       fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_fw_r");
+  const int handle2 = fft_timer_start("3d_fw_r_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -2930,15 +2858,10 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
     return;
   }
 
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_fw_r");
+  const int handle2 = fft_timer_start("3d_fw_r_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -3184,15 +3107,10 @@ void fft_3d_gpu_fw_r2c_ray_device(
 
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
       fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_r_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_fw_r2c_r");
+  const int handle2 = fft_timer_start("3d_fw_r2c_r_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -3375,15 +3293,10 @@ void fft_3d_gpu_fw_r2c_ray_device(
     return;
   }
 
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_fw_r2c_r_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_fw_r2c_r");
+  const int handle2 = fft_timer_start("3d_fw_r2c_r_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -3625,15 +3538,10 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
                        const cp_mpi_comm_t sub_comm[2], void *stream) {
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
       fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_r_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_bw_r");
+  const int handle2 = fft_timer_start("3d_bw_r_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -3797,15 +3705,10 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
     return;
   }
 
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_r_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_bw_r");
+  const int handle2 = fft_timer_start("3d_bw_r_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -4066,15 +3969,10 @@ void fft_3d_gpu_bw_c2r_ray_device(
     const cp_mpi_comm_t sub_comm[2], void *stream) {
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
       fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_r_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_bw_c2r_r");
+  const int handle2 = fft_timer_start("3d_bw_c2r_r_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -4280,15 +4178,10 @@ void fft_3d_gpu_bw_c2r_ray_device(
     return;
   }
 
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_bw_c2r_r_%i_%i_%i_%i",
+  const int handle = fft_timer_start("3d_bw_c2r_r");
+  const int handle2 = fft_timer_start("3d_bw_c2r_r_%i_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2],
            cp_mpi_comm_size(comm));
-  const int handle2 = fft_start_timer(routine_name);
 
   const int my_process = cp_mpi_comm_rank(comm);
 

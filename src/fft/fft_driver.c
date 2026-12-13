@@ -13,23 +13,10 @@
 
 #include "../base/cp_assert.h"
 #include <math.h>
-#include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/*******************************************************************************
- * \brief Start an FFT timer from a printf-style label.
- ******************************************************************************/
-static int fft_timer_start(const char *format, ...) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  va_list arguments;
-  va_start(arguments, format);
-  vsnprintf(routine_name, sizeof(routine_name), format, arguments);
-  va_end(arguments);
-  return fft_start_timer(routine_name);
-}
 
 /*******************************************************************************
  * \brief Fill the missing half of the z=0 plane with conjugate mirrors.

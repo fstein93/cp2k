@@ -42,6 +42,11 @@ void fft_finalize_timer();
 int fft_start_timer(const char *routine_name);
 
 /*******************************************************************************
+ * \brief Start a timing section from a printf-style label.
+ ******************************************************************************/
+int fft_timer_start(const char *format, ...);
+
+/*******************************************************************************
  * \brief Stop a timing.
  * \author Frederick Stein
  ******************************************************************************/

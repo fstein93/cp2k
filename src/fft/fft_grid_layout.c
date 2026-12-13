@@ -247,10 +247,7 @@ static void sort_pairs_radix(double_index_pair *a, double_index_pair *scratch,
 }
 
 static void sort_g_vectors(fft_grid_layout *my_fft_grid) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "sort_g_vectors");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("sort_g_vectors");
 
   cp_assert(my_fft_grid != NULL);
   cp_assert(my_fft_grid->npts_gs_local >= 0);
@@ -303,10 +300,7 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
   if (fft_grid == NULL) {
     return;
   }
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "free_grid_layout");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("free_grid_layout");
   if (fft_grid != NULL) {
     cp_assert((fft_grid->ref_counter) > 0);
     fft_grid->ref_counter--;
@@ -359,10 +353,7 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
 
 static void setup_proc2local(fft_grid_layout *my_fft_grid,
                       const int *external_local_bounds) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "setup_proc2local");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("setup_proc2local");
 
   const int number_of_processes = cp_mpi_comm_size(my_fft_grid->comm);
   const int my_process = cp_mpi_comm_rank(my_fft_grid->comm);
@@ -735,10 +726,7 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
  * \author Frederick Stein
  ******************************************************************************/
 static void fft_register_3d(const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_register_3d");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_register_3d");
 
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -809,10 +797,7 @@ static void fft_register_3d(const fft_grid_layout *grid_layout) {
 static void fft_choose_proc_grid(const int number_of_processes,
                           const int npts_global[3], const int *pgrid_guess,
                           int proc_grid[2]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_choose_proc_grid");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_choose_proc_grid");
 
   proc_grid[0] = -1;
   proc_grid[1] = -1;
@@ -861,10 +846,7 @@ static void fft_choose_proc_grid(const int number_of_processes,
  * \brief Convert a layout into the ray distribution using caller data.
  ******************************************************************************/
 static void build_yz_to_process(fft_grid_layout *g) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "build_yz_to_process");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("build_yz_to_process");
 
   const int nz = g->npts_global[0];
   const int ny = g->npts_global[1];
@@ -890,10 +872,7 @@ static void build_yz_to_process(fft_grid_layout *g) {
 }
 
 static void build_final_yzp(fft_grid_layout *g) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "build_final_yzp");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("build_final_yzp");
 
   const int nz = g->npts_global[0];
   const int ny = g->npts_global[1];
@@ -942,10 +921,7 @@ static void build_final_yzp(fft_grid_layout *g) {
 }
 
 static void update_buffer_size_from_redistribution(fft_grid_layout *g) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "update_buffer_size_from_redistribution");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("update_buffer_size_from_redistribution");
 
   if (g == NULL || g->redistribution == NULL)
     { fft_stop_timer(fft_timer_handle); return; }
@@ -980,10 +956,7 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
                                                  const double *gsquared,
                                                  const bool register_plans,
                                                  const bool sort_input) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_enable_ray_distribution_internal");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_enable_ray_distribution_internal");
 
   cp_assert(g != NULL);
   cp_assert(xy_to_process != NULL);
@@ -1170,10 +1143,7 @@ int grid_enable_ray_distribution(fft_grid_layout *g, const int *xy_to_process,
  * \brief Prepare a provisional ray-to-process map without building ray plans.
  ******************************************************************************/
 static void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_prepare_ray_mapping");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_prepare_ray_mapping");
 
   cp_assert(g != NULL);
   const int number_of_processes = cp_mpi_comm_size(g->comm);
@@ -1329,10 +1299,7 @@ int grid_get_npts_gs_local(const fft_grid_layout *g) {
 
 static void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
                            int *index_to_fft) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_index_to_fft");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_index_to_fft");
 
   cp_assert(g != NULL && g_hat != NULL && index_to_fft != NULL);
   const int nx = g->npts_global[2];
@@ -1386,10 +1353,7 @@ void grid_get_local_index_to_ref_grid(fft_grid_layout *g,
                                       const fft_grid_layout *ref,
                                       const int *g_hat, const int *ref_g_hat,
                                       int *local_index_to_ref_grid) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_local_index_to_ref_grid");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_local_index_to_ref_grid");
 
   cp_assert(g != NULL && ref != NULL && g_hat != NULL && ref_g_hat != NULL &&
             local_index_to_ref_grid != NULL);
@@ -1454,10 +1418,7 @@ void grid_get_local_index_to_ref_grid(fft_grid_layout *g,
  * \author Frederick Stein
  ******************************************************************************/
 void grid_get_g_hat(const fft_grid_layout *g, int *g_hat) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_g_hat");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_g_hat");
 
   cp_assert(g != NULL && g_hat != NULL);
   // In the C layout npts_global and index_to_g are stored in (z, y, x) order.
@@ -1501,10 +1462,7 @@ void grid_get_g_hat(const fft_grid_layout *g, int *g_hat) {
 static void grid_compute_g_vectors(const int *g_hat, const int ng,
                             const double *h_inv, double *g_out,
                             double *gsquared_out) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_compute_g_vectors");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_compute_g_vectors");
 
   cp_assert(g_hat != NULL && h_inv != NULL && g_out != NULL);
   const double twopi = 2.0 * acos(-1.0);
@@ -1543,10 +1501,7 @@ static void grid_compute_g_vectors(const int *g_hat, const int ng,
  ******************************************************************************/
 static void grid_get_local_ghatmap(const int *g_hat, const int ng, const int nmaps,
                             const int npts[3], int *ghatmap) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_local_ghatmap");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_local_ghatmap");
 
   cp_assert(g_hat != NULL && ghatmap != NULL);
   const int nx = npts[0];
@@ -1595,10 +1550,7 @@ static long z0_cart_index(const int bounds[3][2], const bool swap,
  * (distributed half-space layouts) are skipped here.
  ******************************************************************************/
 static void build_z0_mirror_maps(fft_grid_layout *g) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "build_z0_mirror_maps");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("build_z0_mirror_maps");
 
   cp_assert(g != NULL);
   free(g->gspace.index_to_cart_z0);
@@ -1704,10 +1656,7 @@ static void build_z0_mirror_maps(fft_grid_layout *g) {
 }
 
 int grid_generate_local_g_space(fft_grid_layout *g) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_generate_local_g_space");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_generate_local_g_space");
 
   cp_assert(g != NULL);
   cp_assert(!g->ray_distribution);
@@ -1852,10 +1801,7 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
 }
 
 static int grid_generate_g_space(fft_grid_layout *g) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_generate_g_space");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_generate_g_space");
 
   cp_assert(g != NULL);
   g->props.z0_halfplane = false;
@@ -1944,10 +1890,7 @@ void grid_set_spherical(fft_grid_layout *g, const bool spherical) {
 void grid_create_local_layout(fft_grid_layout **fft_grid,
                               const cp_mpi_comm_t comm,
                               const int npts_global[3]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_create_local_layout");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_create_local_layout");
 
   cp_assert(fft_grid != NULL);
   fft_grid_layout *g = calloc(1, sizeof(fft_grid_layout));
@@ -1979,10 +1922,7 @@ void grid_create_local_layout(fft_grid_layout **fft_grid,
 
 void grid_create_extended_copy(fft_grid_layout **fft_grid,
                                const fft_grid_layout *fft_grid_ref) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_create_extended_copy");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_create_extended_copy");
 
   cp_assert(fft_grid != NULL && fft_grid_ref != NULL);
   fft_grid_layout *g = calloc(1, sizeof(fft_grid_layout));
@@ -2052,10 +1992,7 @@ static void grid_create_fft_grid_layout_internal(
     const int *external_local_bounds, const int blocked_policy,
     const bool decide_ray, const bool use_ray_distribution,
     const bool fft_usage) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "create_grid_layout");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("create_grid_layout");
   fft_grid_layout *my_fft_grid = NULL;
   if (*fft_grid != NULL) {
     my_fft_grid = *fft_grid;
@@ -2576,10 +2513,7 @@ void grid_create_fft_grid_layout(
     const int npts_global[3], const double hmat[3][3], const bool use_halfspace,
     const double cutoff, const int *pgrid_guess,
     const int *external_local_bounds, const bool use_ray_distribution) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_create_fft_grid_layout");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_create_fft_grid_layout");
 
   grid_create_fft_grid_layout_internal(
       fft_grid, comm, npts_global, hmat, use_halfspace, false, cutoff,
@@ -2594,10 +2528,7 @@ void grid_create_fft_grid_layout_ex(
     const bool spherical, const double cutoff, const int rs_dims[2],
     const int *external_local_bounds,
     const int blocked_policy, const fft_grid_layout *ref, const bool fft_usage) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_create_fft_grid_layout_ex");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_create_fft_grid_layout_ex");
 
   const int number_of_processes = cp_mpi_comm_size(comm);
 
@@ -2635,10 +2566,7 @@ void grid_create_fft_grid_layout_from_reference(
     fft_grid_layout **fft_grid, const int npts_global[3], const double cutoff,
     const int *external_local_bounds, const fft_grid_layout *fft_grid_ref,
     const bool use_ray_distribution) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "create_grid_layout_from_ref");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("create_grid_layout_from_ref");
   cp_assert(
       fft_grid_ref != NULL &&
       "Grid creation from reference grid requires a valid reference grid!");
@@ -3038,10 +2966,7 @@ void grid_create_fft_grid_layout_from_reference(
  ******************************************************************************/
 void grid_update_cell_info(fft_grid_layout *fft_grid,
                            const double dh_inv[3][3]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_update_cell_info");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_update_cell_info");
 
   cp_assert(fft_grid != NULL);
   for (int dir = 0; dir < 3; dir++)
@@ -3058,10 +2983,7 @@ void grid_update_cell_info(fft_grid_layout *fft_grid,
 void grid_set_cell_info_from_hmat(fft_grid_layout *fft_grid,
                                   const double hmat[3][3],
                                   const double h_inv[3][3], double cell_deth) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_set_cell_info_from_hmat");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_set_cell_info_from_hmat");
 
   cp_assert(fft_grid != NULL);
   fft_cell_info *ci = &fft_grid->cell_info;
@@ -3103,10 +3025,7 @@ void grid_set_cell_info_from_hmat(fft_grid_layout *fft_grid,
 void grid_get_cell_info(const fft_grid_layout *fft_grid, double *volume,
                         double *dvolume, double *dr, double *dh,
                         double *dh_inv, bool *orthorhombic) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_cell_info");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_cell_info");
 
   cp_assert(fft_grid != NULL);
   const fft_cell_info *ci = &fft_grid->cell_info;
@@ -3131,10 +3050,7 @@ void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
                    int npts_gspace[3], bool *use_halfspace, bool *spherical,
                    double *cutoff, int proc_grid[2], bool *ray_distribution,
                    int *npts_gs_local, bool *have_g0, int *first_gne0) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_info");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_info");
 
   cp_assert(fft_grid != NULL);
   for (int dir = 0; dir < 3; dir++) {
@@ -3159,10 +3075,7 @@ void grid_get_info(const fft_grid_layout *fft_grid, int npts[3],
  * \brief Allocate and fill the C-owned g-space arrays.
  ******************************************************************************/
 void grid_materialize_g_arrays(fft_grid_layout *fft_grid) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_materialize_g_arrays");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_materialize_g_arrays");
 
   cp_assert(fft_grid != NULL);
   cp_assert(fft_grid->props.z0_halfplane ==
@@ -3190,10 +3103,7 @@ void grid_materialize_g_arrays(fft_grid_layout *fft_grid) {
  * \brief Update the cell and recompute the C-owned g-space arrays in place.
  ******************************************************************************/
 void grid_change_cell(fft_grid_layout *fft_grid, const double dh_inv[3][3]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_change_cell");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_change_cell");
 
   cp_assert(fft_grid != NULL);
   memcpy(fft_grid->fft.h_inv_fortran, dh_inv, 9 * sizeof(double));
@@ -3220,10 +3130,7 @@ void grid_get_g_arrays(fft_grid_layout *fft_grid, double **g, double **gsq,
  * \author Frederick Stein
  ******************************************************************************/
 void grid_materialize_ghatmap(fft_grid_layout *fft_grid, const int npts[3]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_materialize_ghatmap");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_materialize_ghatmap");
 
   cp_assert(fft_grid != NULL);
   if (!fft_grid->gspace.g_arrays_materialized)
@@ -3282,10 +3189,7 @@ int64_t grid_get_npts_local(const fft_grid_layout *fft_grid) {
 void fft_3d_fw_with_layout(const double complex *restrict grid_rs,
                            double complex *restrict grid_gs,
                            const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_3d_fw_with_layout");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_3d_fw_with_layout");
 
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
@@ -3343,10 +3247,7 @@ void fft_3d_fw_with_layout(const double complex *restrict grid_rs,
 void fft_3d_fw_with_layout_to_cart(const double complex *restrict grid_rs,
                                    double complex *restrict grid_gs,
                                    const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_3d_fw_with_layout_to_cart");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_3d_fw_with_layout_to_cart");
 
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
@@ -3382,10 +3283,7 @@ void fft_3d_fw_with_layout_to_cart(const double complex *restrict grid_rs,
 void fft_3d_fw_r2c_with_layout_to_cart(const double *restrict grid_rs,
                                        double complex *restrict grid_gs,
                                        const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_3d_fw_r2c_with_layout_to_cart");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_3d_fw_r2c_with_layout_to_cart");
 
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
@@ -3444,10 +3342,7 @@ void fft_3d_fw_r2c_with_layout_to_cart(const double *restrict grid_rs,
 void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
                                double complex *restrict grid_gs,
                                const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_3d_fw_r2c_with_layout");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_3d_fw_r2c_with_layout");
 
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
@@ -3562,10 +3457,7 @@ void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
 void fft_3d_bw_with_layout(const double complex *restrict grid_gs,
                            double complex *restrict grid_rs,
                            const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_3d_bw_with_layout");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_3d_bw_with_layout");
 
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
@@ -3623,10 +3515,7 @@ void fft_3d_bw_with_layout(const double complex *restrict grid_gs,
 void fft_3d_bw_with_layout_from_cart(const double complex *restrict grid_gs,
                                      double complex *restrict grid_rs,
                                      const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_3d_bw_with_layout_from_cart");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_3d_bw_with_layout_from_cart");
 
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
@@ -3663,10 +3552,7 @@ void fft_3d_bw_with_layout_from_cart(const double complex *restrict grid_gs,
 void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
                                double *restrict grid_rs,
                                const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_3d_bw_c2r_with_layout");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_3d_bw_c2r_with_layout");
 
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
@@ -3779,10 +3665,7 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
 void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
                                          double *restrict grid_rs,
                                          const fft_grid_layout *grid_layout) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "fft_3d_bw_c2r_with_layout_from_cart");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("fft_3d_bw_c2r_with_layout_from_cart");
 
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
@@ -4071,10 +3954,7 @@ static bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
  * \author Frederick Stein
  ******************************************************************************/
 static void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_distribute_g_space");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_distribute_g_space");
 
   cp_assert(g != NULL);
   if (is_local_mode) {
@@ -4105,10 +3985,7 @@ static void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode
  ******************************************************************************/
 void grid_get_pos_of_x(const fft_grid_layout *g, const int num_x,
                        int *pos_of_x) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_pos_of_x");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_pos_of_x");
 
   cp_assert(g != NULL && pos_of_x != NULL && num_x >= 0);
   const int np = cp_mpi_comm_size(g->comm);
@@ -4142,10 +4019,7 @@ void grid_get_pos_of_x(const fft_grid_layout *g, const int num_x,
  ******************************************************************************/
 void grid_get_g0_info(const fft_grid_layout *g, int *have_g0,
                       int *first_gne0) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_g0_info");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_g0_info");
 
   cp_assert(g != NULL && have_g0 != NULL && first_gne0 != NULL);
   *have_g0 = 0;
@@ -4168,10 +4042,7 @@ void grid_get_g0_info(const fft_grid_layout *g, int *have_g0,
  ******************************************************************************/
 void grid_get_ghatmap(const fft_grid_layout *g, const int *g_hat,
                       const int npts[3], const int nmaps, int *ghatmap) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "grid_get_ghatmap");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("grid_get_ghatmap");
 
   cp_assert(g != NULL && g_hat != NULL && ghatmap != NULL);
   const int ng = g->npts_gs_local;

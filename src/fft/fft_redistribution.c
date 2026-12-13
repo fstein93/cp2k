@@ -29,10 +29,7 @@
  * \author Frederick Stein
  ******************************************************************************/
 void cleanup_redistribution(fft_redistribution_t *redistribution) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "cleanup_redistribution");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("cleanup_redistribution");
 
   free(redistribution->displacements_xy_x);
   free(redistribution->displacements_xy_y);
@@ -64,10 +61,7 @@ void prepare_redistribution(
     int (*proc2local_y_rs)[2], int (*proc2local_y_gs)[2],
     int (*proc2local_z_rs)[2], int *rays_per_process, int (*ray_to_xy)[2],
     const cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "prepare_redistribution");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("prepare_redistribution");
 
 
   cp_assert(redistribution != NULL);
@@ -304,10 +298,7 @@ void prepare_redistribution(
 void collect_y_and_distribute_x_blocked_pack(
     double complex *restrict grid, double complex *restrict grid_packed,
     const fft_redistribution_t *redistribution, int (*proc2local_x_ms)[2]) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_y_dist_x_b_pack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_y_dist_x_b_pack");
   const int number_of_processes = redistribution->process_grid[1];
 
   // Reorder the input data to enable MPI_alltoall
@@ -335,10 +326,7 @@ void collect_y_and_distribute_x_blocked_pack(
 void collect_y_and_distribute_x_blocked_comm(
     double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_y_dist_x_b_comm");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_y_dist_x_b_comm");
   cp_mpi_alltoallv_double_complex(grid, redistribution->counts_xy_x,
                                   redistribution->displacements_xy_x,
                                   transposed, redistribution->counts_xy_y,
@@ -353,10 +341,7 @@ void collect_y_and_distribute_x_blocked_comm(
 void collect_x_and_distribute_y_blocked_comm(
     double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_x_dist_y_b_comm");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_x_dist_y_b_comm");
 
   cp_mpi_alltoallv_double_complex(grid, redistribution->counts_xy_y,
                                   redistribution->displacements_xy_y,
@@ -373,10 +358,7 @@ void collect_x_and_distribute_y_blocked_comm(
 void collect_x_and_distribute_y_blocked_unpack(
     double complex *restrict grid_packed, double complex *restrict grid,
     const fft_redistribution_t *redistribution, int (*proc2local_x_ms)[2]) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_x_dist_y_b_unpack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_x_dist_y_b_unpack");
   const int number_of_processes = redistribution->process_grid[1];
 
   const int number_of_yz_pairs =
@@ -405,10 +387,7 @@ void collect_x_and_distribute_y_blocked_unpack(
 void collect_z_and_distribute_y_blocked_transpose_pack(
     double complex *restrict grid, double complex *restrict grid_packed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2]) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_y_bt_pack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_z_dist_y_bt_pack");
   const int number_of_processes = redistribution->process_grid[0];
 
   memset(grid_packed, 0,
@@ -445,10 +424,7 @@ void collect_z_and_distribute_y_blocked_transpose_pack(
 void collect_y_and_distribute_z_blocked_transpose_unpack(
     double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2]) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_y_dist_z_bt_unpack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_y_dist_z_bt_unpack");
   const int number_of_processes = redistribution->process_grid[0];
 
   #pragma omp parallel for
@@ -479,10 +455,7 @@ void collect_y_and_distribute_z_blocked_transpose_unpack(
 void collect_z_and_distribute_y_blocked_pack(
     double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2]) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_y_b_pack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_z_dist_y_b_pack");
   const int number_of_processes = redistribution->process_grid[0];
 
   memset(transposed, 0,
@@ -513,10 +486,7 @@ void collect_z_and_distribute_y_blocked_pack(
 void collect_z_and_distribute_y_blocked_comm(
     double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_y_b_comm");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_z_dist_y_b_comm");
 
   // Use collective MPI communication
   cp_mpi_alltoallv_double_complex(grid, redistribution->counts_yz_y,
@@ -534,10 +504,7 @@ void collect_z_and_distribute_y_blocked_comm(
 void collect_y_and_distribute_z_blocked_comm(
     double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_y_dist_z_b_comm");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_y_dist_z_b_comm");
 
   // Use collective MPI communication
   cp_mpi_alltoallv_double_complex(grid, redistribution->counts_yz_z,
@@ -555,10 +522,7 @@ void collect_y_and_distribute_z_blocked_comm(
 void collect_y_and_distribute_z_blocked_unpack(
     double complex *restrict grid_packed, double complex *restrict grid,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2]) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_y_dist_z_b");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_y_dist_z_b");
   const int number_of_processes = redistribution->process_grid[0];
 
   const int number_of_xz_pairs =
@@ -586,10 +550,7 @@ void collect_y_and_distribute_z_blocked_unpack(
 void collect_z_and_distribute_xy_ray_pack(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_r_pack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_z_dist_xy_r_pack");
 
   #pragma omp parallel for
   for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
@@ -616,10 +577,7 @@ void collect_z_and_distribute_xy_ray_comm(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_r_comm");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_z_dist_xy_r_comm");
 
   cp_mpi_alltoallv_double_complex(send_buffer, redistribution->counts_yz_ray_y,
                                   redistribution->displacements_yz_ray_y,
@@ -637,10 +595,7 @@ void collect_z_and_distribute_xy_ray_unpack(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
     const fft_redistribution_t *redistribution) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_r_unpack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_z_dist_xy_r_unpack");
 
   #pragma omp parallel for
   for (int ray_position = 0; ray_position < redistribution->rays_z;
@@ -661,10 +616,7 @@ void collect_z_and_distribute_xy_ray_unpack(
 void collect_xy_and_distribute_z_ray_pack(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_r_pack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_xy_dist_z_r_pack");
 
   #pragma omp parallel for
   for (int ray_position = 0; ray_position < redistribution->rays_z;
@@ -686,10 +638,7 @@ void collect_xy_and_distribute_z_ray_comm(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_r_comm");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_xy_dist_z_r_comm");
 
   cp_mpi_alltoallv_double_complex(send_buffer, redistribution->counts_yz_ray_z,
                                   redistribution->displacements_yz_ray_z,
@@ -707,10 +656,7 @@ void collect_xy_and_distribute_z_ray_unpack(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
     const fft_redistribution_t *redistribution) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_r_unpack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_xy_dist_z_r_unpack");
 
   #pragma omp parallel for
   for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
@@ -737,10 +683,7 @@ void collect_xy_and_distribute_z_ray_unpack(
 void collect_z_and_distribute_xy_ray_pack_transposed(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_rt_pack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_z_dist_xy_rt_pack");
 
   #pragma omp parallel for
   for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
@@ -766,10 +709,7 @@ void collect_xy_and_distribute_z_ray_unpack_transposed(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
     const fft_redistribution_t *redistribution) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_rt_unpack");
-  const int handle = fft_start_timer(routine_name);
+  const int handle = fft_timer_start("coll_xy_dist_z_rt_unpack");
 
   #pragma omp parallel for
   for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
@@ -794,10 +734,7 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
                  const int *recv_counts, const int *recv_displacements,
                  const int number_of_processes, const cp_mpi_comm_t comm,
                  void *stream_arg) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "staged_alltoallv");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("staged_alltoallv");
   (void)number_of_processes;
 #if defined(__USE_GPU_AWARE_MPI)
   if (cp_mpi_use_g2g()) {
@@ -841,10 +778,7 @@ void collect_y_and_distribute_x_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_y_and_distribute_x_blocked_comm_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_y_and_distribute_x_blocked_comm_device");
 
   staged_alltoallv(send_buffer, redistribution->counts_xy_x,
                    redistribution->displacements_xy_x, recv_buffer,
@@ -858,10 +792,7 @@ void collect_x_and_distribute_y_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_x_and_distribute_y_blocked_comm_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_x_and_distribute_y_blocked_comm_device");
 
   staged_alltoallv(send_buffer, redistribution->counts_xy_y,
                    redistribution->displacements_xy_y, recv_buffer,
@@ -875,10 +806,7 @@ void collect_z_and_distribute_y_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_z_and_distribute_y_blocked_comm_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_z_and_distribute_y_blocked_comm_device");
 
   staged_alltoallv(send_buffer, redistribution->counts_yz_y,
                    redistribution->displacements_yz_y, recv_buffer,
@@ -892,10 +820,7 @@ void collect_y_and_distribute_z_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_y_and_distribute_z_blocked_comm_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_y_and_distribute_z_blocked_comm_device");
 
   staged_alltoallv(send_buffer, redistribution->counts_yz_z,
                    redistribution->displacements_yz_z, recv_buffer,
@@ -909,10 +834,7 @@ void collect_z_and_distribute_xy_ray_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_z_and_distribute_xy_ray_comm_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_z_and_distribute_xy_ray_comm_device");
 
   staged_alltoallv(send_buffer, redistribution->counts_yz_ray_y,
                    redistribution->displacements_yz_ray_y, recv_buffer,
@@ -926,10 +848,7 @@ void collect_xy_and_distribute_z_ray_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
     const fft_redistribution_t *redistribution, const cp_mpi_comm_t comm, void *stream) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_xy_and_distribute_z_ray_comm_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_xy_and_distribute_z_ray_comm_device");
 
   staged_alltoallv(send_buffer, redistribution->counts_yz_ray_z,
                    redistribution->displacements_yz_ray_z, recv_buffer,
@@ -962,10 +881,7 @@ void collect_y_and_distribute_x_blocked_pack_device(
     const double complex *restrict grid, double complex *restrict grid_packed,
     const fft_redistribution_t *redistribution, int (*proc2local_x_ms)[2],
     void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_y_and_distribute_x_blocked_pack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_y_and_distribute_x_blocked_pack_device");
 
   const int number_of_processes = redistribution->process_grid[1];
   const int number_of_yz_pairs =
@@ -988,10 +904,7 @@ void collect_x_and_distribute_y_blocked_unpack_device(
     const double complex *restrict grid_packed, double complex *restrict grid,
     const fft_redistribution_t *redistribution, int (*proc2local_x_ms)[2],
     void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_x_and_distribute_y_blocked_unpack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_x_and_distribute_y_blocked_unpack_device");
 
   const int number_of_processes = redistribution->process_grid[1];
   const int number_of_yz_pairs =
@@ -1015,10 +928,7 @@ void collect_z_and_distribute_y_blocked_pack_device(
     const double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
     void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_z_and_distribute_y_blocked_pack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_z_and_distribute_y_blocked_pack_device");
 
   const int number_of_processes = redistribution->process_grid[0];
   const size_t element_size = sizeof(double complex);
@@ -1043,10 +953,7 @@ void collect_y_and_distribute_z_blocked_unpack_device(
     const double complex *restrict grid_packed, double complex *restrict grid,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
     void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_y_and_distribute_z_blocked_unpack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_y_and_distribute_z_blocked_unpack_device");
 
   const int number_of_processes = redistribution->process_grid[0];
   const int number_of_xz_pairs =
@@ -1069,10 +976,7 @@ void collect_z_and_distribute_y_blocked_transpose_pack_device(
     const double complex *restrict grid, double complex *restrict grid_packed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
     void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_z_and_distribute_y_blocked_transpose_pack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_z_and_distribute_y_blocked_transpose_pack_device");
 
   const int number_of_processes = redistribution->process_grid[0];
   const int my_size_x_gs = redistribution->my_size_x_gs;
@@ -1102,10 +1006,7 @@ void collect_y_and_distribute_z_blocked_transpose_unpack_device(
     const double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
     void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_y_and_distribute_z_blocked_transpose_unpack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_y_and_distribute_z_blocked_transpose_unpack_device");
 
   const int number_of_processes = redistribution->process_grid[0];
   const int my_size_x_gs = redistribution->my_size_x_gs;
@@ -1131,10 +1032,7 @@ void collect_y_and_distribute_z_blocked_transpose_unpack_device(
 void collect_z_and_distribute_xy_ray_pack_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_z_and_distribute_xy_ray_pack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_z_and_distribute_xy_ray_pack_device");
 
   const int number_of_xy =
       redistribution->my_size_x_gs * redistribution->npts_global_gspace[1];
@@ -1163,10 +1061,7 @@ void collect_z_and_distribute_xy_ray_unpack_device(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
     const fft_redistribution_t *redistribution, void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_z_and_distribute_xy_ray_unpack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_z_and_distribute_xy_ray_unpack_device");
 
   const int nsegments = redistribution->rays_z;
   if (nsegments <= 0)
@@ -1183,10 +1078,7 @@ void collect_z_and_distribute_xy_ray_unpack_device(
 void collect_xy_and_distribute_z_ray_pack_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_xy_and_distribute_z_ray_pack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_xy_and_distribute_z_ray_pack_device");
 
   const int nsegments = redistribution->rays_z;
   if (nsegments <= 0)
@@ -1203,10 +1095,7 @@ void collect_xy_and_distribute_z_ray_unpack_device(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
     const fft_redistribution_t *redistribution, void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "collect_xy_and_distribute_z_ray_unpack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("collect_xy_and_distribute_z_ray_unpack_device");
 
   const int number_of_xy =
       redistribution->my_size_x_gs * redistribution->npts_global_gspace[1];
@@ -1235,10 +1124,7 @@ void collect_xy_and_distribute_z_ray_unpack_device(
 void collect_z_and_distribute_xy_ray_pack_transposed_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "coll_z_dist_xy_rt_pack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("coll_z_dist_xy_rt_pack_device");
 
   const int nsegments = redistribution->ray_xy_segments_count;
   if (nsegments > 0) {
@@ -1255,10 +1141,7 @@ void collect_xy_and_distribute_z_ray_unpack_transposed_device(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
     const fft_redistribution_t *redistribution, void *stream_in) {
-  char fft_timer_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(fft_timer_name, 0, FFT_MAX_STRING_LENGTH + 1);
-  snprintf(fft_timer_name, FFT_MAX_STRING_LENGTH, "coll_xy_dist_z_rt_unpack_device");
-  const int fft_timer_handle = fft_start_timer(fft_timer_name);
+  const int fft_timer_handle = fft_timer_start("coll_xy_dist_z_rt_unpack_device");
 
   const int nsegments = redistribution->ray_xy_segments_count;
   if (nsegments > 0) {

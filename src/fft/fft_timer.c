@@ -393,6 +393,15 @@ int fft_start_timer(const char *routine_name) {
   return -1;
 }
 
+int fft_timer_start(const char *format, ...) {
+  char routine_name[FFT_MAX_STRING_LENGTH + 1];
+  va_list arguments;
+  va_start(arguments, format);
+  vsnprintf(routine_name, sizeof(routine_name), format, arguments);
+  va_end(arguments);
+  return fft_start_timer(routine_name);
+}
+
 /*******************************************************************************
  * \brief Stop a timing.
  * \note Thread-safe. Only the master-thread does something.
