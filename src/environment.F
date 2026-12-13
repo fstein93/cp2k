@@ -565,7 +565,6 @@ CONTAINS
                                                             project_name
       CHARACTER(LEN=default_string_length), &
          DIMENSION(:), POINTER                           :: trace_routines
-      LOGICAL :: l_fft_device_mpi
       INTEGER :: cpuid, cpuid_static, i_cholesky, i_dgemm, i_diag, i_fft, i_grid_backend, &
          iforce_eval, method_name_id, n_rep_val, nforce_eval, node_count, num_threads, &
          output_unit, print_level, trace_max, unit_nr
@@ -576,8 +575,8 @@ CONTAINS
          SReclaimable_avr, SReclaimable_max, SReclaimable_min
       INTEGER, DIMENSION(:), POINTER                     :: i_force_eval
       LOGICAL                                            :: ata, direct_explicit, do_echo_all_hosts, &
-                                                            explicit, flag, report_maxloc, trace, &
-                                                            trace_master
+                                                            explicit, flag, l_fft_device_mpi, &
+                                                            report_maxloc, trace, trace_master
       TYPE(cp_logger_type), POINTER                      :: logger
       TYPE(enumeration_type), POINTER                    :: enum1, enum2
       TYPE(keyword_type), POINTER                        :: keyword

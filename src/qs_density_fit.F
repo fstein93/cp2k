@@ -41,6 +41,7 @@ MODULE qs_density_fit
    USE cp_log_handling,                 ONLY: cp_get_default_logger,&
                                               cp_logger_get_default_unit_nr,&
                                               cp_logger_type
+   USE fft_api,                         ONLY: fft_grid_get_volume
    USE kinds,                           ONLY: dp
    USE message_passing,                 ONLY: mp_para_env_type
    USE parallel_gemm_api,               ONLY: parallel_gemm
@@ -62,10 +63,6 @@ MODULE qs_density_fit
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 

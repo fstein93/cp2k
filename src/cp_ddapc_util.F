@@ -31,6 +31,7 @@ MODULE cp_ddapc_util
                                               cp_logger_type
    USE cp_output_handling,              ONLY: cp_print_key_finished_output,&
                                               cp_print_key_unit_nr
+   USE fft_api,                         ONLY: fft_grid_get_volume
    USE input_constants,                 ONLY: do_full_density,&
                                               do_spin_density
    USE input_section_types,             ONLY: section_vals_get_subs_vals,&
@@ -56,10 +57,6 @@ MODULE cp_ddapc_util
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 

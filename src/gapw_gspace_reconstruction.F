@@ -20,6 +20,7 @@ MODULE gapw_gspace_reconstruction
    USE cp_log_handling,                 ONLY: cp_get_default_logger,&
                                               cp_logger_get_default_io_unit,&
                                               cp_logger_type
+   USE fft_api,                         ONLY: fft_grid_get_grid_span
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: pi
    USE memory_utilities,                ONLY: reallocate
@@ -53,7 +54,6 @@ MODULE gapw_gspace_reconstruction
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
    IMPLICIT NONE
 
    PRIVATE

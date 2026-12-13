@@ -13,6 +13,7 @@ MODULE gce_methods
 
    USE cp_control_types,                ONLY: dft_control_type,&
                                               pcc_control_type
+   USE fft_api,                         ONLY: fft_grid_get_dr_i
    USE kinds,                           ONLY: dp
    USE message_passing,                 ONLY: mp_para_env_type
    USE pw_methods,                      ONLY: pw_axpy,&
@@ -25,9 +26,6 @@ MODULE gce_methods
                                               pw_r3d_rs_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
-                      fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE

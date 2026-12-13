@@ -28,6 +28,7 @@ MODULE qmmm_image_charge
                                               cp_print_key_should_output,&
                                               cp_print_key_unit_nr
    USE eri_mme_integrate,               ONLY: eri_mme_2c_integrate
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE input_constants,                 ONLY: calc_always,&
                                               calc_once,&
                                               calc_once_done,&
@@ -68,10 +69,6 @@ MODULE qmmm_image_charge
    USE virial_types,                    ONLY: virial_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 

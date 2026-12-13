@@ -17,13 +17,11 @@ MODULE mm_collocate_potential
    USE cell_types,                      ONLY: cell_type
    USE cube_utils,                      ONLY: cube_info_type,&
                                               return_cube
+   USE fft_api,                         ONLY: fft_grid_get_dr
    USE kinds,                           ONLY: dp
    USE pw_types,                        ONLY: pw_r3d_rs_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
-                      fft_grid_get_dvolume
    IMPLICIT NONE
    PRIVATE
 

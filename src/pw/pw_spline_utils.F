@@ -20,6 +20,12 @@ MODULE pw_spline_utils
    USE cp_log_handling,                 ONLY: cp_get_default_logger,&
                                               cp_logger_type,&
                                               cp_to_string
+   USE fft_api,                         ONLY: fft_grid_get_dh_inv,&
+                                              fft_grid_get_dr,&
+                                              fft_grid_get_dr_i,&
+                                              fft_grid_get_grid_span,&
+                                              fft_grid_get_pos_of_x,&
+                                              fft_grid_get_spherical
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: twopi
    USE message_passing,                 ONLY: mp_comm_congruent
@@ -35,11 +41,6 @@ MODULE pw_spline_utils
                                               pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
-                      fft_grid_get_dvolume
-   USE fft_api, ONLY: fft_grid_get_pos_of_x
    IMPLICIT NONE
    PRIVATE
 
@@ -751,9 +752,9 @@ CONTAINS
          2):bo(2, 2), bo(1, 3):bo(2, 3)), INTENT(IN)     :: in_val
 
       INTEGER                                            :: i, j, jw, k, kw, myj, myk
+      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: pos_of_x_local
       INTEGER, DIMENSION(2, 3)                           :: gbo
       INTEGER, DIMENSION(3)                              :: s
-      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x_local
       LOGICAL                                            :: has_boundary, yderiv, zderiv
       REAL(KIND=dp)                                      :: in_val_f, in_val_l
       REAL(KIND=dp), DIMENSION(:, :), POINTER            :: l_boundary, tmp, u_boundary
@@ -994,11 +995,11 @@ CONTAINS
       INTEGER :: coarse_slice_size, f_shift(3), fi, fi_lb, fi_ub, fj, fk, handle, handle2, i, ii, &
          ij, ik, ip, j, k, my_lb, my_ub, n_procs, p, p_lb, p_old, p_ub, rcv_tot_size, rest_b, &
          s(3), send_tot_size, sf, shift, ss, x, x_att, xx
-      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: rcv_offset, rcv_size, real_rcv_size, &
-                                                            send_offset, send_size, sent_size
+      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: pos_of_x, rcv_offset, rcv_size, &
+                                                            real_rcv_size, send_offset, send_size, &
+                                                            sent_size
       INTEGER, DIMENSION(2, 3)                           :: coarse_bo, coarse_gbo, fine_bo, &
                                                             fine_gbo, my_coarse_bo
-      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x
       LOGICAL                                            :: has_i_lbound, has_i_ubound, is_split, &
                                                             safe_calc
       REAL(KIND=dp)                                      :: v0, v1, v2, v3, wi, wj, wk
@@ -1792,12 +1793,11 @@ CONTAINS
 
       INTEGER :: coarse_slice_size, f_shift(3), fi, fj, fk, handle, handle2, i, ii, ij, ik, ip, j, &
          k, n_procs, p, p_old, rcv_tot_size, rest_b, s(3), send_tot_size, ss, x, x_att
-      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: pp_lb, pp_ub, rcv_offset, rcv_size, &
-                                                            real_rcv_size, send_offset, send_size, &
-                                                            sent_size
+      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: pos_of_x, pp_lb, pp_ub, rcv_offset, &
+                                                            rcv_size, real_rcv_size, send_offset, &
+                                                            send_size, sent_size
       INTEGER, DIMENSION(2, 3)                           :: coarse_bo, coarse_gbo, fine_bo, &
                                                             fine_gbo, my_coarse_bo
-      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x
       LOGICAL                                            :: has_i_lbound, has_i_ubound, is_split, &
                                                             local_data, safe_calc
       REAL(KIND=dp)                                      :: vv0, vv1, vv2, vv3, vv4, vv5, vv6, vv7, &
@@ -2785,9 +2785,9 @@ CONTAINS
 
       INTEGER                                            :: first_index, i, j, jw, k, kw, &
                                                             last_index, myj, myk, n_els
+      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: pos_of_x_local
       INTEGER, DIMENSION(2, 3)                           :: bo, gbo
       INTEGER, DIMENSION(3)                              :: s
-      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x_local
       LOGICAL                                            :: has_l_boundary, has_u_boundary, &
                                                             is_split, my_normalize, my_sharpen, &
                                                             my_smooth_boundary, my_transpose

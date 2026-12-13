@@ -25,6 +25,7 @@ MODULE qs_tddfpt2_operators
                                               cp_fm_release,&
                                               cp_fm_to_fm,&
                                               cp_fm_type
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE hartree_local_methods,           ONLY: Vh_1c_gg_integrals
    USE hartree_local_types,             ONLY: hartree_local_type
    USE hfx_admm_utils,                  ONLY: tddft_hfx_matrix
@@ -62,10 +63,6 @@ MODULE qs_tddfpt2_operators
                                               realspace_grid_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

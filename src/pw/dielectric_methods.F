@@ -18,6 +18,7 @@ MODULE dielectric_methods
         derivative_cd3, derivative_cd5, derivative_cd7, derivative_fft, derivative_fft_use_deps, &
         derivative_fft_use_drho, dielectric_parameters, dielectric_type, rho_dependent, &
         spatially_dependent, spatially_rho_dependent
+   USE fft_api,                         ONLY: fft_grid_get_dr_i
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: twopi
    USE pw_grid_types,                   ONLY: pw_grid_type
@@ -40,7 +41,6 @@ MODULE dielectric_methods
                                               setup_grid_axes
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr_i
    IMPLICIT NONE
    PRIVATE
    CHARACTER(LEN=*), PARAMETER, PRIVATE :: moduleN = 'dielectric_methods'

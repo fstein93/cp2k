@@ -73,6 +73,7 @@ MODULE qs_scf_post_gpw
    USE ed_analysis,                     ONLY: edmf_analysis
    USE eeq_method,                      ONLY: eeq_print
    USE et_coupling_types,               ONLY: set_et_coupling_type
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE gapw_gspace_reconstruction,      ONLY: calculate_rhotot_elec_gspace
    USE hfx_ri,                          ONLY: print_ri_hfx
    USE hirshfeld_methods,               ONLY: comp_hirshfeld_charges,&
@@ -236,10 +237,6 @@ MODULE qs_scf_post_gpw
    USE xray_diffraction,                ONLY: xray_diffraction_spectrum
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 

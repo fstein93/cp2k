@@ -57,6 +57,7 @@ MODULE rpa_im_time_force_methods
         dbt_filter, dbt_get_info, dbt_mp_environ_pgrid, dbt_pgrid_create, dbt_pgrid_destroy, &
         dbt_pgrid_type, dbt_scale, dbt_type
    USE distribution_2d_types,           ONLY: distribution_2d_type
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE gaussian_gridlevels,             ONLY: gaussian_gridlevel
    USE hfx_admm_utils,                  ONLY: tddft_hfx_matrix
    USE hfx_derivatives,                 ONLY: derivatives_four_center
@@ -171,10 +172,6 @@ MODULE rpa_im_time_force_methods
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

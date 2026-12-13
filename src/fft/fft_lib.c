@@ -430,12 +430,14 @@ void fft_register_1d_local(const bool dir, const int fft_size,
                            const int leading_dimension_out,
                            double complex *grid_in, double complex *grid_out) {
   const int handle = fft_timer_start("reg_1d_local");
-  const int handle2 = fft_timer_start(
-      "reg_1d_l_%s_%s_%i_%i", dir ? "fw" : "bw",
-      grid_in == grid_out ? "i" : "o", fft_size, number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_register_1d_local(dir, fft_size, number_of_ffts, transpose_in,
+  const int handle2 = fft_timer_start("reg_1d_l_%s_%s_%i_%i", dir ? "fw" : "bw",
+                                      grid_in == grid_out ? "i" : "o", fft_size,
+                                      number_of_ffts);
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_1d_local(dir, fft_size, number_of_ffts, transpose_in,
                                  transpose_out, leading_dimension_in,
-                                 leading_dimension_out, grid_in, grid_out)), (fft_fftw_register_1d_local(dir, fft_size, number_of_ffts, transpose_in,
+                                 leading_dimension_out, grid_in, grid_out)),
+      (fft_fftw_register_1d_local(dir, fft_size, number_of_ffts, transpose_in,
                                   transpose_out, leading_dimension_in,
                                   leading_dimension_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
@@ -464,9 +466,11 @@ void fft_register_1d_r2c_local(const int fft_size, const int number_of_ffts,
   const int handle2 = fft_timer_start("reg_1d_r2c_l_%s_%i_%i",
                                       grid_in == (double *)grid_out ? "i" : "o",
                                       fft_size, number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_register_1d_r2c_local(fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_1d_r2c_local(fft_size, number_of_ffts, transpose_in,
                                      transpose_out, leading_dimension_in,
-                                     leading_dimension_out, grid_in, grid_out)), (fft_fftw_register_1d_r2c_local(
+                                     leading_dimension_out, grid_in, grid_out)),
+      (fft_fftw_register_1d_r2c_local(
           fft_size, number_of_ffts, transpose_in, transpose_out,
           leading_dimension_in, leading_dimension_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
@@ -495,9 +499,11 @@ void fft_register_1d_c2r_local(const int fft_size, const int number_of_ffts,
   const int handle2 = fft_timer_start("reg_1d_c2r_l_%s_%i_%i",
                                       (double *)grid_in == grid_out ? "i" : "o",
                                       fft_size, number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_register_1d_c2r_local(fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_1d_c2r_local(fft_size, number_of_ffts, transpose_in,
                                      transpose_out, leading_dimension_in,
-                                     leading_dimension_out, grid_in, grid_out)), (fft_fftw_register_1d_c2r_local(
+                                     leading_dimension_out, grid_in, grid_out)),
+      (fft_fftw_register_1d_c2r_local(
           fft_size, number_of_ffts, transpose_in, transpose_out,
           leading_dimension_in, leading_dimension_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
@@ -524,8 +530,10 @@ void fft_register_2d_local(const bool dir, const int fft_size[2],
       fft_timer_start("reg_2d_l_%s_%s_%i_%i_%i", dir ? "fw" : "bw",
                       grid_in == grid_out ? "i" : "o", fft_size[0], fft_size[1],
                       number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_register_2d_local(dir, fft_size, number_of_ffts, transpose_in,
-                                 transpose_out, grid_in, grid_out)), (fft_fftw_register_2d_local(dir, fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_2d_local(dir, fft_size, number_of_ffts, transpose_in,
+                                 transpose_out, grid_in, grid_out)),
+      (fft_fftw_register_2d_local(dir, fft_size, number_of_ffts, transpose_in,
                                   transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -549,9 +557,11 @@ void fft_register_2d_r2c_local(const int fft_size[2], const int number_of_ffts,
   const int handle2 = fft_timer_start("reg_2d_r2c_l_%s_%i_%i_%i",
                                       grid_in == (double *)grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_register_2d_r2c_local(true, fft_size, number_of_ffts,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_2d_r2c_local(true, fft_size, number_of_ffts,
                                      transpose_in, transpose_out,
-                                     grid_in == (double *)grid_out)), (fft_fftw_register_2d_r2c_local(fft_size, number_of_ffts, transpose_in,
+                                     grid_in == (double *)grid_out)),
+      (fft_fftw_register_2d_r2c_local(fft_size, number_of_ffts, transpose_in,
                                       transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -575,9 +585,11 @@ void fft_register_2d_c2r_local(const int fft_size[2], const int number_of_ffts,
   const int handle2 = fft_timer_start("reg_2d_c2r_l_%s_%i_%i_%i",
                                       (double *)grid_in == grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_register_2d_r2c_local(false, fft_size, number_of_ffts,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_2d_r2c_local(false, fft_size, number_of_ffts,
                                      transpose_in, transpose_out,
-                                     grid_in == (double complex *)grid_out)), (fft_fftw_register_2d_c2r_local(fft_size, number_of_ffts, transpose_in,
+                                     grid_in == (double complex *)grid_out)),
+      (fft_fftw_register_2d_c2r_local(fft_size, number_of_ffts, transpose_in,
                                       transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -604,8 +616,10 @@ void fft_register_3d_local(const bool dir, const int fft_size[3],
   const int handle2 = fft_timer_start(
       "reg_3d_l_%s_%s_%i_%i_%i", dir ? "fw" : "bw",
       grid_in == grid_out ? "i" : "o", fft_size[0], fft_size[1], fft_size[2]);
-  FFT_DISPATCH_VOID((fft_gpu_register_3d_local(dir, fft_size, number_of_ffts, transpose_in,
-                                 transpose_out, grid_in, grid_out)), (fft_fftw_register_3d_local(dir, fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_3d_local(dir, fft_size, number_of_ffts, transpose_in,
+                                 transpose_out, grid_in, grid_out)),
+      (fft_fftw_register_3d_local(dir, fft_size, number_of_ffts, transpose_in,
                                   transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -629,9 +643,11 @@ void fft_register_3d_r2c_local(const int fft_size[3], const int number_of_ffts,
   const int handle2 = fft_timer_start("reg_3d_r2c_l_%s_%i_%i_%i",
                                       grid_in == (double *)grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], fft_size[2]);
-  FFT_DISPATCH_VOID((fft_gpu_register_3d_r2c_local(
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_3d_r2c_local(
           true, fft_size, grid_in == (double *)grid_out, number_of_ffts,
-          transpose_in, transpose_out)), (fft_fftw_register_3d_r2c_local(fft_size, number_of_ffts, transpose_in,
+          transpose_in, transpose_out)),
+      (fft_fftw_register_3d_r2c_local(fft_size, number_of_ffts, transpose_in,
                                       transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -655,9 +671,11 @@ void fft_register_3d_c2r_local(const int fft_size[3], const int number_of_ffts,
   const int handle2 = fft_timer_start("reg_3d_c2r_l_%s_%i_%i_%i",
                                       (double *)grid_in == grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], fft_size[2]);
-  FFT_DISPATCH_VOID((fft_gpu_register_3d_r2c_local(
+  FFT_DISPATCH_VOID(
+      (fft_gpu_register_3d_r2c_local(
           false, fft_size, grid_in == (double complex *)grid_out,
-          number_of_ffts, transpose_in, transpose_out)), (fft_fftw_register_3d_c2r_local(fft_size, number_of_ffts, transpose_in,
+          number_of_ffts, transpose_in, transpose_out)),
+      (fft_fftw_register_3d_c2r_local(fft_size, number_of_ffts, transpose_in,
                                       transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -672,9 +690,9 @@ void fft_register_guru(const bool dir, const int rank, const fft_iodim *dims,
                        const int number_of_threads, double complex *grid_in,
                        double complex *grid_out) {
   const int handle = fft_timer_start("reg_guru");
-  const int handle2 = fft_timer_start("reg_guru_%s_%s_%i_%i",
-           dir ? "fw" : "bw", grid_in == grid_out ? "i" : "o", rank,
-           howmany_rank);
+  const int handle2 =
+      fft_timer_start("reg_guru_%s_%s_%i_%i", dir ? "fw" : "bw",
+                      grid_in == grid_out ? "i" : "o", rank, howmany_rank);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_register_guru(dir, rank, dims, howmany_rank, howmany_dims,
@@ -700,7 +718,8 @@ void fft_register_guru_r2c(int rank, const fft_iodim *dims, int howmany_rank,
                            double complex *grid_out) {
   const int handle = fft_timer_start("reg_guru_r2c");
   const int handle2 = fft_timer_start("reg_guru_r2c_%s_%i_%i",
-           grid_in == (double *)grid_out ? "i" : "o", rank, howmany_rank);
+                                      grid_in == (double *)grid_out ? "i" : "o",
+                                      rank, howmany_rank);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_register_r2c_guru(rank, dims, howmany_rank, howmany_dims,
@@ -726,7 +745,8 @@ void fft_register_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
                            double *grid_out) {
   const int handle = fft_timer_start("reg_guru_c2r");
   const int handle2 = fft_timer_start("reg_guru_c2r_%s_%i_%i",
-           (double *)grid_in == grid_out ? "i" : "o", rank, howmany_rank);
+                                      (double *)grid_in == grid_out ? "i" : "o",
+                                      rank, howmany_rank);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_register_c2r_guru(rank, dims, howmany_rank, howmany_dims,
@@ -752,8 +772,9 @@ void fft_register_2d_distributed(const bool dir, const int npts_global[2],
                                  double complex *restrict grid_in,
                                  double complex *restrict grid_out) {
   const int handle = fft_timer_start("reg_2d_distr");
-  const int handle2 = fft_timer_start("reg_2d_distr_%s_%i_%i_%i",
-           dir ? "fw" : "bw", npts_global[0], npts_global[1], number_of_ffts);
+  const int handle2 =
+      fft_timer_start("reg_2d_distr_%s_%i_%i_%i", dir ? "fw" : "bw",
+                      npts_global[0], npts_global[1], number_of_ffts);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -761,8 +782,8 @@ void fft_register_2d_distributed(const bool dir, const int npts_global[2],
                                      grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_cufftmp_mpi_register_2d_distributed(dir, npts_global, number_of_ffts, comm,
-                                        grid_in, grid_out);
+    fft_cufftmp_mpi_register_2d_distributed(dir, npts_global, number_of_ffts,
+                                            comm, grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -781,8 +802,9 @@ void fft_register_2d_r2c_distributed(const int npts_global[2],
                                      double *restrict grid_in,
                                      double complex *restrict grid_out) {
   const int handle = fft_timer_start("reg_2d_r2c_distr");
-  const int handle2 = fft_timer_start("reg_2d_r2c_distr_%i_%i_%i", npts_global[0], npts_global[1],
-           number_of_ffts);
+  const int handle2 =
+      fft_timer_start("reg_2d_r2c_distr_%i_%i_%i", npts_global[0],
+                      npts_global[1], number_of_ffts);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -790,8 +812,8 @@ void fft_register_2d_r2c_distributed(const int npts_global[2],
                                          grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_cufftmp_mpi_register_2d_r2c_distributed(npts_global, number_of_ffts, comm,
-                                            grid_in, grid_out);
+    fft_cufftmp_mpi_register_2d_r2c_distributed(npts_global, number_of_ffts,
+                                                comm, grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -810,8 +832,9 @@ void fft_register_2d_c2r_distributed(const int npts_global[2],
                                      double complex *restrict grid_in,
                                      double *restrict grid_out) {
   const int handle = fft_timer_start("reg_2d_c2r_distr");
-  const int handle2 = fft_timer_start("reg_2d_c2r_distr_%i_%i_%i", npts_global[0], npts_global[1],
-           number_of_ffts);
+  const int handle2 =
+      fft_timer_start("reg_2d_c2r_distr_%i_%i_%i", npts_global[0],
+                      npts_global[1], number_of_ffts);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -819,8 +842,8 @@ void fft_register_2d_c2r_distributed(const int npts_global[2],
                                          grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_cufftmp_mpi_register_2d_c2r_distributed(npts_global, number_of_ffts, comm,
-                                            grid_in, grid_out);
+    fft_cufftmp_mpi_register_2d_c2r_distributed(npts_global, number_of_ffts,
+                                                comm, grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -838,8 +861,9 @@ void fft_register_3d_distributed(const bool dir, const int npts_global[3],
                                  double complex *restrict grid_in,
                                  double complex *restrict grid_out) {
   const int handle = fft_timer_start("reg_3d_distr");
-  const int handle2 = fft_timer_start("reg_3d_distr_%s_%i_%i_%i",
-           dir ? "fw" : "bw", npts_global[0], npts_global[1], npts_global[2]);
+  const int handle2 =
+      fft_timer_start("reg_3d_distr_%s_%i_%i_%i", dir ? "fw" : "bw",
+                      npts_global[0], npts_global[1], npts_global[2]);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -847,7 +871,7 @@ void fft_register_3d_distributed(const bool dir, const int npts_global[3],
     break;
   case FFT_LIB_GPU:
     fft_cufftmp_mpi_register_3d_distributed(dir, npts_global, comm, grid_in,
-                                        grid_out);
+                                            grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 3D FFT not available.");
@@ -865,8 +889,9 @@ void fft_register_3d_r2c_distributed(const int npts_global[3],
                                      double *restrict grid_in,
                                      double complex *restrict grid_out) {
   const int handle = fft_timer_start("reg_3d_r2c_distr");
-  const int handle2 = fft_timer_start("reg_3d_r2c_distr_%i_%i_%i", npts_global[0], npts_global[1],
-           npts_global[2]);
+  const int handle2 =
+      fft_timer_start("reg_3d_r2c_distr_%i_%i_%i", npts_global[0],
+                      npts_global[1], npts_global[2]);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -874,7 +899,7 @@ void fft_register_3d_r2c_distributed(const int npts_global[3],
     break;
   case FFT_LIB_GPU:
     fft_cufftmp_mpi_register_3d_r2c_distributed(npts_global, comm, grid_in,
-                                            grid_out);
+                                                grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 3D FFT not available.");
@@ -892,8 +917,9 @@ void fft_register_3d_c2r_distributed(const int npts_global[3],
                                      double complex *restrict grid_in,
                                      double *restrict grid_out) {
   const int handle = fft_timer_start("reg_3d_c2r_distr");
-  const int handle2 = fft_timer_start("reg_3d_c2r_distr_%i_%i_%i", npts_global[0], npts_global[1],
-           npts_global[2]);
+  const int handle2 =
+      fft_timer_start("reg_3d_c2r_distr_%i_%i_%i", npts_global[0],
+                      npts_global[1], npts_global[2]);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -901,7 +927,7 @@ void fft_register_3d_c2r_distributed(const int npts_global[3],
     break;
   case FFT_LIB_GPU:
     fft_cufftmp_mpi_register_3d_c2r_distributed(npts_global, comm, grid_in,
-                                            grid_out);
+                                                grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 3D FFT not available.");
@@ -932,9 +958,11 @@ void fft_1d_local(const bool dir, const int fft_size, const int number_of_ffts,
   const int handle2 = fft_timer_start("1d_l_%s_%s_%i_%i", dir ? "fw" : "bw",
                                       grid_in == grid_out ? "i" : "o", fft_size,
                                       number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_1d_local(dir, fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_1d_local(dir, fft_size, number_of_ffts, transpose_in,
                         transpose_out, leading_dimension_in,
-                        leading_dimension_out, grid_in, grid_out)), (fft_fftw_1d_local(dir, fft_size, number_of_ffts, transpose_in,
+                        leading_dimension_out, grid_in, grid_out)),
+      (fft_fftw_1d_local(dir, fft_size, number_of_ffts, transpose_in,
                          transpose_out, leading_dimension_in,
                          leading_dimension_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
@@ -962,9 +990,11 @@ void fft_1d_r2c_local(const int fft_size, const int number_of_ffts,
   const int handle2 = fft_timer_start("1d_r2c_l_%s_%i_%i",
                                       grid_in == (double *)grid_out ? "i" : "o",
                                       fft_size, number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_1d_r2c_local(fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_1d_r2c_local(fft_size, number_of_ffts, transpose_in,
                             transpose_out, leading_dimension_in,
-                            leading_dimension_out, grid_in, grid_out)), (fft_fftw_1d_r2c_local(fft_size, number_of_ffts, transpose_in,
+                            leading_dimension_out, grid_in, grid_out)),
+      (fft_fftw_1d_r2c_local(fft_size, number_of_ffts, transpose_in,
                              transpose_out, leading_dimension_in,
                              leading_dimension_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
@@ -992,9 +1022,11 @@ void fft_1d_c2r_local(const int fft_size, const int number_of_ffts,
   const int handle2 = fft_timer_start("1d_c2r_l_%s_%i_%i",
                                       (double *)grid_in == grid_out ? "i" : "o",
                                       fft_size, number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_1d_c2r_local(fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_1d_c2r_local(fft_size, number_of_ffts, transpose_in,
                             transpose_out, leading_dimension_in,
-                            leading_dimension_out, grid_in, grid_out)), (fft_fftw_1d_c2r_local(fft_size, number_of_ffts, transpose_in,
+                            leading_dimension_out, grid_in, grid_out)),
+      (fft_fftw_1d_c2r_local(fft_size, number_of_ffts, transpose_in,
                              transpose_out, leading_dimension_in,
                              leading_dimension_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
@@ -1020,8 +1052,10 @@ void fft_2d_local(const bool dir, const int fft_size[2],
   const int handle2 = fft_timer_start("2d_l_%s_%s_%i_%i_%i", dir ? "fw" : "bw",
                                       grid_in == grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_2d_local(dir, fft_size, number_of_ffts, transpose_in,
-                        transpose_out, grid_in, grid_out)), (fft_fftw_2d_local(dir, fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_2d_local(dir, fft_size, number_of_ffts, transpose_in,
+                        transpose_out, grid_in, grid_out)),
+      (fft_fftw_2d_local(dir, fft_size, number_of_ffts, transpose_in,
                          transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -1044,9 +1078,11 @@ void fft_2d_r2c_local(const int fft_size[2], const int number_of_ffts,
   const int handle2 = fft_timer_start("2d_r2c_l_%s_%i_%i_%i",
                                       grid_in == (double *)grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_2d_r2c_local((const double *)grid_in, (double *)grid_out, true,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_2d_r2c_local((const double *)grid_in, (double *)grid_out, true,
                             fft_size, number_of_ffts, transpose_in,
-                            transpose_out)), (fft_fftw_2d_r2c_local(fft_size, number_of_ffts, transpose_in,
+                            transpose_out)),
+      (fft_fftw_2d_r2c_local(fft_size, number_of_ffts, transpose_in,
                              transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -1069,9 +1105,11 @@ void fft_2d_c2r_local(const int fft_size[2], const int number_of_ffts,
   const int handle2 = fft_timer_start("2d_c2r_l_%s_%i_%i_%i",
                                       (double *)grid_in == grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], number_of_ffts);
-  FFT_DISPATCH_VOID((fft_gpu_2d_r2c_local((const double *)grid_in, (double *)grid_out, false,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_2d_r2c_local((const double *)grid_in, (double *)grid_out, false,
                             fft_size, number_of_ffts, transpose_in,
-                            transpose_out)), (fft_fftw_2d_c2r_local(fft_size, number_of_ffts, transpose_in,
+                            transpose_out)),
+      (fft_fftw_2d_c2r_local(fft_size, number_of_ffts, transpose_in,
                              transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -1096,8 +1134,10 @@ void fft_3d_local(const bool dir, const int fft_size[3],
   const int handle2 = fft_timer_start("3d_l_%s_%s_%i_%i_%i", dir ? "fw" : "bw",
                                       grid_in == grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], fft_size[2]);
-  FFT_DISPATCH_VOID((fft_gpu_3d_local(dir, fft_size, number_of_ffts, transpose_in,
-                        transpose_out, grid_in, grid_out)), (fft_fftw_3d_local(dir, fft_size, number_of_ffts, transpose_in,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_3d_local(dir, fft_size, number_of_ffts, transpose_in,
+                        transpose_out, grid_in, grid_out)),
+      (fft_fftw_3d_local(dir, fft_size, number_of_ffts, transpose_in,
                          transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -1120,9 +1160,11 @@ void fft_3d_r2c_local(const int fft_size[3], const int number_of_ffts,
   const int handle2 = fft_timer_start("3d_r2c_l_%s_%i_%i_%i",
                                       grid_in == (double *)grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], fft_size[2]);
-  FFT_DISPATCH_VOID((fft_gpu_3d_r2c_local((const double *)grid_in, (double *)grid_out, true,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_3d_r2c_local((const double *)grid_in, (double *)grid_out, true,
                             fft_size, number_of_ffts, transpose_in,
-                            transpose_out)), (fft_fftw_3d_r2c_local(fft_size, number_of_ffts, transpose_in,
+                            transpose_out)),
+      (fft_fftw_3d_r2c_local(fft_size, number_of_ffts, transpose_in,
                              transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -1145,9 +1187,11 @@ void fft_3d_c2r_local(const int fft_size[3], const int number_of_ffts,
   const int handle2 = fft_timer_start("3d_c2r_l_%s_%i_%i_%i",
                                       (double *)grid_in == grid_out ? "i" : "o",
                                       fft_size[0], fft_size[1], fft_size[2]);
-  FFT_DISPATCH_VOID((fft_gpu_3d_r2c_local((const double *)grid_in, (double *)grid_out, false,
+  FFT_DISPATCH_VOID(
+      (fft_gpu_3d_r2c_local((const double *)grid_in, (double *)grid_out, false,
                             fft_size, number_of_ffts, transpose_in,
-                            transpose_out)), (fft_fftw_3d_c2r_local(fft_size, number_of_ffts, transpose_in,
+                            transpose_out)),
+      (fft_fftw_3d_c2r_local(fft_size, number_of_ffts, transpose_in,
                              transpose_out, grid_in, grid_out)));
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
@@ -1161,9 +1205,9 @@ void fft_guru(const bool dir, int rank, const fft_iodim *dims, int howmany_rank,
               const fft_iodim *howmany_dims, const int number_of_threads,
               double complex *grid_in, double complex *grid_out) {
   const int handle = fft_timer_start("guru");
-  const int handle2 = fft_timer_start("guru_%s_%s_%i_%i",
-           dir ? "fw" : "bw", grid_in == grid_out ? "i" : "o", rank,
-           howmany_rank);
+  const int handle2 =
+      fft_timer_start("guru_%s_%s_%i_%i", dir ? "fw" : "bw",
+                      grid_in == grid_out ? "i" : "o", rank, howmany_rank);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_guru(dir, rank, dims, howmany_rank, howmany_dims,
@@ -1188,7 +1232,8 @@ void fft_guru_r2c(int rank, const fft_iodim *dims, int howmany_rank,
                   double *grid_in, double complex *grid_out) {
   const int handle = fft_timer_start("guru_r2c");
   const int handle2 = fft_timer_start("guru_r2c_%s_%i_%i",
-           grid_in == (double *)grid_out ? "i" : "o", rank, howmany_rank);
+                                      grid_in == (double *)grid_out ? "i" : "o",
+                                      rank, howmany_rank);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_guru_r2c(rank, dims, howmany_rank, howmany_dims, number_of_threads,
@@ -1213,7 +1258,8 @@ void fft_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
                   double complex *grid_in, double *grid_out) {
   const int handle = fft_timer_start("guru_c2r");
   const int handle2 = fft_timer_start("guru_c2r_%s_%i_%i",
-           (double *)grid_in == grid_out ? "i" : "o", rank, howmany_rank);
+                                      (double *)grid_in == grid_out ? "i" : "o",
+                                      rank, howmany_rank);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_guru_c2r(rank, dims, howmany_rank, howmany_dims, number_of_threads,
@@ -1297,9 +1343,8 @@ int fft_3d_distributed_sizes(const int npts_global[3], const cp_mpi_comm_t comm,
       cp_assert(0 && "Distributed FFT not available.");
       return -1;
     }
-    return fft_cufftmp_mpi_3d_distributed_sizes(npts_global, comm, local_n2,
-                                                local_n2_start, local_n1,
-                                                local_n1_start);
+    return fft_cufftmp_mpi_3d_distributed_sizes(
+        npts_global, comm, local_n2, local_n2_start, local_n1, local_n1_start);
   } else {
     cp_assert(0 && "Unknown FFT library.");
     return -1;
@@ -1339,8 +1384,9 @@ void fft_2d_distributed(const bool dir, const int npts_global[2],
                         double complex *restrict grid_in,
                         double complex *restrict grid_out) {
   const int handle = fft_timer_start("2d_distr");
-  const int handle2 = fft_timer_start("2d_distr_%s_%i_%i_%i",
-           dir ? "fw" : "bw", npts_global[0], npts_global[1], number_of_ffts);
+  const int handle2 =
+      fft_timer_start("2d_distr_%s_%i_%i_%i", dir ? "fw" : "bw", npts_global[0],
+                      npts_global[1], number_of_ffts);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1348,8 +1394,8 @@ void fft_2d_distributed(const bool dir, const int npts_global[2],
                             grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_cufftmp_mpi_2d_distributed(dir, npts_global, number_of_ffts, comm, grid_in,
-                               grid_out);
+    fft_cufftmp_mpi_2d_distributed(dir, npts_global, number_of_ffts, comm,
+                                   grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -1366,8 +1412,8 @@ void fft_2d_r2c_distributed(const int npts_global[2], const int number_of_ffts,
                             const cp_mpi_comm_t comm, double *restrict grid_in,
                             double complex *restrict grid_out) {
   const int handle = fft_timer_start("2d_r2c_distr");
-  const int handle2 = fft_timer_start("2d_r2c_distr_%i_%i_%i",
-           npts_global[0], npts_global[1], number_of_ffts);
+  const int handle2 = fft_timer_start("2d_r2c_distr_%i_%i_%i", npts_global[0],
+                                      npts_global[1], number_of_ffts);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1375,8 +1421,8 @@ void fft_2d_r2c_distributed(const int npts_global[2], const int number_of_ffts,
                                 grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_cufftmp_mpi_2d_r2c_distributed(npts_global, number_of_ffts, comm, grid_in,
-                                   grid_out);
+    fft_cufftmp_mpi_2d_r2c_distributed(npts_global, number_of_ffts, comm,
+                                       grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -1394,8 +1440,8 @@ void fft_2d_c2r_distributed(const int npts_global[2], const int number_of_ffts,
                             double complex *restrict grid_in,
                             double *restrict grid_out) {
   const int handle = fft_timer_start("2d_c2r_distr");
-  const int handle2 = fft_timer_start("2d_c2r_distr_%i_%i_%i",
-           npts_global[0], npts_global[1], number_of_ffts);
+  const int handle2 = fft_timer_start("2d_c2r_distr_%i_%i_%i", npts_global[0],
+                                      npts_global[1], number_of_ffts);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1403,8 +1449,8 @@ void fft_2d_c2r_distributed(const int npts_global[2], const int number_of_ffts,
                                 grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_cufftmp_mpi_2d_c2r_distributed(npts_global, number_of_ffts, comm, grid_in,
-                                   grid_out);
+    fft_cufftmp_mpi_2d_c2r_distributed(npts_global, number_of_ffts, comm,
+                                       grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -1422,8 +1468,9 @@ void fft_3d_distributed(const bool dir, const int npts_global[3],
                         double complex *restrict grid_in,
                         double complex *restrict grid_out) {
   const int handle = fft_timer_start("3d_distr");
-  const int handle2 = fft_timer_start("3d_distr_%s_%i_%i_%i",
-           dir ? "fw" : "bw", npts_global[0], npts_global[1], npts_global[2]);
+  const int handle2 =
+      fft_timer_start("3d_distr_%s_%i_%i_%i", dir ? "fw" : "bw", npts_global[0],
+                      npts_global[1], npts_global[2]);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1447,8 +1494,8 @@ void fft_3d_r2c_distributed(const int npts_global[3], const cp_mpi_comm_t comm,
                             double *restrict grid_in,
                             double complex *restrict grid_out) {
   const int handle = fft_timer_start("3d_r2c_distr");
-  const int handle2 = fft_timer_start("3d_r2c_distr_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2]);
+  const int handle2 = fft_timer_start("3d_r2c_distr_%i_%i_%i", npts_global[0],
+                                      npts_global[1], npts_global[2]);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1472,8 +1519,8 @@ void fft_3d_c2r_distributed(const int npts_global[3], const cp_mpi_comm_t comm,
                             double complex *restrict grid_in,
                             double *restrict grid_out) {
   const int handle = fft_timer_start("3d_c2r_distr");
-  const int handle2 = fft_timer_start("3d_c2r_distr_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2]);
+  const int handle2 = fft_timer_start("3d_c2r_distr_%i_%i_%i", npts_global[0],
+                                      npts_global[1], npts_global[2]);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:

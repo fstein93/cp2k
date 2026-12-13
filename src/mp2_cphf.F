@@ -1484,7 +1484,7 @@ CONTAINS
             CALL pw_scale(vxc_rspace(ispin), 1.0_dp/fft_grid_get_dvolume(vxc_rspace(ispin)%pw_grid%fft_grid))
             e_xc = e_xc + pw_integral_ab(rho_mp2_r(ispin), vxc_rspace(ispin))
             IF (ASSOCIATED(vtau_rspace)) CALL pw_scale(vtau_rspace(ispin), &
-                                                    1.0_dp/fft_grid_get_dvolume(vtau_rspace(ispin)%pw_grid%fft_grid))
+                                                       1.0_dp/fft_grid_get_dvolume(vtau_rspace(ispin)%pw_grid%fft_grid))
             IF (ASSOCIATED(vtau_rspace)) e_xc = e_xc + pw_integral_ab(tau_mp2_r(ispin), vtau_rspace(ispin))
          END DO
          IF (debug_forces .AND. iounit > 0) WRITE (iounit, "(T3,A,T33,3F16.8)") "DEBUG VIRIAL:: vxc*d1   ", e_xc

@@ -30,6 +30,7 @@ MODULE pme
                                               ewald_environment_type
    USE ewald_pw_types,                  ONLY: ewald_pw_get,&
                                               ewald_pw_type
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: fourpi
    USE message_passing,                 ONLY: mp_comm_type
@@ -59,10 +60,6 @@ MODULE pme
                                               structure_factor_init
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

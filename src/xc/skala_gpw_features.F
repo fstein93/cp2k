@@ -12,6 +12,8 @@ MODULE skala_gpw_features
    USE cell_types,                      ONLY: cell_type,&
                                               pbc
    USE cp_array_utils,                  ONLY: cp_3d_r_cp_type
+   USE fft_api,                         ONLY: fft_grid_get_dh_col,&
+                                              fft_grid_get_dvolume
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE message_passing,                 ONLY: mp_comm_type
@@ -46,7 +48,6 @@ MODULE skala_gpw_features
                                               xc_rho_set_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dvolume, fft_grid_get_dh, fft_grid_get_dh_col
    IMPLICIT NONE
 
    PRIVATE

@@ -1334,7 +1334,7 @@ if [ "${cuda_aware_mpi}" = "__TRUE__" ]; then
       CUDA_ROOT="${CUDA_HOME}"
     elif [ -n "${CUDA_PATH:-}" ]; then
       CUDA_ROOT="${CUDA_PATH}"
-    elif command -v "${NVCC:-nvcc}" >/dev/null 2>&1; then
+    elif command -v "${NVCC:-nvcc}" > /dev/null 2>&1; then
       _nvcc_path="$(command -v "${NVCC:-nvcc}")"
       _nvcc_path="$(realpath "${_nvcc_path}" 2> /dev/null || echo "${_nvcc_path}")"
       CUDA_ROOT="$(dirname "$(dirname "${_nvcc_path}")")"

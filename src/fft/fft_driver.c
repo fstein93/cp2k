@@ -39,12 +39,12 @@ static void scatter_pos_to_buffer(double complex *restrict buffer,
                                   const double complex *restrict grid_gs) {
   const int fft_timer_handle = fft_timer_start("scatter_pos_to_buffer");
 
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_conj, index_to_pos, buffer, grid_gs)
+#pragma omp parallel for default(none)                                         \
+    shared(number_of_conj, index_to_pos, buffer, grid_gs)
   for (int i = 0; i < number_of_conj; i++)
     buffer[index_to_pos[i][1]] = conj(grid_gs[index_to_pos[i][0]]);
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_pos, number_of_conj, index_to_pos, buffer, grid_gs)
+#pragma omp parallel for default(none)                                         \
+    shared(number_of_pos, number_of_conj, index_to_pos, buffer, grid_gs)
   for (int i = number_of_conj; i < number_of_pos; i++)
     buffer[index_to_pos[i][1]] = grid_gs[index_to_pos[i][0]];
   fft_stop_timer(fft_timer_handle);
@@ -64,17 +64,16 @@ static void scatter_buffer_to_pos(const double complex *restrict buffer,
                                   const double scaling_factor) {
   const int fft_timer_handle = fft_timer_start("scatter_buffer_to_pos");
 
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_conj, index_to_pos, buffer, grid_gs, scaling_factor)
+#pragma omp parallel for default(none)                                         \
+    shared(number_of_conj, index_to_pos, buffer, grid_gs, scaling_factor)
   for (int i = 0; i < number_of_conj; i++)
     grid_gs[index_to_pos[i][0]] =
         scaling_factor * conj(buffer[index_to_pos[i][1]]);
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_pos, number_of_conj, index_to_pos, buffer, grid_gs,          \
-        scaling_factor)
+#pragma omp parallel for default(none)                                         \
+    shared(number_of_pos, number_of_conj, index_to_pos, buffer, grid_gs,       \
+               scaling_factor)
   for (int i = number_of_conj; i < number_of_pos; i++)
-    grid_gs[index_to_pos[i][0]] =
-        scaling_factor * buffer[index_to_pos[i][1]];
+    grid_gs[index_to_pos[i][0]] = scaling_factor * buffer[index_to_pos[i][1]];
   fft_stop_timer(fft_timer_handle);
 }
 
@@ -84,10 +83,12 @@ static void apply_z0_mirror(double complex *restrict buffer,
                             const int number_of_z0_points) {
   const int fft_timer_handle = fft_timer_start("apply_z0_mirror");
 
-  if (index_to_z0 == NULL || number_of_z0_points <= 0)
-    { fft_stop_timer(fft_timer_handle); return; }
-#pragma omp parallel for default(none) shared(                                 \
-        number_of_z0_points, index_to_z0, grid_gs, buffer)
+  if (index_to_z0 == NULL || number_of_z0_points <= 0) {
+    fft_stop_timer(fft_timer_handle);
+    return;
+  }
+#pragma omp parallel for default(none)                                         \
+    shared(number_of_z0_points, index_to_z0, grid_gs, buffer)
   for (int i = 0; i < number_of_z0_points; i++)
     buffer[index_to_z0[i][1]] = conj(grid_gs[index_to_z0[i][0]]);
   fft_stop_timer(fft_timer_handle);
@@ -103,7 +104,6 @@ void fft_register_3d_blocked(const int npts_global[3],
                              int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
   const int fft_timer_handle = fft_timer_start("reg_3d_b");
-
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -260,7 +260,6 @@ void fft_register_3d_r2c_blocked(const int npts_global[3],
                                  int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
   const int fft_timer_handle = fft_timer_start("reg_3d_r2c_b");
-
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -486,7 +485,6 @@ void fft_register_3d_ray(const int npts_global[3], int (*proc2local_rs)[3][2],
                          cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
   const int fft_timer_handle = fft_timer_start("reg_3d_r");
 
-
   const int my_process = cp_mpi_comm_rank(comm);
 
   double complex *grid_buffer_1 = get_buffer_1();
@@ -628,7 +626,6 @@ void fft_register_3d_r2c_ray(const int npts_global[3],
                              cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
   const int fft_timer_handle = fft_timer_start("reg_3d_r2c_r");
-
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -865,9 +862,9 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
   const int handle = fft_timer_start("3d_fw_b");
-  const int handle2 = fft_timer_start("3d_fw_b_%i_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2],
-           cp_mpi_comm_size(comm));
+  const int handle2 =
+      fft_timer_start("3d_fw_b_%i_%i_%i_%i", npts_global[0], npts_global[1],
+                      npts_global[2], cp_mpi_comm_size(comm));
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1190,9 +1187,9 @@ void fft_3d_fw_r2c_blocked(
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
   const int handle = fft_timer_start("3d_fw_r2c_b");
-  const int handle2 = fft_timer_start("3d_fw_r2c_b_%i_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2],
-           cp_mpi_comm_size(comm));
+  const int handle2 =
+      fft_timer_start("3d_fw_r2c_b_%i_%i_%i_%i", npts_global[0], npts_global[1],
+                      npts_global[2], cp_mpi_comm_size(comm));
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1563,9 +1560,9 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
   const int handle = fft_timer_start("3d_bw_b");
-  const int handle2 = fft_timer_start("3d_bw_b_%i_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2],
-           cp_mpi_comm_size(comm));
+  const int handle2 =
+      fft_timer_start("3d_bw_b_%i_%i_%i_%i", npts_global[0], npts_global[1],
+                      npts_global[2], cp_mpi_comm_size(comm));
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1861,16 +1858,16 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
 void fft_3d_bw_c2r_blocked(
     const double complex *restrict grid_gs, int (*index_to_cart_pos)[2],
     int number_of_positive_points, int (*index_to_cart_z0)[2],
-    int number_of_z0_points, double *restrict grid_rs,
-    const int npts_global[3], const int npts_global_gspace[3],
-    int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
-    int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
-    int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
-    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+    int number_of_z0_points, double *restrict grid_rs, const int npts_global[3],
+    const int npts_global_gspace[3], int (*proc2local_rs)[3][2],
+    int (*proc2local_ms)[3][2], int (*proc2local_gs)[3][2],
+    int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
+    fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
+    const cp_mpi_comm_t sub_comm[2]) {
   const int handle = fft_timer_start("3d_bw_c2r_b");
-  const int handle2 = fft_timer_start("3d_bw_c2r_b_%i_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2],
-           cp_mpi_comm_size(comm));
+  const int handle2 =
+      fft_timer_start("3d_bw_c2r_b_%i_%i_%i_%i", npts_global[0], npts_global[1],
+                      npts_global[2], cp_mpi_comm_size(comm));
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -2175,9 +2172,9 @@ void fft_3d_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                    fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                    const cp_mpi_comm_t sub_comm[2]) {
   const int handle = fft_timer_start("3d_fw_r");
-  const int handle2 = fft_timer_start("3d_fw_r_%i_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2],
-           cp_mpi_comm_size(comm));
+  const int handle2 =
+      fft_timer_start("3d_fw_r_%i_%i_%i_%i", npts_global[0], npts_global[1],
+                      npts_global[2], cp_mpi_comm_size(comm));
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -2455,9 +2452,9 @@ void fft_3d_fw_r2c_ray(const double *restrict grid_rs,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
   const int handle = fft_timer_start("3d_fw_r2c_r");
-  const int handle2 = fft_timer_start("3d_fw_r2c_r_%i_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2],
-           cp_mpi_comm_size(comm));
+  const int handle2 =
+      fft_timer_start("3d_fw_r2c_r_%i_%i_%i_%i", npts_global[0], npts_global[1],
+                      npts_global[2], cp_mpi_comm_size(comm));
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -2731,7 +2728,7 @@ void fft_3d_fw_r2c_ray(const double *restrict grid_rs,
                    grid_buffer_1);
     }
 
-// Copy to the ray format
+    // Copy to the ray format
     scatter_buffer_to_pos(grid_buffer_1, index_to_ray_pos,
                           number_of_positive_points, number_of_positive_conj,
                           grid_gs, scaling_factor);
@@ -2760,9 +2757,9 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
                    fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                    const cp_mpi_comm_t sub_comm[2]) {
   const int handle = fft_timer_start("3d_bw_r");
-  const int handle2 = fft_timer_start("3d_bw_r_%i_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2],
-           cp_mpi_comm_size(comm));
+  const int handle2 =
+      fft_timer_start("3d_bw_r_%i_%i_%i_%i", npts_global[0], npts_global[1],
+                      npts_global[2], cp_mpi_comm_size(comm));
 
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -3035,9 +3032,8 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
 void fft_3d_bw_c2r_ray(const double complex *restrict grid_gs,
                        int (*index_to_ray_pos)[2],
                        int number_of_positive_points,
-                       int number_of_positive_conj,
-                       int (*index_to_ray_z0)[2], int number_of_ray_z0_points,
-                       double *restrict grid_rs,
+                       int number_of_positive_conj, int (*index_to_ray_z0)[2],
+                       int number_of_ray_z0_points, double *restrict grid_rs,
                        const int npts_global[3],
                        const int npts_global_gspace[3],
                        int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
@@ -3045,9 +3041,9 @@ void fft_3d_bw_c2r_ray(const double complex *restrict grid_gs,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
   const int handle = fft_timer_start("3d_bw_c2r_r");
-  const int handle2 = fft_timer_start("3d_bw_c2r_r_%i_%i_%i_%i",
-           npts_global[0], npts_global[1], npts_global[2],
-           cp_mpi_comm_size(comm));
+  const int handle2 =
+      fft_timer_start("3d_bw_c2r_r_%i_%i_%i_%i", npts_global[0], npts_global[1],
+                      npts_global[2], cp_mpi_comm_size(comm));
 
   const int my_process = cp_mpi_comm_rank(comm);
 

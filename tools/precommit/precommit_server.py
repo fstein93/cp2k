@@ -110,7 +110,7 @@ async def handle_cmakelint(request: web.Request) -> web.Response:
 
 # ======================================================================================
 async def handle_fortitude(request: web.Request) -> web.Response:
-    config = f"--config-file={os.getcwd()}/fortitude.toml"
+    config = f"--config={os.getcwd()}/fortitude.toml"
     return await run_tool(
         request, ["fortitude", config, "check", "--fix", "--unsafe-fixes"], timeout=5
     )
@@ -118,7 +118,7 @@ async def handle_fortitude(request: web.Request) -> web.Response:
 
 # ======================================================================================
 async def handle_fortitude_nofix(request: web.Request) -> web.Response:
-    config = f"--config-file={os.getcwd()}/fortitude.toml"
+    config = f"--config={os.getcwd()}/fortitude.toml"
     # Source formatting happens before expansion; generated lines may be longer.
     return await run_tool(
         request,

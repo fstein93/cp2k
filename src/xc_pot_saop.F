@@ -29,6 +29,7 @@ MODULE xc_pot_saop
                                               cp_fm_set_all,&
                                               cp_fm_set_submatrix,&
                                               cp_fm_type
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE input_constants,                 ONLY: do_method_gapw,&
                                               oe_gllb,&
                                               oe_lb,&
@@ -102,10 +103,6 @@ MODULE xc_pot_saop
                                               xb88_lsd_info
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

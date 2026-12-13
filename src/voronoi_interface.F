@@ -370,7 +370,7 @@ CONTAINS
       LOGICAL, DIMENSION(5)                              :: halt
 #endif
 
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
 
       CALL timeset(routineN, handle)
       NULLIFY (logger)

@@ -42,6 +42,7 @@ MODULE qs_tddfpt2_forces
                                               cp_logger_type
    USE exstates_types,                  ONLY: excited_energy_type,&
                                               exstate_potential_release
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE hartree_local_methods,           ONLY: Vh_1c_gg_integrals,&
                                               init_coulomb_local
    USE hartree_local_types,             ONLY: hartree_local_create,&
@@ -132,10 +133,6 @@ MODULE qs_tddfpt2_forces
                                               xtb_atom_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

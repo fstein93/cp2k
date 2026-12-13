@@ -7,11 +7,11 @@
 !> \brief Bounded geometry-only cache for native atom-grid interpolation.
 MODULE qs_native_grid_cache
    USE cell_types,                      ONLY: cell_type
+   USE fft_api,                         ONLY: fft_grid_get_dh_inv
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE pw_grid_types,                   ONLY: pw_grid_type
 
-   USE fft_api, ONLY: fft_grid_get_dh_inv
    IMPLICIT NONE
    PRIVATE
 

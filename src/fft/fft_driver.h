@@ -99,12 +99,12 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
 void fft_3d_bw_c2r_blocked(
     const double complex *restrict grid_gs, int (*index_to_cart_pos)[2],
     int number_of_local_gpts, int (*index_to_cart_z0)[2],
-    int number_of_z0_points, double *restrict grid_rs,
-    const int npts_global[3], const int npts_global_gspace[3],
-    int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
-    int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
-    int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
-    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]);
+    int number_of_z0_points, double *restrict grid_rs, const int npts_global[3],
+    const int npts_global_gspace[3], int (*proc2local_rs)[3][2],
+    int (*proc2local_ms)[3][2], int (*proc2local_gs)[3][2],
+    int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
+    fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
+    const cp_mpi_comm_t sub_comm[2]);
 
 /*******************************************************************************
  * \brief Performs a forward 3D-FFT using a ray distribution.
@@ -153,9 +153,8 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_g,
 void fft_3d_bw_c2r_ray(const double complex *restrict grid_gs,
                        int (*index_to_ray_pos)[2],
                        int number_of_positive_points,
-                       int number_of_positive_conj,
-                       int (*index_to_ray_z0)[2], int number_of_ray_z0_points,
-                       double *restrict grid_rs,
+                       int number_of_positive_conj, int (*index_to_ray_z0)[2],
+                       int number_of_ray_z0_points, double *restrict grid_rs,
                        const int npts_global[3],
                        const int npts_global_gspace[3],
                        int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],

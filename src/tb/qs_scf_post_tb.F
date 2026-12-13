@@ -49,6 +49,7 @@ MODULE qs_scf_post_tb
                                               put_results
    USE cp_result_types,                 ONLY: cp_result_type
    USE eeq_method,                      ONLY: eeq_print
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE input_constants,                 ONLY: ot_precond_full_all,&
                                               ot_precond_full_all_covariant
    USE input_section_types,             ONLY: section_get_ival,&
@@ -147,10 +148,6 @@ MODULE qs_scf_post_tb
                                               xtb_atom_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 

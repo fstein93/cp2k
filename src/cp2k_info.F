@@ -338,6 +338,12 @@ CONTAINS
 #if defined(__OFFLOAD_UNIFIED_MEMORY)
       flags = TRIM(flags)//" offload_unified_memory"
 #endif
+#if defined(__CUFFTMP)
+      flags = TRIM(flags)//" cufftmp"
+#endif
+#if defined(__USE_GPU_AWARE_MPI)
+      flags = TRIM(flags)//" use_gpu_aware_mpi"
+#endif
 #if defined(__SMEAGOL)
       flags = TRIM(flags)//" libsmeagol"
 #endif

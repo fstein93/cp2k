@@ -27,6 +27,10 @@ MODULE ps_implicit_methods
    USE dielectric_types,                ONLY: dielectric_type
    USE dirichlet_bc_methods,            ONLY: dirichlet_boundary_region_setup
    USE dirichlet_bc_types,              ONLY: dbc_tile_release
+   USE fft_api,                         ONLY: fft_grid_get_dvolume,&
+                                              fft_grid_get_volume,&
+                                              fft_grid_is_blocked_state,&
+                                              fft_grid_is_ray_distributed
    USE kahan_sum,                       ONLY: accurate_sum
    USE kinds,                           ONLY: dp,&
                                               int_8
@@ -54,11 +58,6 @@ MODULE ps_implicit_methods
                                               pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
-   USE fft_api, ONLY: fft_grid_is_blocked_state, fft_grid_is_ray_distributed
    IMPLICIT NONE
    PRIVATE
    CHARACTER(LEN=*), PARAMETER, PRIVATE :: moduleN = 'ps_implicit_methods'

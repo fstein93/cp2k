@@ -1,3 +1,10 @@
+/*----------------------------------------------------------------------------*/
+/*  CP2K: A general program to perform molecular dynamics simulations         */
+/*  Copyright 2000-2026 CP2K developers group <https://cp2k.org>              */
+/*                                                                            */
+/*  SPDX-License-Identifier: BSD-3-Clause                                     */
+/*----------------------------------------------------------------------------*/
+
 /* Standalone microbenchmark comparing the scalar and tiled 2D transpose.
  *
  * Build (outside the CP2K CMake):
@@ -6,10 +13,14 @@
  *   ./transpose_bench
  */
 
-#include <cuda_runtime.h>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <cmath>
+#include <cuda_runtime.h>
+
+#if defined(_OMP_H)
+#error "OpenMP should not be used in .cu files to accommodate HIP."
+#endif
 
 /* ---- Old scalar kernel (the implementation before tiling) ---------------- */
 __global__ void transpose_2d_scalar_complex(const double *src, double *dst,
@@ -106,9 +117,8 @@ static void run_tiled(const double *src, double *dst, int cols, int rows,
   const dim3 block(TILE, TILE);
   const dim3 grid((cols + TILE - 1) / TILE, (rows + TILE - 1) / TILE);
   if (complex_data)
-    transpose_2d_tiled_complex<<<grid, block>>>((const double2 *)src,
-                                                (double2 *)dst, cols, rows, ldc,
-                                                ldd, scale);
+    transpose_2d_tiled_complex<<<grid, block>>>(
+        (const double2 *)src, (double2 *)dst, cols, rows, ldc, ldd, scale);
   else
     transpose_2d_tiled_double<<<grid, block>>>(src, dst, cols, rows, ldc, ldd,
                                                scale);
@@ -155,8 +165,8 @@ static void bench(const char *name, int cols, int rows, long long ldc,
   const int ed = complex_data ? 2 : 1;
   const size_t elems_src = ((size_t)(rows - 1) * ldc + cols) * ed;
   const size_t elems_dst = ((size_t)(cols - 1) * ldd + rows) * ed;
-  const size_t bytes = (elems_src > elems_dst ? elems_src : elems_dst) *
-                       sizeof(double);
+  const size_t bytes =
+      (elems_src > elems_dst ? elems_src : elems_dst) * sizeof(double);
   double *a, *b;
   cudaMalloc(&a, bytes);
   cudaMalloc(&b, bytes);
@@ -197,10 +207,9 @@ static void bench(const char *name, int cols, int rows, long long ldc,
   cudaEventDestroy(e1);
 }
 
-
 /* ---- transpose_xyz2zyx: old scalar and new tiled ------------------------- */
-__global__ void xyz2zyx_scalar_complex(const double *src, double *dst,
-                                       int n0, int n1, int n2, long long ld1,
+__global__ void xyz2zyx_scalar_complex(const double *src, double *dst, int n0,
+                                       int n1, int n2, long long ld1,
                                        long long ld2, long long ldt0,
                                        long long ldt2) {
   const long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
@@ -210,7 +219,8 @@ __global__ void xyz2zyx_scalar_complex(const double *src, double *dst,
     const int rem = i % (n2 * n0);
     const int c = rem / n0;
     const int r = rem % n0;
-    const long long so = ((long long)y * ld2 + (long long)r * ld1 * ld2 + c) * 2;
+    const long long so =
+        ((long long)y * ld2 + (long long)r * ld1 * ld2 + c) * 2;
     const long long doff =
         ((long long)y * ldt2 + (long long)c * ldt0 * ldt2 + r) * 2;
     dst[doff] = src[so];
@@ -218,8 +228,8 @@ __global__ void xyz2zyx_scalar_complex(const double *src, double *dst,
   }
 }
 
-__global__ void xyz2zyx_scalar_double(const double *src, double *dst,
-                                      int n0, int n1, int n2, long long ld1,
+__global__ void xyz2zyx_scalar_double(const double *src, double *dst, int n0,
+                                      int n1, int n2, long long ld1,
                                       long long ld2, long long ldt0,
                                       long long ldt2) {
   const long long i = (long long)blockIdx.x * blockDim.x + threadIdx.x;
@@ -290,9 +300,8 @@ static void run_xyz_tiled(const double *src, double *dst, int n0, int n1,
   const long long src_r = ld1 * ld2, src_b = ld2;
   const long long dst_c = ldt0 * ldt2, dst_b = ldt2;
   if (cplx)
-    xyz2zyx_tiled_complex<<<grid, block>>>((const double2 *)src,
-                                           (double2 *)dst, n0, n2, src_r, src_b,
-                                           dst_c, dst_b);
+    xyz2zyx_tiled_complex<<<grid, block>>>((const double2 *)src, (double2 *)dst,
+                                           n0, n2, src_r, src_b, dst_c, dst_b);
   else
     xyz2zyx_tiled_double<<<grid, block>>>(src, dst, n0, n2, src_r, src_b, dst_c,
                                           dst_b);
@@ -301,17 +310,18 @@ static void run_xyz_tiled(const double *src, double *dst, int n0, int n1,
 static void check_xyz(int n0, int n1, int n2, long long ld1, long long ld2,
                       long long ldt0, long long ldt2, int cplx) {
   const int ed = cplx ? 2 : 1;
-  const size_t src_e = ((size_t)(n1 - 1) * ld2 + (size_t)(n0 - 1) * ld1 * ld2 +
-                        n2) * ed;
-  const size_t dst_e = ((size_t)(n1 - 1) * ldt2 + (size_t)(n2 - 1) * ldt0 * ldt2 +
-                        n0) * ed;
+  const size_t src_e =
+      ((size_t)(n1 - 1) * ld2 + (size_t)(n0 - 1) * ld1 * ld2 + n2) * ed;
+  const size_t dst_e =
+      ((size_t)(n1 - 1) * ldt2 + (size_t)(n2 - 1) * ldt0 * ldt2 + n0) * ed;
   const size_t n = src_e > dst_e ? src_e : dst_e;
   double *a, *b, *c;
   cudaMalloc(&a, n * sizeof(double));
   cudaMalloc(&b, n * sizeof(double));
   cudaMalloc(&c, n * sizeof(double));
   double *h = (double *)malloc(n * sizeof(double));
-  for (size_t i = 0; i < n; i++) h[i] = (double)((i % 999) + 1);
+  for (size_t i = 0; i < n; i++)
+    h[i] = (double)((i % 999) + 1);
   cudaMemcpy(a, h, n * sizeof(double), cudaMemcpyHostToDevice);
   cudaMemset(b, 0, n * sizeof(double));
   cudaMemset(c, 0, n * sizeof(double));
@@ -323,41 +333,65 @@ static void check_xyz(int n0, int n1, int n2, long long ld1, long long ld2,
   cudaMemcpy(hb, b, n * sizeof(double), cudaMemcpyDeviceToHost);
   cudaMemcpy(hc, c, n * sizeof(double), cudaMemcpyDeviceToHost);
   double md = 0.0;
-  for (size_t i = 0; i < n; i++) { double d = fabs(hb[i] - hc[i]); if (d > md) md = d; }
-  printf("check xyz2zyx %-6s n=(%d,%d,%d) ld1=%lld ld2=%lld ldt0=%lld ldt2=%lld maxdiff=%g\n",
+  for (size_t i = 0; i < n; i++) {
+    double d = fabs(hb[i] - hc[i]);
+    if (d > md)
+      md = d;
+  }
+  printf("check xyz2zyx %-6s n=(%d,%d,%d) ld1=%lld ld2=%lld ldt0=%lld "
+         "ldt2=%lld maxdiff=%g\n",
          cplx ? "C" : "D", n0, n1, n2, ld1, ld2, ldt0, ldt2, md);
-  free(h); free(hb); free(hc); cudaFree(a); cudaFree(b); cudaFree(c);
+  free(h);
+  free(hb);
+  free(hc);
+  cudaFree(a);
+  cudaFree(b);
+  cudaFree(c);
 }
 
 static void bench_xyz(const char *name, int n0, int n1, int n2, long long ld1,
                       long long ld2, long long ldt0, long long ldt2, int cplx,
                       int iters) {
   const int ed = cplx ? 2 : 1;
-  const size_t src_e = ((size_t)(n1 - 1) * ld2 + (size_t)(n0 - 1) * ld1 * ld2 +
-                        n2) * ed;
-  const size_t dst_e = ((size_t)(n1 - 1) * ldt2 + (size_t)(n2 - 1) * ldt0 * ldt2 +
-                        n0) * ed;
+  const size_t src_e =
+      ((size_t)(n1 - 1) * ld2 + (size_t)(n0 - 1) * ld1 * ld2 + n2) * ed;
+  const size_t dst_e =
+      ((size_t)(n1 - 1) * ldt2 + (size_t)(n2 - 1) * ldt0 * ldt2 + n0) * ed;
   const size_t elems = src_e > dst_e ? src_e : dst_e;
   double *a, *b;
   cudaMalloc(&a, elems * sizeof(double));
   cudaMalloc(&b, elems * sizeof(double));
   cudaMemset(a, 1, elems * sizeof(double));
-  cudaEvent_t e0, e1; cudaEventCreate(&e0); cudaEventCreate(&e1);
+  cudaEvent_t e0, e1;
+  cudaEventCreate(&e0);
+  cudaEventCreate(&e1);
   run_xyz_scalar(a, b, n0, n1, n2, ld1, ld2, ldt0, ldt2, cplx);
   cudaDeviceSynchronize();
   cudaEventRecord(e0);
-  for (int i = 0; i < iters; i++) run_xyz_scalar(a, b, n0, n1, n2, ld1, ld2, ldt0, ldt2, cplx);
-  cudaEventRecord(e1); cudaEventSynchronize(e1);
-  float m0; cudaEventElapsedTime(&m0, e0, e1); m0 /= iters;
+  for (int i = 0; i < iters; i++)
+    run_xyz_scalar(a, b, n0, n1, n2, ld1, ld2, ldt0, ldt2, cplx);
+  cudaEventRecord(e1);
+  cudaEventSynchronize(e1);
+  float m0;
+  cudaEventElapsedTime(&m0, e0, e1);
+  m0 /= iters;
   run_xyz_tiled(a, b, n0, n1, n2, ld1, ld2, ldt0, ldt2, cplx);
   cudaDeviceSynchronize();
   cudaEventRecord(e0);
-  for (int i = 0; i < iters; i++) run_xyz_tiled(a, b, n0, n1, n2, ld1, ld2, ldt0, ldt2, cplx);
-  cudaEventRecord(e1); cudaEventSynchronize(e1);
-  float m1; cudaEventElapsedTime(&m1, e0, e1); m1 /= iters;
-  printf("%-22s %s n=(%d,%d,%d)  scalar %8.3f ms   tiled %8.3f ms   speedup %5.2fx\n",
+  for (int i = 0; i < iters; i++)
+    run_xyz_tiled(a, b, n0, n1, n2, ld1, ld2, ldt0, ldt2, cplx);
+  cudaEventRecord(e1);
+  cudaEventSynchronize(e1);
+  float m1;
+  cudaEventElapsedTime(&m1, e0, e1);
+  m1 /= iters;
+  printf("%-22s %s n=(%d,%d,%d)  scalar %8.3f ms   tiled %8.3f ms   speedup "
+         "%5.2fx\n",
          name, cplx ? "C" : "D", n0, n1, n2, m0, m1, m0 / m1);
-  cudaFree(a); cudaFree(b); cudaEventDestroy(e0); cudaEventDestroy(e1);
+  cudaFree(a);
+  cudaFree(b);
+  cudaEventDestroy(e0);
+  cudaEventDestroy(e1);
 }
 
 int main(void) {

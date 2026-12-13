@@ -10,9 +10,11 @@ MODULE fde_methods
    USE cp_files,                        ONLY: close_file,&
                                               open_file
    USE cp_log_handling,                 ONLY: cp_to_string
+   USE fft_api,                         ONLY: fft_grid_get_dh_ij,&
+                                              fft_grid_get_dvolume,&
+                                              fft_grid_get_proc2local_rs
    USE input_section_types,             ONLY: section_vals_get_subs_vals,&
                                               section_vals_type
-   USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
    USE kinds,                           ONLY: dp
    USE message_passing,                 ONLY: mp_comm_type,&
                                               mp_para_env_type
@@ -38,10 +40,6 @@ MODULE fde_methods
    USE xc,                              ONLY: xc_vxc_pw_create
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -305,11 +303,10 @@ CONTAINS
       INTEGER                                            :: dest, handle, I1, I2, I3, ip, L1, L2, &
                                                             L3, mepos, num_pe, source, tag, U1, &
                                                             U2, U3, unit_nr
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       REAL(KIND=dp)                                      :: dvol, x, y, z
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: buf
       TYPE(mp_comm_type)                                 :: group
-
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
 
       CALL timeset(routineN, handle)
 
@@ -411,10 +408,9 @@ CONTAINS
       INTEGER                                            :: dest, handle, I1, I2, I3, ip, L1, L2, &
                                                             L3, mepos, npoints, num_pe, source, &
                                                             tag, U1, U2, U3, unit_nr
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: buf
       TYPE(mp_comm_type)                                 :: group
-
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
 
       CALL timeset(routineN, handle)
 

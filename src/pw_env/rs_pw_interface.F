@@ -17,6 +17,8 @@ MODULE rs_pw_interface
                                               pw_prolongate_s3,&
                                               pw_restrict_s3,&
                                               spline3_pbc_interp
+   USE fft_api,                         ONLY: fft_grid_get_dvolume,&
+                                              fft_grid_get_spherical
    USE gaussian_gridlevels,             ONLY: gridlevel_info_type
    USE input_section_types,             ONLY: section_vals_val_get
    USE kinds,                           ONLY: dp,&
@@ -41,11 +43,6 @@ MODULE rs_pw_interface
                                               transfer_rs2pw
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

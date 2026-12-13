@@ -20,6 +20,7 @@ MODULE qs_tddfpt2_fhxc
                                               cp_fm_get_info,&
                                               cp_fm_release,&
                                               cp_fm_type
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE input_constants,                 ONLY: do_admm_aux_exch_func_none,&
                                               no_sf_tddfpt,&
                                               tddfpt_sf_col,&
@@ -59,10 +60,6 @@ MODULE qs_tddfpt2_fhxc
    USE task_list_types,                 ONLY: task_list_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -372,7 +369,7 @@ CONTAINS
                   DO ispin = 1, nspins
                      CALL pw_scale(work_matrices%wpw_rspace_sub(ispin), &
                                    kernel_env_admm_aux%alpha* &
-                                  fft_grid_get_dvolume(work_matrices%wpw_rspace_sub(ispin)%pw_grid%fft_grid))
+                                   fft_grid_get_dvolume(work_matrices%wpw_rspace_sub(ispin)%pw_grid%fft_grid))
                      CALL integrate_v_rspace(v_rspace=work_matrices%wpw_rspace_sub(ispin), &
                                              hmat=A_xc_munu_sub(ispin), &
                                              qs_env=qs_env, calculate_forces=.FALSE., &

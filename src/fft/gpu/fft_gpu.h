@@ -271,25 +271,19 @@ void fft_gpu_1d_local_device(const bool dir, const int n, const int m,
  * \brief   Performs an R2C 1D-FFT on the GPU using GPU-resident buffers.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_1d_r2c_local_device(const int n, const int m,
-                                 const bool transpose_in,
-                                 const bool transpose_out,
-                                 const int leading_dimension_in,
-                                 const int leading_dimension_out,
-                                 const double *zin, double complex *zout,
-                                 void *stream);
+void fft_gpu_1d_r2c_local_device(
+    const int n, const int m, const bool transpose_in, const bool transpose_out,
+    const int leading_dimension_in, const int leading_dimension_out,
+    const double *zin, double complex *zout, void *stream);
 
 /*******************************************************************************
  * \brief   Performs a C2R 1D-FFT on the GPU using GPU-resident buffers.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_1d_c2r_local_device(const int n, const int m,
-                                 const bool transpose_in,
-                                 const bool transpose_out,
-                                 const int leading_dimension_in,
-                                 const int leading_dimension_out,
-                                 const double complex *zin, double *zout,
-                                 void *stream);
+void fft_gpu_1d_c2r_local_device(
+    const int n, const int m, const bool transpose_in, const bool transpose_out,
+    const int leading_dimension_in, const int leading_dimension_out,
+    const double complex *zin, double *zout, void *stream);
 
 /*******************************************************************************
  * \brief   Performs a 2D-FFT on the GPU using GPU-resident buffers.

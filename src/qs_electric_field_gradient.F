@@ -22,6 +22,8 @@ MODULE qs_electric_field_gradient
                                               cp_logger_type
    USE cp_output_handling,              ONLY: cp_print_key_unit_nr
    USE eigenvalueproblems,              ONLY: diagonalise
+   USE fft_api,                         ONLY: fft_grid_get_cutoff,&
+                                              fft_grid_get_volume
    USE input_section_types,             ONLY: section_get_lval,&
                                               section_vals_get_subs_vals,&
                                               section_vals_type,&
@@ -67,11 +69,6 @@ MODULE qs_electric_field_gradient
                                               sort
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_cutoff
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

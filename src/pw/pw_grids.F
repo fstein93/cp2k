@@ -35,17 +35,15 @@
 ! **************************************************************************************************
 MODULE pw_grids
    USE fft_api,                         ONLY: &
-        fft_free_grid, fft_grid_get_comm, fft_grid_create_distributed, fft_grid_create_local, &
-        fft_grid_get_ghatmap, fft_grid_materialize_ghatmap, fft_grid_get_local_index_to_ref_grid, &
-        fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_pos_of_x, &
-        fft_grid_get_yzp, fft_grid_is_ray_distributed, fft_grid_is_blocked_state, fft_grid_get_cell_info, &
-        fft_grid_get_info, fft_grid_materialize_g_arrays, fft_grid_change_cell, &
-        fft_grid_get_npts_gs_local, fft_grid_get_npts_gs_global, fft_grid_get_npts_local, &
-        fft_grid_is_associated, fft_grid_get_grid_span, &
-        fft_grid_get_spherical, fft_grid_get_cutoff
+        fft_free_grid, fft_grid_change_cell, fft_grid_create_distributed, fft_grid_create_local, &
+        fft_grid_get_cell_info, fft_grid_get_comm, fft_grid_get_info, &
+        fft_grid_get_local_index_to_ref_grid, fft_grid_get_npts_gs_global, &
+        fft_grid_get_npts_gs_local, fft_grid_get_npts_local, fft_grid_get_pos_of_x, &
+        fft_grid_get_proc2local_rs, fft_grid_get_rays_per_process, fft_grid_get_yzp, &
+        fft_grid_is_associated, fft_grid_is_blocked_state, fft_grid_is_ray_distributed, &
+        fft_grid_materialize_g_arrays, fft_grid_materialize_ghatmap
    USE kinds,                           ONLY: dp,&
                                               int_8
-   USE mathconstants,                   ONLY: twopi
    USE mathlib,                         ONLY: det_3x3,&
                                               inv_3x3
    USE message_passing,                 ONLY: mp_comm_self,&
@@ -191,14 +189,14 @@ CONTAINS
       REAL(dp), DIMENSION(:, :), OPTIONAL, POINTER       :: gvectors
       REAL(dp), DIMENSION(:), OPTIONAL, POINTER          :: gsquare
 
-      INTEGER, DIMENSION(3)                              :: c_npts, c_npts_g
-      INTEGER, DIMENSION(2)                              :: c_pgrid
       INTEGER                                            :: c_first_gne0, c_ng_local
-      LOGICAL                                            :: c_half, c_sph, c_ray, c_have_g0, has_c
-      REAL(dp)                                           :: c_vol, c_dvol, c_cutoff
+      INTEGER, DIMENSION(2)                              :: c_pgrid
+      INTEGER, DIMENSION(3)                              :: c_npts, c_npts_g
+      LOGICAL                                            :: c_half, c_have_g0, c_ortho, c_ray, &
+                                                            c_sph, has_c
+      REAL(dp)                                           :: c_cutoff, c_dvol, c_vol
       REAL(dp), DIMENSION(3)                             :: c_dr
       REAL(dp), DIMENSION(3, 3)                          :: c_dh, c_dh_inv
-      LOGICAL                                            :: c_ortho
 
       CPASSERT(pw_grid%ref_count > 0)
 
@@ -229,7 +227,6 @@ CONTAINS
       IF (PRESENT(gsquare)) gsquare => pw_grid%gsq
 
    END SUBROUTINE get_pw_grid_info
-
 
 ! **************************************************************************************************
 !> \brief sets up a pw_grid
@@ -273,20 +270,15 @@ CONTAINS
 
       CHARACTER(LEN=*), PARAMETER :: routineN = 'pw_grid_create_extended'
 
-      INTEGER                                            :: handle, my_icommensurate, &
-                                                            my_ncommensurate
-      INTEGER, DIMENSION(2)                              :: my_rs_dims
-      INTEGER, DIMENSION(3)                              :: n
-      LOGICAL                                            :: my_fft_usage, my_odd, &
-                                                            my_spherical, use_ray
-      INTEGER                                            :: blocked_local
-      INTEGER                                            :: n_gs_local, info_first_gne0, info_grid_span
+      INTEGER :: blocked_local, handle, info_first_gne0, info_grid_span, my_grid_span, &
+         my_icommensurate, my_ncommensurate, n_gs_local
       INTEGER(KIND=int_8)                                :: n_gs_global, n_local
-      INTEGER, DIMENSION(3)                              :: info_npts, info_npts_gspace
-      INTEGER, DIMENSION(2)                              :: info_pgrid
-      LOGICAL                                            :: info_half, info_sph, info_ray, info_have_g0
-      REAL(KIND=dp)                                      :: cell_deth, my_cutoff, info_cutoff
-      INTEGER                                            :: my_grid_span
+      INTEGER, DIMENSION(2)                              :: info_pgrid, my_rs_dims
+      INTEGER, DIMENSION(3)                              :: info_npts, info_npts_gspace, n
+      LOGICAL                                            :: info_half, info_have_g0, info_ray, &
+                                                            info_sph, my_fft_usage, my_odd, &
+                                                            my_spherical, use_ray
+      REAL(KIND=dp)                                      :: cell_deth, info_cutoff, my_cutoff
       REAL(KIND=dp), DIMENSION(3, 3)                     :: cell_h_inv
 
       CALL timeset(routineN, handle)
@@ -405,21 +397,21 @@ CONTAINS
       ! cell update and g-array materialization).
       IF (PRESENT(ref_grid)) THEN
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
-              my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
-              blocked_local, &
-              external_local_bounds=bounds_local, ref=ref_grid%fft_grid, &
-              fft_usage=my_fft_usage)
+                                          my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
+                                          blocked_local, &
+                                          external_local_bounds=bounds_local, ref=ref_grid%fft_grid, &
+                                          fft_usage=my_fft_usage)
          pw_grid%reference = ref_grid%id_nr
       ELSE IF (PRESENT(bounds_local)) THEN
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
-              my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
-              blocked_local, &
-              external_local_bounds=bounds_local, fft_usage=my_fft_usage)
+                                          my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
+                                          blocked_local, &
+                                          external_local_bounds=bounds_local, fft_usage=my_fft_usage)
       ELSE
          CALL fft_grid_create_distributed(pw_grid%fft_grid, pw_grid%npts, mp_comm, cell_hmat, &
-              my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
-              blocked_local, &
-              fft_usage=my_fft_usage)
+                                          my_grid_span == HALFSPACE, my_spherical, my_cutoff, my_rs_dims, &
+                                          blocked_local, &
+                                          fft_usage=my_fft_usage)
       END IF
 
       use_ray = fft_grid_is_ray_distributed(pw_grid%fft_grid)
@@ -510,19 +502,17 @@ CONTAINS
       TYPE(pw_grid_type), INTENT(IN)                     :: pw_grid
       INTEGER, INTENT(IN)                                :: info
 
-      INTEGER                                            :: i
+      INTEGER                                            :: c_first_gne0, c_ng_local, c_span, i
       INTEGER(KIND=int_8)                                :: n(3)
       INTEGER, ALLOCATABLE, DIMENSION(:)                 :: nyzray
-      REAL(KIND=dp)                                      :: rv(3, 3)
-      INTEGER, DIMENSION(3)                              :: c_npts, c_npts_g
-      INTEGER, DIMENSION(2, 3)                           :: c_bounds
       INTEGER, DIMENSION(2)                              :: c_pgrid
-      INTEGER                                            :: c_first_gne0, c_ng_local, c_span
-      LOGICAL                                            :: c_half, c_sph, c_ray, c_have_g0, has_c
-      REAL(KIND=dp)                                      :: c_cutoff, c_dvol, c_vol
+      INTEGER, DIMENSION(2, 3)                           :: c_bounds
+      INTEGER, DIMENSION(3)                              :: c_npts, c_npts_g
+      LOGICAL                                            :: c_half, c_have_g0, c_ortho, c_ray, &
+                                                            c_sph, has_c
+      REAL(KIND=dp)                                      :: c_cutoff, c_dvol, c_vol, rv(3, 3)
       REAL(KIND=dp), DIMENSION(3)                        :: c_dr
       REAL(KIND=dp), DIMENSION(3, 3)                     :: c_dh, c_dh_inv
-      LOGICAL                                            :: c_ortho
 
       has_c = fft_grid_is_associated(pw_grid%fft_grid)
       IF (has_c) THEN
@@ -650,8 +640,8 @@ CONTAINS
    SUBROUTINE pw_grid_update_distribution(pw_grid)
       TYPE(pw_grid_type), INTENT(INOUT)                  :: pw_grid
 
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: rs_bounds
       INTEGER                                            :: d, ip
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: rs_bounds
       INTEGER, DIMENSION(2)                              :: coor
 
       ALLOCATE (rs_bounds(2, 3, 0:pw_grid%para%group%num_pe - 1))
@@ -709,6 +699,11 @@ CONTAINS
       CPASSERT(ALL(pw_grid%npts_local == expected_bounds(2, :) - expected_bounds(1, :) + 1))
    END SUBROUTINE pw_grid_check_distribution
 
+! **************************************************************************************************
+!> \brief ...
+!> \param pw_grid ...
+!> \param ref_grid ...
+! **************************************************************************************************
    SUBROUTINE pw_grid_sort(pw_grid, ref_grid)
 
       ! Argument
@@ -963,7 +958,6 @@ CONTAINS
    SUBROUTINE pw_grid_release(pw_grid)
 
       TYPE(pw_grid_type), POINTER                        :: pw_grid
-
 
       IF (ASSOCIATED(pw_grid)) THEN
          CPASSERT(pw_grid%ref_count > 0)

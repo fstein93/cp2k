@@ -15,6 +15,7 @@ MODULE ps_wavelet_methods
    USE bibliography,                    ONLY: Genovese2006,&
                                               Genovese2007,&
                                               cite_reference
+   USE fft_api,                         ONLY: fft_grid_get_dr_i
    USE kinds,                           ONLY: dp
    USE ps_wavelet_kernel,               ONLY: createKernel
    USE ps_wavelet_types,                ONLY: WAVELET0D,&
@@ -31,7 +32,6 @@ MODULE ps_wavelet_methods
    USE util,                            ONLY: get_limit
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr_i
    IMPLICIT NONE
 
    PRIVATE

@@ -54,6 +54,7 @@ MODULE qs_ks_utils
                                               cp_print_key_finished_output,&
                                               cp_print_key_should_output,&
                                               cp_print_key_unit_nr
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE hfx_admm_utils,                  ONLY: tddft_hfx_matrix
    USE hfx_derivatives,                 ONLY: derivatives_four_center
    USE hfx_types,                       ONLY: hfx_type
@@ -143,10 +144,6 @@ MODULE qs_ks_utils
    USE xc_rho_cflags_types,             ONLY: xc_rho_cflags_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -457,7 +454,7 @@ CONTAINS
                   CALL dbcsr_set(matrix_h(ispin)%matrix, 0.0_dp)
                   ! use a work_v_rspace
                   CALL pw_axpy(vxc(ispin), work_v_rspace, &
-                       energy_scaling(iterm)*fft_grid_get_dvolume(vxc(ispin)%pw_grid%fft_grid), 0.0_dp)
+                               energy_scaling(iterm)*fft_grid_get_dvolume(vxc(ispin)%pw_grid%fft_grid), 0.0_dp)
                   CALL integrate_v_rspace(v_rspace=work_v_rspace, pmat=matrix_p(ispin), hmat=matrix_h(ispin), &
                                           qs_env=qs_env, calculate_forces=calculate_forces, gapw=gapw)
                   CALL auxbas_pw_pool%give_back_pw(vxc(ispin))
@@ -1722,7 +1719,7 @@ CONTAINS
             ! DFT embedding
             IF (dft_control%apply_embed_pot) THEN
                CALL pw_axpy(v_rspace_embed(ispin), v_rspace_new(ispin), &
-                    fft_grid_get_dvolume(v_rspace_embed(ispin)%pw_grid%fft_grid))
+                            fft_grid_get_dvolume(v_rspace_embed(ispin)%pw_grid%fft_grid))
                CALL auxbas_pw_pool%give_back_pw(v_rspace_embed(ispin))
             END IF
             IF (lrigpw) THEN

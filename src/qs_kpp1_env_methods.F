@@ -23,6 +23,7 @@ MODULE qs_kpp1_env_methods
                                               dbcsr_set
    USE cp_dbcsr_operations,             ONLY: dbcsr_allocate_matrix_set
    USE cp_log_handling,                 ONLY: cp_to_string
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE hartree_local_methods,           ONLY: Vh_1c_gg_integrals
    USE input_constants,                 ONLY: do_admm_aux_exch_func_none
    USE input_section_types,             ONLY: section_vals_type
@@ -64,10 +65,6 @@ MODULE qs_kpp1_env_methods
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

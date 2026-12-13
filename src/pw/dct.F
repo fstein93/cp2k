@@ -15,6 +15,8 @@
 ! **************************************************************************************************
 MODULE dct
 
+   USE fft_api,                         ONLY: fft_grid_is_blocked_state,&
+                                              fft_grid_is_ray_distributed
    USE kinds,                           ONLY: dp
    USE message_passing,                 ONLY: mp_comm_type,&
                                               mp_request_null,&
@@ -25,7 +27,6 @@ MODULE dct
    USE pw_types,                        ONLY: pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_is_blocked_state, fft_grid_is_ray_distributed
    IMPLICIT NONE
    PRIVATE
    CHARACTER(LEN=*), PARAMETER, PRIVATE :: moduleN = 'dct'

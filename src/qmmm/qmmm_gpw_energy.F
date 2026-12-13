@@ -26,6 +26,7 @@ MODULE qmmm_gpw_energy
                                               spline3_nopbc_interp,&
                                               spline3_pbc_interp
    USE cube_utils,                      ONLY: cube_info_type
+   USE fft_api,                         ONLY: fft_grid_get_dr_i
    USE input_constants,                 ONLY: do_par_atom,&
                                               do_qmmm_coulomb,&
                                               do_qmmm_gauss,&
@@ -68,10 +69,6 @@ MODULE qmmm_gpw_energy
                                               qs_subsys_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 

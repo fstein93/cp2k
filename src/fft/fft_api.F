@@ -10,12 +10,14 @@
 !> \author Frederick Stein
 ! **************************************************************************************************
 MODULE fft_api
-   USE ISO_C_BINDING, ONLY: &
-      C_ASSOCIATED, C_BOOL, C_CHAR, C_DOUBLE, C_DOUBLE_COMPLEX, C_F_POINTER, C_FUNLOC, C_FUNPTR, C_INT, &
-      C_INT64_T, C_LOC, C_NULL_CHAR, C_NULL_PTR, C_PTR
-   USE kinds, ONLY: dp, int_8
-   USE mathlib, ONLY: det_3x3, inv_3x3
-   USE message_passing, ONLY: mp_comm_type
+   USE ISO_C_BINDING,                   ONLY: &
+        C_ASSOCIATED, C_BOOL, C_CHAR, C_DOUBLE, C_DOUBLE_COMPLEX, C_FUNLOC, C_FUNPTR, C_F_POINTER, &
+        C_INT, C_INT64_T, C_LOC, C_NULL_CHAR, C_NULL_PTR, C_PTR
+   USE kinds,                           ONLY: dp,&
+                                              int_8
+   USE mathlib,                         ONLY: det_3x3,&
+                                              inv_3x3
+   USE message_passing,                 ONLY: mp_comm_type
 #include "../base/base_uses.f90"
 
    IMPLICIT NONE
@@ -1625,8 +1627,8 @@ CONTAINS
 
       INTERFACE
          SUBROUTINE fft_grid_create_distributed_c(layout, comm, fft_size, dh_inv, use_halfspace, &
-               spherical, cutoff, rs_dims, external_local_bounds, blocked, ref, fft_usage, &
-               cell_hmat, cell_deth) &
+                                                  spherical, cutoff, rs_dims, external_local_bounds, blocked, ref, fft_usage, &
+                                                  cell_hmat, cell_deth) &
             BIND(C, name="fft_grid_create_distributed_F")
             IMPORT :: C_INT, C_DOUBLE, C_PTR, C_BOOL
             TYPE(C_PTR), INTENT(INOUT) :: layout
@@ -1642,8 +1644,7 @@ CONTAINS
          END SUBROUTINE fft_grid_create_distributed_c
       END INTERFACE
 
-      IF (C_ASSOCIATED(fft_grid%fft_grid)) &
-         CPABORT("The grid layout must be unassociated before creation")
+      IF (C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("The grid layout must be unassociated before creation")
 
       external_local_bounds_ptr = C_NULL_PTR
       IF (PRESENT(external_local_bounds)) THEN
@@ -1663,8 +1664,7 @@ CONTAINS
                                          INT(blocked, C_INT), ref_ptr, LOGICAL(fft_usage, C_BOOL), &
                                          REAL(cell_hmat, C_DOUBLE), REAL(cell_deth, C_DOUBLE))
 
-      IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) &
-         CPABORT("Grid creation failed")
+      IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("Grid creation failed")
 
    END SUBROUTINE fft_grid_create_distributed
 
@@ -1689,8 +1689,7 @@ CONTAINS
          END SUBROUTINE fft_grid_create_local_c
       END INTERFACE
 
-      IF (C_ASSOCIATED(fft_grid%fft_grid)) &
-         CPABORT("The grid layout must be unassociated before creation")
+      IF (C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("The grid layout must be unassociated before creation")
 
       CALL fft_grid_create_local_c(fft_grid%fft_grid, INT(comm%get_handle(), C_INT), &
                                    INT(npts, C_INT))
@@ -1715,8 +1714,7 @@ CONTAINS
             TYPE(C_PTR), VALUE :: reflayout
          END SUBROUTINE fft_grid_create_extended_copy_c
       END INTERFACE
-      IF (C_ASSOCIATED(fft_grid%fft_grid)) &
-         CPABORT("The grid layout must be unassociated before creation")
+      IF (C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("The grid layout must be unassociated before creation")
       CALL fft_grid_create_extended_copy_c(fft_grid%fft_grid, ref%fft_grid)
       IF (.NOT. C_ASSOCIATED(fft_grid%fft_grid)) CPABORT("Extended grid creation failed")
    END SUBROUTINE fft_grid_create_extended_copy

@@ -11,6 +11,7 @@
 ! **************************************************************************************************
 MODULE dg_rho0_types
 
+   USE fft_api,                         ONLY: fft_grid_get_volume
    USE kinds,                           ONLY: dp
    USE pw_grid_types,                   ONLY: pw_grid_map_neg,&
                                               pw_grid_map_pos,&
@@ -23,7 +24,6 @@ MODULE dg_rho0_types
    USE pw_types,                        ONLY: pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
 
    PRIVATE

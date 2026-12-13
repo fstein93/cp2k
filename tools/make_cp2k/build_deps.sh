@@ -276,7 +276,7 @@ if [[ ! -f "${SPACK_BUILD_PATH}/BUILD_DEPENDENCIES_COMPLETED" ]]; then
     if ! "${UCX_INFO}" -d 2> /dev/null | grep -qi cuda; then
       echo -e "\nWARNING: UCX at ${UCX_PREFIX} does not report CUDA transports; CUDA-aware MPI may not work.\n"
     fi
-    python3 - "${CP2K_CONFIG_FILE}" "${UCX_PREFIX}" "${UCX_VERSION}" "${MPI_MODE}" "${CUDA_SM_CODE}" <<'PYEOF'
+    python3 - "${CP2K_CONFIG_FILE}" "${UCX_PREFIX}" "${UCX_VERSION}" "${MPI_MODE}" "${CUDA_SM_CODE}" << 'PYEOF'
 import re
 import sys
 
@@ -413,7 +413,7 @@ PYEOF
   # builtin cp2k recipe (keep this in sync with the in-repo Spack cache).
   CP2K_PACKAGE_FILE="$(find -L "${SPACK_USER_CACHE_PATH}/package_repos" -path "*/builtin/packages/cp2k/package.py" -print -quit)"
   if [[ -f "${CP2K_PACKAGE_FILE}" ]]; then
-    python3 - "${CP2K_PACKAGE_FILE}" <<'PYEOF'
+    python3 - "${CP2K_PACKAGE_FILE}" << 'PYEOF'
 import sys
 
 path = sys.argv[1]

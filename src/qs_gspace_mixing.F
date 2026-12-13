@@ -13,6 +13,7 @@ MODULE qs_gspace_mixing
                                               Kerker1981,&
                                               cite_reference
    USE cp_control_types,                ONLY: dft_control_type
+   USE fft_api,                         ONLY: fft_grid_get_volume
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: z_one,&
                                               z_zero
@@ -38,10 +39,6 @@ MODULE qs_gspace_mixing
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

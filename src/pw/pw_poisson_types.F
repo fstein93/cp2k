@@ -24,6 +24,7 @@ MODULE pw_poisson_types
                                               bessk1
    USE dielectric_types,                ONLY: dielectric_parameters
    USE dirichlet_bc_types,              ONLY: dirichlet_bc_parameters
+   USE fft_api,                         ONLY: fft_grid_get_volume
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: fourpi,&
                                               twopi,&
@@ -53,7 +54,6 @@ MODULE pw_poisson_types
                                               rs_grid_release
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
    PRIVATE
 

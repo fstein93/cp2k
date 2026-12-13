@@ -41,6 +41,7 @@ MODULE optimize_embedding_potential
                                               cp_pw_to_cube,&
                                               cp_pw_to_simple_volumetric
    USE embed_types,                     ONLY: opt_embed_pot_type
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE force_env_types,                 ONLY: force_env_type
    USE input_constants,                 ONLY: &
         embed_diff, embed_fa, embed_grid_angstrom, embed_grid_bohr, embed_level_shift, embed_none, &
@@ -97,10 +98,6 @@ MODULE optimize_embedding_potential
                                               xc_rho_set_update
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

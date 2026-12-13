@@ -22,11 +22,13 @@ MODULE semi_empirical_int_gks
    USE dg_rho0_types,                   ONLY: dg_rho0_type
    USE dg_types,                        ONLY: dg_get,&
                                               dg_type
+   USE fft_api,                         ONLY: fft_grid_get_volume
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: fourpi,&
                                               oorootpi
    USE multipole_types,                 ONLY: do_multipole_none
-   USE pw_grid_types,                   ONLY: pw_grid_map_pos, pw_grid_type
+   USE pw_grid_types,                   ONLY: pw_grid_map_pos,&
+                                              pw_grid_type
    USE pw_pool_types,                   ONLY: pw_pool_type
    USE semi_empirical_int_arrays,       ONLY: indexb,&
                                               rij_threshold
@@ -36,7 +38,6 @@ MODULE semi_empirical_int_gks
                                               setup_se_int_control_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
    PRIVATE
 

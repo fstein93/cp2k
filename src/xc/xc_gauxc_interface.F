@@ -647,8 +647,8 @@ CONTAINS
       runtime) RESULT(res)
 
       TYPE(cp_gauxc_molecule_type), INTENT(IN)           :: molecule
-      TYPE(cp_gauxc_basisset_type), INTENT(in)           :: basis
-      CHARACTER(len=*)                                   :: grid_type, radial_quadrature, &
+      TYPE(cp_gauxc_basisset_type), INTENT(IN)           :: basis
+      CHARACTER(LEN=*)                                   :: grid_type, radial_quadrature, &
                                                             pruning_scheme, lb_exec_space
       INTEGER                                            :: batch_size
       REAL(c_double), INTENT(IN)                         :: device_runtime_fill_fraction
@@ -659,15 +659,17 @@ CONTAINS
       TYPE(cp_gauxc_runtime_type), INTENT(IN), OPTIONAL  :: runtime
       TYPE(cp_gauxc_grid_type)                           :: res
 
-      MARK_USED(int_exec_space)
-
 #ifdef __GAUXC
       INTEGER(c_int)                                     :: grid_type_local, int_exec_space_local, &
                                                             lb_exec_space_local, &
                                                             pruning_scheme_local, radial_quad_local
       LOGICAL                                            :: force_new_runtime_local, use_device_runtime, &
                                                             use_external_runtime
+#endif
 
+      MARK_USED(int_exec_space)
+
+#ifdef __GAUXC
       grid_type_local = read_atomic_grid_size(grid_type)
       radial_quad_local = read_radial_quad(radial_quadrature)
       pruning_scheme_local = read_pruning_scheme(pruning_scheme)

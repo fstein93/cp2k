@@ -56,8 +56,8 @@ typedef struct cufftReshapeHandle_st cufftReshapeHandle_st;
  * host-side NVSHMEM state is released before LeakSanitizer / process exit.
  * The symbol is optional for compatibility with older NVSHMEM versions. */
 #if defined(__GNUC__)
-extern void nvshmemx_host_finalize(void *device_ctx,
-                                   void *transport_device_ctx) __attribute__((weak));
+extern void nvshmemx_host_finalize(void *device_ctx, void *transport_device_ctx)
+    __attribute__((weak));
 #else
 extern void nvshmemx_host_finalize(void *device_ctx,
                                    void *transport_device_ctx);
@@ -129,18 +129,13 @@ static void cufftmp_check(const cufftResult result, const char *what) {
 /*******************************************************************************
  * \brief Fill the input/output boxes for the transposed pencil layout.
  ******************************************************************************/
-static void cufftmp_compute_boxes(const int proc, const int P,
-                                  const int npts_global[3],
-                                  const cufftmp_type type,
-                                  const bool direction,
-                                  long long lower_in[3], long long upper_in[3],
-                                  long long strides_in[3],
-                                  long long lower_out[3],
-                                  long long upper_out[3],
-                                  long long strides_out[3], int *rank_out,
-                                  int *local0_out, int *local1_out,
-                                  size_t *consumed_elems, size_t *produced_elems,
-                                  bool *consumed_is_output) {
+static void cufftmp_compute_boxes(
+    const int proc, const int P, const int npts_global[3],
+    const cufftmp_type type, const bool direction, long long lower_in[3],
+    long long upper_in[3], long long strides_in[3], long long lower_out[3],
+    long long upper_out[3], long long strides_out[3], int *rank_out,
+    int *local0_out, int *local1_out, size_t *consumed_elems,
+    size_t *produced_elems, bool *consumed_is_output) {
   const int rank = (npts_global[2] > 0) ? 3 : 2;
   *rank_out = rank;
 
@@ -238,10 +233,11 @@ static void cufftmp_compute_boxes(const int proc, const int P,
 /*******************************************************************************
  * \brief Find or create the cuFFTMp plan for the given transform.
  ******************************************************************************/
-static cufftmp_plan_entry *
-cufftmp_get_plan(const int rank, const int npts_global[3],
-                 const cufftmp_type type, const bool direction,
-                 const cp_mpi_comm_t comm) {
+static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
+                                            const int npts_global[3],
+                                            const cufftmp_type type,
+                                            const bool direction,
+                                            const cp_mpi_comm_t comm) {
   const int P = cp_mpi_comm_size(comm);
   const int proc = cp_mpi_comm_rank(comm);
   const int comm_f = cp_mpi_comm_c2f(comm);
@@ -283,9 +279,9 @@ cufftmp_get_plan(const int rank, const int npts_global[3],
   e->comm = comm;
 
   cufftmp_compute_boxes(proc, P, npts_global, type, direction, e->lower_in,
-                        e->upper_in, e->strides_in, e->lower_out,
-                        e->upper_out, e->strides_out, &e->rank, &e->l0,
-                        &e->l1, &e->consumed_elems, &e->produced_elems,
+                        e->upper_in, e->strides_in, e->lower_out, e->upper_out,
+                        e->strides_out, &e->rank, &e->l0, &e->l1,
+                        &e->consumed_elems, &e->produced_elems,
                         &e->consumed_is_output);
   e->n0 = npts_global[0];
   e->n1 = npts_global[1];
@@ -321,9 +317,9 @@ cufftmp_get_plan(const int rank, const int npts_global[3],
   cufftmp_check(cufftCreate(&e->plan), "cufftCreate");
   cufftmp_check(cufftMpAttachComm(e->plan, CUFFT_COMM_MPI, (void *)&e->comm),
                 "cufftMpAttachComm");
-  cufftmp_check(cufftXtSetDistribution(
-                    e->plan, e->rank, e->lower_in, e->upper_in, e->lower_out,
-                    e->upper_out, e->strides_in, e->strides_out),
+  cufftmp_check(cufftXtSetDistribution(e->plan, e->rank, e->lower_in,
+                                       e->upper_in, e->lower_out, e->upper_out,
+                                       e->strides_in, e->strides_out),
                 "cufftXtSetDistribution");
   size_t workspace = 0;
   if (e->rank == 3) {
@@ -405,9 +401,8 @@ static void pack_dim1(char *restrict ro, const char *restrict host,
  ******************************************************************************/
 static void cufftmp_execute(const int rank, const int npts_global[3],
                             const cufftmp_type type, const bool direction,
-                            const int number_of_ffts,
-                            const cp_mpi_comm_t comm, void *grid_in,
-                            void *grid_out) {
+                            const int number_of_ffts, const cp_mpi_comm_t comm,
+                            void *grid_in, void *grid_out) {
   if (npts_global[0] == 0 || npts_global[1] == 0 ||
       (rank == 3 && npts_global[2] == 0) || number_of_ffts == 0)
     return;
@@ -453,22 +448,21 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
                 true);
     } else {
       pack_dim0(ro, (const char *)grid_in, e->l0, e->n1, e->seg_in,
-                e->host_last_in, number_of_ffts, dim3, consumed_esize, b,
-                true);
+                e->host_last_in, number_of_ffts, dim3, consumed_esize, b, true);
     }
 
     cudaLibXtDesc *desc = NULL;
     cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
                   "cufftXtMalloc");
-    cufftmp_check(cufftXtMemcpy(e->plan, (void *)desc, ro,
-                                CUFFT_COPY_HOST_TO_DEVICE),
-                  "cufftXtMemcpy (H2D)");
+    cufftmp_check(
+        cufftXtMemcpy(e->plan, (void *)desc, ro, CUFFT_COPY_HOST_TO_DEVICE),
+        "cufftXtMemcpy (H2D)");
     cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
                   "cufftXtExecDescriptor");
     cp_assert(cudaDeviceSynchronize() == cudaSuccess);
-    cufftmp_check(cufftXtMemcpy(e->plan, ro, (void *)desc,
-                                CUFFT_COPY_DEVICE_TO_HOST),
-                  "cufftXtMemcpy (D2H)");
+    cufftmp_check(
+        cufftXtMemcpy(e->plan, ro, (void *)desc, CUFFT_COPY_DEVICE_TO_HOST),
+        "cufftXtMemcpy (D2H)");
     cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 
     if (produced_dim1) {
@@ -476,9 +470,8 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
                 e->host_last_out, number_of_ffts, dim3, produced_esize, b,
                 false);
     } else {
-      pack_dim0(ro, (char *)grid_out, e->l0, e->n1, e->seg_in,
-                e->host_last_in, number_of_ffts, dim3, produced_esize, b,
-                false);
+      pack_dim0(ro, (char *)grid_out, e->l0, e->n1, e->seg_in, e->host_last_in,
+                number_of_ffts, dim3, produced_esize, b, false);
     }
   }
 }
@@ -630,37 +623,37 @@ void fft_cufftmp_mpi_register_3d_c2r_distributed(
 }
 
 void fft_cufftmp_mpi_2d_distributed(const bool direction,
-                                const int npts_global[2],
-                                const int number_of_ffts,
-                                const cp_mpi_comm_t comm,
-                                double complex *restrict grid_in,
-                                double complex *restrict grid_out) {
+                                    const int npts_global[2],
+                                    const int number_of_ffts,
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double complex *restrict grid_out) {
   cufftmp_execute(2, (const int[3]){npts_global[0], npts_global[1], 0},
                   CUFFTMP_C2C, direction, number_of_ffts, comm, grid_in,
                   grid_out);
 }
 
 void fft_cufftmp_mpi_2d_r2c_distributed(const int npts_global[2],
-                                    const int number_of_ffts,
-                                    const cp_mpi_comm_t comm,
-                                    double *restrict grid_in,
-                                    double complex *restrict grid_out) {
+                                        const int number_of_ffts,
+                                        const cp_mpi_comm_t comm,
+                                        double *restrict grid_in,
+                                        double complex *restrict grid_out) {
   cufftmp_execute(2, (const int[3]){npts_global[0], npts_global[1], 0},
                   CUFFTMP_R2C, true, number_of_ffts, comm, grid_in, grid_out);
 }
 
 void fft_cufftmp_mpi_2d_c2r_distributed(const int npts_global[2],
-                                    const int number_of_ffts,
-                                    const cp_mpi_comm_t comm,
-                                    double complex *restrict grid_in,
-                                    double *restrict grid_out) {
+                                        const int number_of_ffts,
+                                        const cp_mpi_comm_t comm,
+                                        double complex *restrict grid_in,
+                                        double *restrict grid_out) {
   cufftmp_execute(2, (const int[3]){npts_global[0], npts_global[1], 0},
                   CUFFTMP_C2R, false, number_of_ffts, comm, grid_in, grid_out);
 }
 
-static void build_map_dim0(int *map, const int l0, const int n1,
-                            const int seg, const int host_last, const int b,
-                            const int H, const bool dim3) {
+static void build_map_dim0(int *map, const int l0, const int n1, const int seg,
+                           const int host_last, const int b, const int H,
+                           const bool dim3) {
   for (int i0 = 0; i0 < l0; i0++)
     for (int i1 = 0; i1 < n1; i1++)
       for (int k = 0; k < seg; k++) {
@@ -672,9 +665,9 @@ static void build_map_dim0(int *map, const int l0, const int n1,
       }
 }
 
-static void build_map_dim1(int *map, const int n0, const int l1,
-                           const int seg, const int host_last, const int b,
-                           const int H, const bool dim3) {
+static void build_map_dim1(int *map, const int n0, const int l1, const int seg,
+                           const int host_last, const int b, const int H,
+                           const bool dim3) {
   for (int i0 = 0; i0 < n0; i0++)
     for (int i1 = 0; i1 < l1; i1++)
       for (int k = 0; k < seg; k++) {
@@ -694,9 +687,8 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
                                    const cufftmp_type type,
                                    const bool direction,
                                    const int number_of_ffts,
-                                   const cp_mpi_comm_t comm,
-                                   const void *dev_in, void *dev_out,
-                                   void *stream) {
+                                   const cp_mpi_comm_t comm, const void *dev_in,
+                                   void *dev_out, void *stream) {
   if (npts_global[0] == 0 || npts_global[1] == 0 ||
       (rank == 3 && npts_global[2] == 0) || number_of_ffts == 0)
     return;
@@ -711,10 +703,10 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
 
   const int consumed_ed = (type == CUFFTMP_R2C) ? 1 : 2;
   const int produced_ed = (type == CUFFTMP_C2R) ? 1 : 2;
-  const size_t in_bytes = e->consumed_elems * (size_t)consumed_ed *
-                          sizeof(double);
-  const size_t out_bytes = e->produced_elems * (size_t)produced_ed *
-                           sizeof(double);
+  const size_t in_bytes =
+      e->consumed_elems * (size_t)consumed_ed * sizeof(double);
+  const size_t out_bytes =
+      e->produced_elems * (size_t)produced_ed * sizeof(double);
   const size_t in_elems = e->consumed_elems;
   const size_t out_elems = e->produced_elems;
   const size_t max_elems = in_elems > out_elems ? in_elems : out_elems;
@@ -722,8 +714,8 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
   if (e->dev_map_elems < max_elems) {
     if (e->dev_map != NULL)
       cudaFree(e->dev_map);
-    cp_assert(cudaMalloc((void **)&e->dev_map,
-                         2 * max_elems * sizeof(int)) == cudaSuccess);
+    cp_assert(cudaMalloc((void **)&e->dev_map, 2 * max_elems * sizeof(int)) ==
+              cudaSuccess);
     e->dev_map_elems = max_elems;
   }
   int *dev_map_in = e->dev_map;
@@ -782,8 +774,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
         cp_assert(cudaMemcpy2DAsync(
                       desc_data, (size_t)e->seg_in * esize, dev_in,
                       (size_t)e->host_last_in * esize,
-                      (size_t)e->seg_in * esize,
-                      (size_t)e->l0 * (size_t)e->n1,
+                      (size_t)e->seg_in * esize, (size_t)e->l0 * (size_t)e->n1,
                       cudaMemcpyDeviceToDevice, s) == cudaSuccess);
       }
     } else {
@@ -809,16 +800,14 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
         const size_t esize = (size_t)produced_ed * sizeof(double);
         cp_assert(cudaMemcpy2DAsync(
                       dev_out, (size_t)e->host_last_in * esize, desc_data,
-                      (size_t)e->seg_in * esize,
-                      (size_t)e->seg_in * esize,
-                      (size_t)e->l0 * (size_t)e->n1,
-                      cudaMemcpyDeviceToDevice, s) == cudaSuccess);
+                      (size_t)e->seg_in * esize, (size_t)e->seg_in * esize,
+                      (size_t)e->l0 * (size_t)e->n1, cudaMemcpyDeviceToDevice,
+                      s) == cudaSuccess);
       }
     } else {
-      fft_gpu_launch_scatter_index_ed((const double *)desc_data,
-                                      (double *)dev_out, dev_map_out,
-                                      (int)out_elems, 1.0, false, produced_ed,
-                                      b, s);
+      fft_gpu_launch_scatter_index_ed(
+          (const double *)desc_data, (double *)dev_out, dev_map_out,
+          (int)out_elems, 1.0, false, produced_ed, b, s);
     }
     cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
     cufftmp_check(cufftXtFree(desc), "cufftXtFree");
@@ -841,9 +830,10 @@ void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
  * layout.  These two entry points fold the required xyz->zyx axis permutation
  * into the cuFFTMp descriptor pack/unpack, so the caller no longer needs a
  * separate full-volume transpose. */
-void fft_cufftmp_mpi_3d_r2c_distributed_device(
-    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out, void *stream) {
+void fft_cufftmp_mpi_3d_r2c_distributed_device(const int npts_global[3],
+                                               const cp_mpi_comm_t comm,
+                                               const void *dev_in,
+                                               void *dev_out, void *stream) {
   if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
     return;
   const cudaStream_t s = (cudaStream_t)stream;
@@ -867,9 +857,9 @@ void fft_cufftmp_mpi_3d_r2c_distributed_device(
   const bool exec_on_stream = (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
   /* Pack the natural real-space layout into the distributed input format:
    * (x,y,z) -> (z,y,x). */
-  fft_gpu_launch_transpose_xyz2zyx(
-      (const double *)dev_in, (double *)desc->descriptor->data[0], nx, ny, nz,
-      ny, nz, ny, nx, 1, s);
+  fft_gpu_launch_transpose_xyz2zyx((const double *)dev_in,
+                                   (double *)desc->descriptor->data[0], nx, ny,
+                                   nz, ny, nz, ny, nx, 1, s);
   if (!exec_on_stream)
     cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
@@ -887,9 +877,10 @@ void fft_cufftmp_mpi_3d_r2c_distributed_device(
   cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 }
 
-void fft_cufftmp_mpi_3d_c2r_distributed_device(
-    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out, void *stream) {
+void fft_cufftmp_mpi_3d_c2r_distributed_device(const int npts_global[3],
+                                               const cp_mpi_comm_t comm,
+                                               const void *dev_in,
+                                               void *dev_out, void *stream) {
   if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
     return;
   const cudaStream_t s = (cudaStream_t)stream;
@@ -913,8 +904,8 @@ void fft_cufftmp_mpi_3d_c2r_distributed_device(
   const bool exec_on_stream = (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
   /* Pack the native g-space layout into the distributed output format. */
   fft_gpu_launch_packed_block_transpose(
-      (const double *)dev_in, (double *)desc->descriptor->data[0], e->n0,
-      e->l1, e->seg_out, e->host_last_out, e->seg_out, 0, s);
+      (const double *)dev_in, (double *)desc->descriptor->data[0], e->n0, e->l1,
+      e->seg_out, e->host_last_out, e->seg_out, 0, s);
   if (!exec_on_stream)
     cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
@@ -925,101 +916,101 @@ void fft_cufftmp_mpi_3d_c2r_distributed_device(
 
   /* Unpack the real-space result and apply the inverse axis permutation:
    * (z,y,x) -> (x,y,z). */
-  fft_gpu_launch_transpose_xyz2zyx(
-      (const double *)desc->descriptor->data[0], (double *)dev_out, nz, ny, nx,
-      ny, nx, ny, nz, 1, s);
+  fft_gpu_launch_transpose_xyz2zyx((const double *)desc->descriptor->data[0],
+                                   (double *)dev_out, nz, ny, nx, ny, nx, ny,
+                                   nz, 1, s);
   cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 }
 
-void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
-                                           const int npts_global[2],
-                                           const int number_of_ffts,
-                                           const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out,
-                                           void *stream) {
+void fft_cufftmp_mpi_2d_distributed_device(
+    const bool direction, const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out, void *stream) {
   cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                          CUFFTMP_C2C, direction, number_of_ffts, comm, dev_in,
                          dev_out, stream);
 }
 
-void fft_cufftmp_mpi_2d_r2c_distributed_device(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
-    void *stream) {
+void fft_cufftmp_mpi_2d_r2c_distributed_device(const int npts_global[2],
+                                               const int number_of_ffts,
+                                               const cp_mpi_comm_t comm,
+                                               const void *dev_in,
+                                               void *dev_out, void *stream) {
   cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                          CUFFTMP_R2C, true, number_of_ffts, comm, dev_in,
                          dev_out, stream);
 }
 
-void fft_cufftmp_mpi_2d_c2r_distributed_device(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
-    void *stream) {
+void fft_cufftmp_mpi_2d_c2r_distributed_device(const int npts_global[2],
+                                               const int number_of_ffts,
+                                               const cp_mpi_comm_t comm,
+                                               const void *dev_in,
+                                               void *dev_out, void *stream) {
   cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                          CUFFTMP_C2R, false, number_of_ffts, comm, dev_in,
                          dev_out, stream);
 }
 
-
 void fft_cufftmp_mpi_3d_distributed(const bool direction,
-                                const int npts_global[3],
-                                const cp_mpi_comm_t comm,
-                                double complex *restrict grid_in,
-                                double complex *restrict grid_out) {
+                                    const int npts_global[3],
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double complex *restrict grid_out) {
   cufftmp_execute(3, npts_global, CUFFTMP_C2C, direction, 1, comm, grid_in,
                   grid_out);
 }
 
 void fft_cufftmp_mpi_3d_r2c_distributed(const int npts_global[3],
-                                    const cp_mpi_comm_t comm,
-                                    double *restrict grid_in,
-                                    double complex *restrict grid_out) {
+                                        const cp_mpi_comm_t comm,
+                                        double *restrict grid_in,
+                                        double complex *restrict grid_out) {
   cufftmp_execute(3, npts_global, CUFFTMP_R2C, true, 1, comm, grid_in,
                   grid_out);
 }
 
 void fft_cufftmp_mpi_3d_c2r_distributed(const int npts_global[3],
-                                    const cp_mpi_comm_t comm,
-                                    double complex *restrict grid_in,
-                                    double *restrict grid_out) {
+                                        const cp_mpi_comm_t comm,
+                                        double complex *restrict grid_in,
+                                        double *restrict grid_out) {
   cufftmp_execute(3, npts_global, CUFFTMP_C2R, false, 1, comm, grid_in,
                   grid_out);
 }
 
 int fft_cufftmp_mpi_2d_distributed_sizes(const int npts_global[2],
-                                     const int number_of_ffts,
-                                     const cp_mpi_comm_t comm, int *local_n0,
-                                     int *local_n0_start, int *local_n1,
-                                     int *local_n1_start) {
-  return cufftmp_sizes_impl(2, (const int[3]){npts_global[0], npts_global[1], 0},
-                            number_of_ffts, false, comm, local_n0,
-                            local_n0_start, local_n1, local_n1_start);
-}
-
-int fft_cufftmp_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
                                          const int number_of_ffts,
                                          const cp_mpi_comm_t comm,
                                          int *local_n0, int *local_n0_start,
                                          int *local_n1, int *local_n1_start) {
-  return cufftmp_sizes_impl(2, (const int[3]){npts_global[0], npts_global[1], 0},
-                            number_of_ffts, true, comm, local_n0,
-                            local_n0_start, local_n1, local_n1_start);
+  return cufftmp_sizes_impl(
+      2, (const int[3]){npts_global[0], npts_global[1], 0}, number_of_ffts,
+      false, comm, local_n0, local_n0_start, local_n1, local_n1_start);
+}
+
+int fft_cufftmp_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
+                                             const int number_of_ffts,
+                                             const cp_mpi_comm_t comm,
+                                             int *local_n0, int *local_n0_start,
+                                             int *local_n1,
+                                             int *local_n1_start) {
+  return cufftmp_sizes_impl(
+      2, (const int[3]){npts_global[0], npts_global[1], 0}, number_of_ffts,
+      true, comm, local_n0, local_n0_start, local_n1, local_n1_start);
 }
 
 int fft_cufftmp_mpi_3d_distributed_sizes(const int npts_global[3],
-                                     const cp_mpi_comm_t comm, int *local_n0,
-                                     int *local_n0_start, int *local_n1,
-                                     int *local_n1_start) {
+                                         const cp_mpi_comm_t comm,
+                                         int *local_n0, int *local_n0_start,
+                                         int *local_n1, int *local_n1_start) {
   return cufftmp_sizes_impl(3, npts_global, 1, false, comm, local_n0,
                             local_n0_start, local_n1, local_n1_start);
 }
 
 int fft_cufftmp_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
-                                         const cp_mpi_comm_t comm,
-                                         int *local_n0, int *local_n0_start,
-                                         int *local_n1, int *local_n1_start) {
+                                             const cp_mpi_comm_t comm,
+                                             int *local_n0, int *local_n0_start,
+                                             int *local_n1,
+                                             int *local_n1_start) {
   return cufftmp_sizes_impl(3, npts_global, 1, true, comm, local_n0,
                             local_n0_start, local_n1, local_n1_start);
 }
@@ -1035,12 +1026,10 @@ void fft_cufftmp_mpi_finalize_lib(void) {}
 
 #define CUFFTMP_UNUSED(x) (void)(x)
 
-void fft_cufftmp_mpi_register_2d_distributed(const bool direction,
-                                         const int npts_global[2],
-                                         const int number_of_ffts,
-                                         const cp_mpi_comm_t comm,
-                                         double complex *restrict grid_in,
-                                         double complex *restrict grid_out) {
+void fft_cufftmp_mpi_register_2d_distributed(
+    const bool direction, const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, double complex *restrict grid_in,
+    double complex *restrict grid_out) {
   CUFFTMP_UNUSED(direction);
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(number_of_ffts);
@@ -1106,11 +1095,11 @@ void fft_cufftmp_mpi_register_3d_c2r_distributed(
 }
 
 void fft_cufftmp_mpi_2d_distributed(const bool direction,
-                                const int npts_global[2],
-                                const int number_of_ffts,
-                                const cp_mpi_comm_t comm,
-                                double complex *restrict grid_in,
-                                double complex *restrict grid_out) {
+                                    const int npts_global[2],
+                                    const int number_of_ffts,
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double complex *restrict grid_out) {
   CUFFTMP_UNUSED(direction);
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(number_of_ffts);
@@ -1121,10 +1110,10 @@ void fft_cufftmp_mpi_2d_distributed(const bool direction,
 }
 
 void fft_cufftmp_mpi_2d_r2c_distributed(const int npts_global[2],
-                                    const int number_of_ffts,
-                                    const cp_mpi_comm_t comm,
-                                    double *restrict grid_in,
-                                    double complex *restrict grid_out) {
+                                        const int number_of_ffts,
+                                        const cp_mpi_comm_t comm,
+                                        double *restrict grid_in,
+                                        double complex *restrict grid_out) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(number_of_ffts);
   CUFFTMP_UNUSED(comm);
@@ -1134,10 +1123,10 @@ void fft_cufftmp_mpi_2d_r2c_distributed(const int npts_global[2],
 }
 
 void fft_cufftmp_mpi_2d_c2r_distributed(const int npts_global[2],
-                                    const int number_of_ffts,
-                                    const cp_mpi_comm_t comm,
-                                    double complex *restrict grid_in,
-                                    double *restrict grid_out) {
+                                        const int number_of_ffts,
+                                        const cp_mpi_comm_t comm,
+                                        double complex *restrict grid_in,
+                                        double *restrict grid_out) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(number_of_ffts);
   CUFFTMP_UNUSED(comm);
@@ -1147,10 +1136,10 @@ void fft_cufftmp_mpi_2d_c2r_distributed(const int npts_global[2],
 }
 
 void fft_cufftmp_mpi_3d_distributed(const bool direction,
-                                const int npts_global[3],
-                                const cp_mpi_comm_t comm,
-                                double complex *restrict grid_in,
-                                double complex *restrict grid_out) {
+                                    const int npts_global[3],
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double complex *restrict grid_out) {
   CUFFTMP_UNUSED(direction);
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(comm);
@@ -1160,9 +1149,9 @@ void fft_cufftmp_mpi_3d_distributed(const bool direction,
 }
 
 void fft_cufftmp_mpi_3d_r2c_distributed(const int npts_global[3],
-                                    const cp_mpi_comm_t comm,
-                                    double *restrict grid_in,
-                                    double complex *restrict grid_out) {
+                                        const cp_mpi_comm_t comm,
+                                        double *restrict grid_in,
+                                        double complex *restrict grid_out) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(grid_in);
@@ -1184,9 +1173,10 @@ void fft_cufftmp_mpi_3d_distributed_device(const bool direction,
   cp_assert(0 && "cuFFTMp backend not compiled in.");
 }
 
-void fft_cufftmp_mpi_3d_r2c_distributed_device(
-    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out, void *stream) {
+void fft_cufftmp_mpi_3d_r2c_distributed_device(const int npts_global[3],
+                                               const cp_mpi_comm_t comm,
+                                               const void *dev_in,
+                                               void *dev_out, void *stream) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(comm);
@@ -1195,9 +1185,10 @@ void fft_cufftmp_mpi_3d_r2c_distributed_device(
   cp_assert(0 && "cuFFTMp backend not compiled in.");
 }
 
-void fft_cufftmp_mpi_3d_c2r_distributed_device(
-    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out, void *stream) {
+void fft_cufftmp_mpi_3d_c2r_distributed_device(const int npts_global[3],
+                                               const cp_mpi_comm_t comm,
+                                               const void *dev_in,
+                                               void *dev_out, void *stream) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(comm);
@@ -1206,12 +1197,9 @@ void fft_cufftmp_mpi_3d_c2r_distributed_device(
   cp_assert(0 && "cuFFTMp backend not compiled in.");
 }
 
-void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
-                                           const int npts_global[2],
-                                           const int number_of_ffts,
-                                           const cp_mpi_comm_t comm,
-                                           const void *dev_in, void *dev_out,
-                                           void *stream) {
+void fft_cufftmp_mpi_2d_distributed_device(
+    const bool direction, const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out, void *stream) {
   CUFFTMP_UNUSED(direction);
   CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(npts_global);
@@ -1222,10 +1210,11 @@ void fft_cufftmp_mpi_2d_distributed_device(const bool direction,
   cp_assert(0 && "cuFFTMp backend not compiled in.");
 }
 
-void fft_cufftmp_mpi_2d_r2c_distributed_device(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
-    void *stream) {
+void fft_cufftmp_mpi_2d_r2c_distributed_device(const int npts_global[2],
+                                               const int number_of_ffts,
+                                               const cp_mpi_comm_t comm,
+                                               const void *dev_in,
+                                               void *dev_out, void *stream) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(number_of_ffts);
@@ -1235,10 +1224,11 @@ void fft_cufftmp_mpi_2d_r2c_distributed_device(
   cp_assert(0 && "cuFFTMp backend not compiled in.");
 }
 
-void fft_cufftmp_mpi_2d_c2r_distributed_device(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
-    void *stream) {
+void fft_cufftmp_mpi_2d_c2r_distributed_device(const int npts_global[2],
+                                               const int number_of_ffts,
+                                               const cp_mpi_comm_t comm,
+                                               const void *dev_in,
+                                               void *dev_out, void *stream) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(stream);
   CUFFTMP_UNUSED(number_of_ffts);
@@ -1249,9 +1239,9 @@ void fft_cufftmp_mpi_2d_c2r_distributed_device(
 }
 
 void fft_cufftmp_mpi_3d_c2r_distributed(const int npts_global[3],
-                                    const cp_mpi_comm_t comm,
-                                    double complex *restrict grid_in,
-                                    double *restrict grid_out) {
+                                        const cp_mpi_comm_t comm,
+                                        double complex *restrict grid_in,
+                                        double *restrict grid_out) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(grid_in);
@@ -1260,10 +1250,10 @@ void fft_cufftmp_mpi_3d_c2r_distributed(const int npts_global[3],
 }
 
 int fft_cufftmp_mpi_2d_distributed_sizes(const int npts_global[2],
-                                     const int number_of_ffts,
-                                     const cp_mpi_comm_t comm, int *local_n0,
-                                     int *local_n0_start, int *local_n1,
-                                     int *local_n1_start) {
+                                         const int number_of_ffts,
+                                         const cp_mpi_comm_t comm,
+                                         int *local_n0, int *local_n0_start,
+                                         int *local_n1, int *local_n1_start) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(number_of_ffts);
   CUFFTMP_UNUSED(comm);
@@ -1276,19 +1266,20 @@ int fft_cufftmp_mpi_2d_distributed_sizes(const int npts_global[2],
 }
 
 int fft_cufftmp_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
-                                         const int number_of_ffts,
-                                         const cp_mpi_comm_t comm,
-                                         int *local_n0, int *local_n0_start,
-                                         int *local_n1, int *local_n1_start) {
+                                             const int number_of_ffts,
+                                             const cp_mpi_comm_t comm,
+                                             int *local_n0, int *local_n0_start,
+                                             int *local_n1,
+                                             int *local_n1_start) {
   return fft_cufftmp_mpi_2d_distributed_sizes(npts_global, number_of_ffts, comm,
-                                          local_n0, local_n0_start, local_n1,
-                                          local_n1_start);
+                                              local_n0, local_n0_start,
+                                              local_n1, local_n1_start);
 }
 
 int fft_cufftmp_mpi_3d_distributed_sizes(const int npts_global[3],
-                                     const cp_mpi_comm_t comm, int *local_n0,
-                                     int *local_n0_start, int *local_n1,
-                                     int *local_n1_start) {
+                                         const cp_mpi_comm_t comm,
+                                         int *local_n0, int *local_n0_start,
+                                         int *local_n1, int *local_n1_start) {
   CUFFTMP_UNUSED(npts_global);
   CUFFTMP_UNUSED(comm);
   CUFFTMP_UNUSED(local_n0);
@@ -1300,12 +1291,12 @@ int fft_cufftmp_mpi_3d_distributed_sizes(const int npts_global[3],
 }
 
 int fft_cufftmp_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
-                                         const cp_mpi_comm_t comm,
-                                         int *local_n0, int *local_n0_start,
-                                         int *local_n1, int *local_n1_start) {
-  return fft_cufftmp_mpi_3d_distributed_sizes(npts_global, comm, local_n0,
-                                          local_n0_start, local_n1,
-                                          local_n1_start);
+                                             const cp_mpi_comm_t comm,
+                                             int *local_n0, int *local_n0_start,
+                                             int *local_n1,
+                                             int *local_n1_start) {
+  return fft_cufftmp_mpi_3d_distributed_sizes(
+      npts_global, comm, local_n0, local_n0_start, local_n1, local_n1_start);
 }
 
 #endif /* __CUFFTMP && __parallel */

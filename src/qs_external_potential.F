@@ -17,6 +17,9 @@ MODULE qs_external_potential
    USE cp_control_types,                ONLY: dft_control_type
    USE cp_log_handling,                 ONLY: cp_to_string
    USE cp_realspace_grid_cube,          ONLY: cp_cube_to_pw
+   USE fft_api,                         ONLY: fft_grid_get_dr,&
+                                              fft_grid_get_dvolume,&
+                                              fft_grid_get_proc2local_rs
    USE fparser,                         ONLY: evalf,&
                                               evalfd,&
                                               finalizef,&
@@ -32,7 +35,6 @@ MODULE qs_external_potential
    USE maxwell_solver_interface,        ONLY: maxwell_solver
    USE message_passing,                 ONLY: mp_comm_type
    USE particle_types,                  ONLY: particle_type
-   USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
    USE pw_grid_types,                   ONLY: PW_MODE_LOCAL
    USE pw_methods,                      ONLY: pw_zero
    USE pw_types,                        ONLY: pw_r3d_rs_type
@@ -45,10 +47,6 @@ MODULE qs_external_potential
    USE string_utilities,                ONLY: compress
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE
@@ -386,9 +384,9 @@ CONTAINS
                                                             data_source, fd_extra_point, handle, &
                                                             i, i_pbc, ip, j, j_pbc, k, k_pbc, &
                                                             my_rank, num_pe, tag
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       INTEGER, DIMENSION(3)                              :: lbounds, lbounds_local, lower_inds, &
                                                             ubounds, ubounds_local, upper_inds
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       LOGICAL                                            :: check, my_force
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: bcast_buffer
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:, :, :)     :: grid_buffer

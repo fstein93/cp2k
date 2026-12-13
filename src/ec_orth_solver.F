@@ -26,6 +26,7 @@ MODULE ec_orth_solver
    USE cp_dbcsr_operations,             ONLY: dbcsr_allocate_matrix_set,&
                                               dbcsr_deallocate_matrix_set
    USE cp_external_control,             ONLY: external_control
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE input_constants,                 ONLY: do_admm_aux_exch_func_none,&
                                               kg_tnadd_embed,&
                                               kg_tnadd_embed_ri,&
@@ -73,10 +74,6 @@ MODULE ec_orth_solver
                                               qs_rho_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

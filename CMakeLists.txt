@@ -639,8 +639,7 @@ int main(int argc, char **argv) {
       CP2K_GPU_AWARE_MPI_COMPILES "${_cp2k_gpu_mpi_dir}"
       SOURCES "${_cp2k_gpu_mpi_src}"
       LINK_LIBRARIES MPI::MPI_C CUDA::cudart
-      COPY_FILE "${_cp2k_gpu_mpi_dir}/gpu_aware_mpi_test"
-      C_STANDARD 11)
+      COPY_FILE "${_cp2k_gpu_mpi_dir}/gpu_aware_mpi_test" C_STANDARD 11)
     if(CP2K_GPU_AWARE_MPI_COMPILES)
       execute_process(
         COMMAND ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
@@ -649,15 +648,15 @@ int main(int argc, char **argv) {
         OUTPUT_VARIABLE _cp2k_gpu_mpi_out
         ERROR_VARIABLE _cp2k_gpu_mpi_err
         TIMEOUT 60)
-      if(NOT _cp2k_gpu_mpi_run EQUAL 0
-         AND MPI_C_LIBRARY_VERSION_STRING MATCHES "Open MPI")
+      if(NOT _cp2k_gpu_mpi_run EQUAL 0 AND MPI_C_LIBRARY_VERSION_STRING MATCHES
+                                           "Open MPI")
         # Open MPI's default OB1 path cannot pass device buffers. The UCX PML
         # supports them; retry with it before declaring the MPI not GPU-aware.
         execute_process(
-          COMMAND ${CMAKE_COMMAND} -E env OMPI_MCA_pml=ucx OMPI_MCA_osc=ucx
-                  ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
-                  ${MPIEXEC_PREFLAGS}
-                  "${_cp2k_gpu_mpi_dir}/gpu_aware_mpi_test"
+          COMMAND
+            ${CMAKE_COMMAND} -E env OMPI_MCA_pml=ucx OMPI_MCA_osc=ucx
+            ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
+            "${_cp2k_gpu_mpi_dir}/gpu_aware_mpi_test"
           RESULT_VARIABLE _cp2k_gpu_mpi_run
           OUTPUT_VARIABLE _cp2k_gpu_mpi_out
           ERROR_VARIABLE _cp2k_gpu_mpi_err
@@ -1240,10 +1239,10 @@ if(CP2K_USE_ACCEL MATCHES "OPENCL")
 endif()
 
 if(CP2K_USE_CUFFTMP)
-  message("  - cuFFTMp\n"
-          "    - Include directories: ${CP2K_CUFFTMP_INCLUDE_DIRS}\n"
-          "    - Libraries: ${CP2K_CUFFTMP_LINK_LIBRARIES}\n"
-          "    - NVSHMEM compat libraries: ${CP2K_CUFFTMP_NVSHMEM_LINK_LIBRARIES}")
+  message(
+    "  - cuFFTMp\n" "    - Include directories: ${CP2K_CUFFTMP_INCLUDE_DIRS}\n"
+    "    - Libraries: ${CP2K_CUFFTMP_LINK_LIBRARIES}\n"
+    "    - NVSHMEM compat libraries: ${CP2K_CUFFTMP_NVSHMEM_LINK_LIBRARIES}")
 endif()
 
 if(CP2K_USE_CUSOLVER_MP)

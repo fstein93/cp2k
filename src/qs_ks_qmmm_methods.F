@@ -17,6 +17,11 @@ MODULE qs_ks_qmmm_methods
    USE cube_utils,                      ONLY: cube_info_type,&
                                               init_cube_info
    USE d3_poly,                         ONLY: init_d3_poly_module
+   USE fft_api,                         ONLY: fft_grid_get_dh,&
+                                              fft_grid_get_dh_inv,&
+                                              fft_grid_get_dr,&
+                                              fft_grid_get_dvolume,&
+                                              fft_grid_get_orthorhombic
    USE input_constants,                 ONLY: do_qmmm_gauss,&
                                               do_qmmm_swave
    USE input_section_types,             ONLY: section_vals_type
@@ -35,10 +40,6 @@ MODULE qs_ks_qmmm_methods
    USE qs_ks_qmmm_types,                ONLY: qs_ks_qmmm_env_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

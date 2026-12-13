@@ -37,6 +37,8 @@ MODULE qs_resp
    USE cp_realspace_grid_cube,          ONLY: cp_pw_to_cube
    USE cp_units,                        ONLY: cp_unit_from_cp2k,&
                                               cp_unit_to_cp2k
+   USE fft_api,                         ONLY: fft_grid_get_dh,&
+                                              fft_grid_get_dvolume
    USE input_constants,                 ONLY: do_resp_minus_x_dir,&
                                               do_resp_minus_y_dir,&
                                               do_resp_minus_z_dir,&
@@ -85,10 +87,6 @@ MODULE qs_resp
    USE uff_vdw_radii_table,             ONLY: get_uff_vdw_radius
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

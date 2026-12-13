@@ -151,8 +151,8 @@ typedef struct {
 /* The g-space point counts are derived from the real-space counts: with
  * half-space storage only the first half of the x dimension is kept. */
 #define GRID_NPTS_GSPACE(g)                                                    \
-  ((const int[3]){(g)->use_halfspace ? (g)->npts_global[0] / 2 + 1            \
-                                     : (g)->npts_global[0],                   \
+  ((const int[3]){(g)->use_halfspace ? (g)->npts_global[0] / 2 + 1             \
+                                     : (g)->npts_global[0],                    \
                   (g)->npts_global[1], (g)->npts_global[2]})
 
 /*******************************************************************************
@@ -172,8 +172,7 @@ int grid_get_yzp_max(const fft_grid_layout *g);
 void grid_get_yzp(const fft_grid_layout *g, int *yzp);
 int grid_get_npts_gs_local(const fft_grid_layout *g);
 void grid_get_g_hat(const fft_grid_layout *g, int *g_hat);
-void grid_get_g0_info(const fft_grid_layout *g, int *have_g0,
-                      int *first_gne0);
+void grid_get_g0_info(const fft_grid_layout *g, int *have_g0, int *first_gne0);
 void grid_get_ghatmap(const fft_grid_layout *g, const int *g_hat,
                       const int npts[3], const int nmaps, int *ghatmap);
 void grid_get_local_index_to_ref_grid(fft_grid_layout *g,
@@ -186,7 +185,6 @@ void grid_set_spherical(fft_grid_layout *g, const bool spherical);
 int grid_enable_ray_distribution(fft_grid_layout *g, const int *xy_to_process,
                                  const int nlocal, const int (*index_to_g)[3],
                                  const double *gsquared);
-
 
 /*******************************************************************************
  * \brief Create a bookkeeping-only layout for a single-process local grid.
@@ -214,8 +212,8 @@ void grid_create_fft_grid_layout_ex(
     const int npts_global[3], const double dh_inv[3][3],
     const double hmat[3][3], const double cell_deth, const bool use_halfspace,
     const bool spherical, const double cutoff, const int rs_dims[2],
-    const int *external_local_bounds,
-    const int blocked_policy, const fft_grid_layout *ref, const bool fft_usage);
+    const int *external_local_bounds, const int blocked_policy,
+    const fft_grid_layout *ref, const bool fft_usage);
 
 /*******************************************************************************
  * \brief Print some information on a grid.
@@ -337,7 +335,8 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
  * \brief Update the cell metrics of a grid layout from the inverse incremental
  *        cell matrix in Fortran (column-major) convention.
  ******************************************************************************/
-void grid_update_cell_info(fft_grid_layout *fft_grid, const double dh_inv[3][3]);
+void grid_update_cell_info(fft_grid_layout *fft_grid,
+                           const double dh_inv[3][3]);
 
 /*******************************************************************************
  * \brief Set the Fortran-convention cell metrics directly from the cell matrix
@@ -351,8 +350,8 @@ void grid_set_cell_info_from_hmat(fft_grid_layout *fft_grid,
  * \brief Read back cell metrics in the Fortran (column-major) convention.
  ******************************************************************************/
 void grid_get_cell_info(const fft_grid_layout *fft_grid, double *volume,
-                        double *dvolume, double *dr, double *dh,
-                        double *dh_inv, bool *orthorhombic);
+                        double *dvolume, double *dr, double *dh, double *dh_inv,
+                        bool *orthorhombic);
 
 /*******************************************************************************
  * \brief Read the global bookkeeping of a grid layout in one go.  npts and
@@ -388,7 +387,6 @@ bool grid_has_z0_halfplane(const fft_grid_layout *fft_grid);
 bool grid_is_ray_distributed(const fft_grid_layout *fft_grid);
 int64_t grid_get_npts_gs_global(const fft_grid_layout *fft_grid);
 int64_t grid_get_npts_local(const fft_grid_layout *fft_grid);
-
 
 /*******************************************************************************
  * \brief FFT-friendly grid dimension selection (see pw_grid_info.F history).

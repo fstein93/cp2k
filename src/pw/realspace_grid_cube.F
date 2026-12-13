@@ -12,7 +12,8 @@ MODULE realspace_grid_cube
    USE cp_files,                        ONLY: close_file,&
                                               open_file
    USE cp_log_handling,                 ONLY: cp_logger_get_default_io_unit
-   USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
+   USE fft_api,                         ONLY: fft_grid_get_dh_ij,&
+                                              fft_grid_get_proc2local_rs
    USE kinds,                           ONLY: dp
    USE message_passing,                 ONLY: &
         file_amode_rdonly, file_offset, mp_comm_type, mp_file_descriptor_type, mp_file_type, &
@@ -22,7 +23,6 @@ MODULE realspace_grid_cube
    USE pw_types,                        ONLY: pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dh_ij, fft_grid_get_dh
    IMPLICIT NONE
 
    PRIVATE
@@ -182,13 +182,12 @@ CONTAINS
 
       INTEGER :: checksum, dest, handle, i, I1, I2, I3, iat, ip, L1, L2, L3, msglen, my_rank, &
          my_stride(3), np, num_linebreak, num_pe, rank(2), size_of_z, source, tag, U1, U2, U3
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       LOGICAL                                            :: be_silent, my_zero_tails, parallel_write
       REAL(KIND=dp)                                      :: compression_factor, my_max_file_size_mb
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: buf
       TYPE(mp_comm_type)                                 :: gid
       TYPE(mp_file_type)                                 :: mp_unit
-
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
 
       CALL timeset(routineN, handle)
 
@@ -255,15 +254,15 @@ CONTAINS
 
             WRITE (unit_nr, '(I5,3f12.6)') (pw%pw_grid%npts(1) + my_stride(1) - 1)/my_stride(1), &
                fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 1)*REAL(my_stride(1), dp), &
-                    fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 1)*REAL(my_stride(1), dp), &
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 1)*REAL(my_stride(1), dp), &
                fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 1)*REAL(my_stride(1), dp)
             WRITE (unit_nr, '(I5,3f12.6)') (pw%pw_grid%npts(2) + my_stride(2) - 1)/my_stride(2), &
                fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 2)*REAL(my_stride(2), dp), &
-                    fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 2)*REAL(my_stride(2), dp), &
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 2)*REAL(my_stride(2), dp), &
                fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 2)*REAL(my_stride(2), dp)
             WRITE (unit_nr, '(I5,3f12.6)') (pw%pw_grid%npts(3) + my_stride(3) - 1)/my_stride(3), &
                fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 1, 3)*REAL(my_stride(3), dp), &
-                    fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 3)*REAL(my_stride(3), dp), &
+               fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 2, 3)*REAL(my_stride(3), dp), &
                fft_grid_get_dh_ij(pw%pw_grid%fft_grid, 3, 3)*REAL(my_stride(3), dp)
 
             IF (PRESENT(particles_z)) THEN
@@ -292,10 +291,10 @@ CONTAINS
          my_rank = pw%pw_grid%para%group%mepos
          gid = pw%pw_grid%para%group
          num_pe = pw%pw_grid%para%group%num_pe
-      IF (pw%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
-         ALLOCATE (bo_rs(2, 3, 0:num_pe - 1))
-         CALL fft_grid_get_proc2local_rs(pw%pw_grid%fft_grid, bo_rs)
-      END IF
+         IF (pw%pw_grid%para%mode /= PW_MODE_LOCAL) THEN
+            ALLOCATE (bo_rs(2, 3, 0:num_pe - 1))
+            CALL fft_grid_get_proc2local_rs(pw%pw_grid%fft_grid, bo_rs)
+         END IF
          tag = 1
 
          rank (1) = unit_nr
@@ -715,21 +714,21 @@ CONTAINS
 
          WRITE (header, '(I5,3f12.6)') (grid%pw_grid%npts(1) + stride(1) - 1)/stride(1), &
             fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 1, 1)*REAL(stride(1), dp), &
-                 fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 1)*REAL(stride(1), dp), &
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 1)*REAL(stride(1), dp), &
             fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 3, 1)*REAL(stride(1), dp)
          CALL unit_nr%write_at(BOF, header//NEW_LINE("C"))
          BOF = BOF + LEN(header//NEW_LINE("C"))*mpi_character_size
 
          WRITE (header, '(I5,3f12.6)') (grid%pw_grid%npts(2) + stride(2) - 1)/stride(2), &
             fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 1, 2)*REAL(stride(2), dp), &
-                 fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 2)*REAL(stride(2), dp), &
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 2)*REAL(stride(2), dp), &
             fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 3, 2)*REAL(stride(2), dp)
          CALL unit_nr%write_at(BOF, header//NEW_LINE("C"))
          BOF = BOF + LEN(header//NEW_LINE("C"))*mpi_character_size
 
          WRITE (header, '(I5,3f12.6)') (grid%pw_grid%npts(3) + stride(3) - 1)/stride(3), &
             fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 1, 3)*REAL(stride(3), dp), &
-                 fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 3)*REAL(stride(3), dp), &
+            fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 2, 3)*REAL(stride(3), dp), &
             fft_grid_get_dh_ij(grid%pw_grid%fft_grid, 3, 3)*REAL(stride(3), dp)
          CALL unit_nr%write_at(BOF, header//NEW_LINE("C"))
          BOF = BOF + LEN(header//NEW_LINE("C"))*mpi_character_size
@@ -836,12 +835,11 @@ CONTAINS
                                                             ip, L1, L2, L3, my_rank, my_stride(3), &
                                                             ngrids, npoints, num_pe, rank(2), &
                                                             source, tag, U1, U2, U3
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       LOGICAL                                            :: DOUBLE
       REAL(KIND=dp)                                      :: x, y, z
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: buf, buf2
       TYPE(mp_comm_type)                                 :: gid
-
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
 
       CALL timeset(routineN, handle)
 

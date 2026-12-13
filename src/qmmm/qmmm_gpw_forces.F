@@ -23,6 +23,9 @@ MODULE qmmm_gpw_forces
                                               spline3_nopbc_interp,&
                                               spline3_pbc_interp
    USE cube_utils,                      ONLY: cube_info_type
+   USE fft_api,                         ONLY: fft_grid_get_dr_i,&
+                                              fft_grid_get_dvolume,&
+                                              fft_grid_get_pos_of_x
    USE input_constants,                 ONLY: do_par_atom,&
                                               do_qmmm_coulomb,&
                                               do_qmmm_gauss,&
@@ -74,11 +77,6 @@ MODULE qmmm_gpw_forces
                                               qs_rho_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
-   USE fft_api, ONLY: fft_grid_get_pos_of_x
    IMPLICIT NONE
 
    PRIVATE
@@ -430,8 +428,8 @@ CONTAINS
 
       INTEGER                                            :: handle, i, igrid, j, k, kind_interp, me, &
                                                             ngrids
+      INTEGER, ALLOCATABLE, DIMENSION(:)                 :: pos_of_x
       INTEGER, DIMENSION(3)                              :: glb, gub, lb, ub
-      INTEGER, DIMENSION(:), ALLOCATABLE                 :: pos_of_x
       LOGICAL                                            :: shells
       REAL(KIND=dp), DIMENSION(:, :), POINTER            :: tmp
       TYPE(mp_comm_type)                                 :: group

@@ -60,10 +60,10 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
  * \brief Performs a forward 3D-FFT using a blocked distribution.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_3d_gpu_fw_blocked(const double complex *grid_rs,
-                           bool is_complex, double complex *grid_gs,
-                           int *index_to_cart, const int npts_gs_local,
-                           const int npts_global[3], int (*proc2local_rs)[3][2],
+void fft_3d_gpu_fw_blocked(const double complex *grid_rs, bool is_complex,
+                           double complex *grid_gs, int *index_to_cart,
+                           const int npts_gs_local, const int npts_global[3],
+                           int (*proc2local_rs)[3][2],
                            int (*proc2local_ms)[3][2],
                            int (*proc2local_gs)[3][2],
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
@@ -78,9 +78,8 @@ void fft_3d_gpu_fw_blocked(const double complex *grid_rs,
  * \author Frederick Stein
  ******************************************************************************/
 void fft_3d_gpu_fw_blocked_device(
-    const double complex *grid_rs, bool is_complex,
-    double complex *grid_gs, int *index_to_cart,
-    const int npts_gs_local, const int npts_global[3],
+    const double complex *grid_rs, bool is_complex, double complex *grid_gs,
+    int *index_to_cart, const int npts_gs_local, const int npts_global[3],
     int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
@@ -119,10 +118,10 @@ void fft_3d_gpu_fw_r2c_blocked_device(
  * \brief Performs a backward 3D-FFT using a blocked distribution.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_3d_gpu_bw_blocked(const double complex *grid_gs,
-                           int *index_to_cart, int number_of_local_gpts,
-                           double complex *grid_rs, bool is_complex,
-                           const int npts_global[3], int (*proc2local_rs)[3][2],
+void fft_3d_gpu_bw_blocked(const double complex *grid_gs, int *index_to_cart,
+                           int number_of_local_gpts, double complex *grid_rs,
+                           bool is_complex, const int npts_global[3],
+                           int (*proc2local_rs)[3][2],
                            int (*proc2local_ms)[3][2],
                            int (*proc2local_gs)[3][2],
                            int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
@@ -137,13 +136,12 @@ void fft_3d_gpu_bw_blocked(const double complex *grid_gs,
  * \author Frederick Stein
  ******************************************************************************/
 void fft_3d_gpu_bw_blocked_device(
-    const double complex *grid_gs, int *index_to_cart,
-    int number_of_local_gpts, double complex *grid_rs, bool is_complex,
-    const int npts_global[3], int (*proc2local_rs)[3][2],
-    int (*proc2local_ms)[3][2], int (*proc2local_gs)[3][2],
-    int (*proc2local_x_gs)[2], int (*proc2local_y_gs)[2],
-    fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-    const cp_mpi_comm_t sub_comm[2], void *stream);
+    const double complex *grid_gs, int *index_to_cart, int number_of_local_gpts,
+    double complex *grid_rs, bool is_complex, const int npts_global[3],
+    int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
+    int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
+    int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
+    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream);
 
 /*******************************************************************************
  * \brief Performs a backward 3D-FFT using a blocked distribution.
@@ -177,11 +175,10 @@ void fft_3d_gpu_bw_c2r_blocked_device(
  * \author Frederick Stein
  ******************************************************************************/
 void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
-                       double complex *grid_gs,
-                       const int npts_gs_local, const int npts_global[3],
-                       int *index_to_cart, int (*proc2local_rs)[3][2],
-                       int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
-                       int *rays_per_process,
+                       double complex *grid_gs, const int npts_gs_local,
+                       const int npts_global[3], int *index_to_cart,
+                       int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
+                       int (*proc2local_x_gs)[2], int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]);
 
@@ -193,23 +190,21 @@ void fft_3d_gpu_fw_r2c_ray(
     const double *restrict grid_rs, double complex *restrict grid_gs,
     int (*index_to_ray_pos)[2], int (*index_to_ray_neg)[2],
     int number_of_positive_points, int number_of_positive_conj,
-    int number_of_negative_points,
-    const int npts_global[3], const int npts_global_gspace[3],
-    int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
-    int (*proc2local_x_gs)[2], int *rays_per_process,
-    fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-    const cp_mpi_comm_t sub_comm[2]);
+    int number_of_negative_points, const int npts_global[3],
+    const int npts_global_gspace[3], int (*proc2local_rs)[3][2],
+    int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
+    int *rays_per_process, fft_redistribution_t *redistribution,
+    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]);
 
 /*******************************************************************************
  * \brief Performs a backward 3D-FFT overwriting the buffers.
  * \author Frederick Stein
  ******************************************************************************/
 void fft_3d_gpu_bw_ray(const double complex *grid_gs, int *index_to_g,
-                       int number_of_local_gpts,
-                       double complex *grid_rs, bool is_complex,
-                       const int npts_global[3], int (*proc2local_rs)[3][2],
-                       int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
-                       int *rays_per_process,
+                       int number_of_local_gpts, double complex *grid_rs,
+                       bool is_complex, const int npts_global[3],
+                       int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
+                       int (*proc2local_x_gs)[2], int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]);
 
@@ -217,19 +212,15 @@ void fft_3d_gpu_bw_ray(const double complex *grid_gs, int *index_to_g,
  * \brief Performs a backward 3D-FFT overwriting the buffers.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_3d_gpu_bw_c2r_ray(const double complex *restrict grid_gs,
-                           int (*index_to_ray_pos)[2],
-                           int number_of_positive_points,
-                           int number_of_positive_conj,
-                           int (*index_to_ray_z0)[2],
-                           int number_of_ray_z0_points,
-                           double *restrict grid_rs, const int npts_global[3],
-                           const int npts_global_gspace[3],
-                           int (*proc2local_rs)[3][2],
-                           int (*proc2local_ms)[3][2],
-                           int (*proc2local_x_gs)[2], int *rays_per_process,
-                           fft_redistribution_t *redistribution,
-                           cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]);
+void fft_3d_gpu_bw_c2r_ray(
+    const double complex *restrict grid_gs, int (*index_to_ray_pos)[2],
+    int number_of_positive_points, int number_of_positive_conj,
+    int (*index_to_ray_z0)[2], int number_of_ray_z0_points,
+    double *restrict grid_rs, const int npts_global[3],
+    const int npts_global_gspace[3], int (*proc2local_rs)[3][2],
+    int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
+    int *rays_per_process, fft_redistribution_t *redistribution,
+    cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]);
 
 /*******************************************************************************
  * \brief Device entry points for the ray-distributed 3D FFTs. They operate on
@@ -238,14 +229,15 @@ void fft_3d_gpu_bw_c2r_ray(const double complex *restrict grid_gs,
  *        buffers.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_3d_gpu_fw_ray_device(
-    const double complex *grid_rs, bool is_complex,
-    double complex *grid_gs, const int npts_gs_local,
-    const int npts_global[3], int *index_to_cart,
-    int (*proc2local_rs)[3][2], int (*proc2local_ms)[3][2],
-    int (*proc2local_x_gs)[2], int *rays_per_process,
-    fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
-    const cp_mpi_comm_t sub_comm[2], void *stream);
+void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
+                              double complex *grid_gs, const int npts_gs_local,
+                              const int npts_global[3], int *index_to_cart,
+                              int (*proc2local_rs)[3][2],
+                              int (*proc2local_ms)[3][2],
+                              int (*proc2local_x_gs)[2], int *rays_per_process,
+                              fft_redistribution_t *redistribution,
+                              cp_mpi_comm_t comm,
+                              const cp_mpi_comm_t sub_comm[2], void *stream);
 
 void fft_3d_gpu_fw_r2c_ray_device(
     const double *restrict grid_rs, double complex *restrict grid_gs,
@@ -257,14 +249,12 @@ void fft_3d_gpu_fw_r2c_ray_device(
     int *rays_per_process, fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream);
 
-void fft_3d_gpu_bw_ray_device(const double complex *grid_gs,
-                              int *index_to_g, int number_of_local_gpts,
-                              double complex *grid_rs, bool is_complex,
-                              const int npts_global[3],
+void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_g,
+                              int number_of_local_gpts, double complex *grid_rs,
+                              bool is_complex, const int npts_global[3],
                               int (*proc2local_rs)[3][2],
                               int (*proc2local_ms)[3][2],
-                              int (*proc2local_x_gs)[2],
-                              int *rays_per_process,
+                              int (*proc2local_x_gs)[2], int *rays_per_process,
                               fft_redistribution_t *redistribution,
                               cp_mpi_comm_t comm,
                               const cp_mpi_comm_t sub_comm[2], void *stream);

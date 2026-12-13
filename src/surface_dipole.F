@@ -10,6 +10,10 @@ MODULE surface_dipole
 
    USE cell_types,                      ONLY: cell_type
    USE cp_control_types,                ONLY: dft_control_type
+   USE fft_api,                         ONLY: fft_grid_get_dh,&
+                                              fft_grid_get_dh_ij,&
+                                              fft_grid_get_dvolume,&
+                                              fft_grid_get_volume
    USE kahan_sum,                       ONLY: accurate_sum
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: pi
@@ -35,10 +39,6 @@ MODULE surface_dipole
    USE qs_subsys_types,                 ONLY: qs_subsys_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

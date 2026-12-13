@@ -322,16 +322,17 @@ void fft_gpu_launch_ray_segment_copy(const double *src, double *dst,
   if (nsegments <= 0)
     return;
   ray_segment_copy_kernel<<<nsegments, 128, 0, stream>>>(
-      (const double2 *)src, (double2 *)dst, segments, nsegments,
-      o0_is_source);
+      (const double2 *)src, (double2 *)dst, segments, nsegments, o0_is_source);
 }
 
 /* Coalesced block transpose used to convert between the cuFFTMp produced /
  * consumed layout and CP2K's transposed layout without an index map. */
-__global__ void packed_block_transpose_kernel(
-    const double2 *a, double2 *b, const int n0, const int l1, const int seg,
-    const long long a_cell_stride, const long long b_cell_stride,
-    const int a_is_ro) {
+__global__ void packed_block_transpose_kernel(const double2 *a, double2 *b,
+                                              const int n0, const int l1,
+                                              const int seg,
+                                              const long long a_cell_stride,
+                                              const long long b_cell_stride,
+                                              const int a_is_ro) {
   const int i0 = blockIdx.x;
   const int i1 = blockIdx.y;
   long long so, doff;
@@ -465,11 +466,13 @@ void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
 }
 
 // Fused variant: scatter up to three index-pair sections in a single launch.
-__global__ void scatter_pairs_multi_kernel(
-    const double *src, double *dst, const int *pairs0, const int n0,
-    const bool conj0, const int *pairs1, const int n1, const bool conj1,
-    const int *pairs2, const int n2, const bool conj2, const double scale,
-    const bool reverse) {
+__global__ void scatter_pairs_multi_kernel(const double *src, double *dst,
+                                           const int *pairs0, const int n0,
+                                           const bool conj0, const int *pairs1,
+                                           const int n1, const bool conj1,
+                                           const int *pairs2, const int n2,
+                                           const bool conj2, const double scale,
+                                           const bool reverse) {
   int i = blockIdx.x * blockDim.x + threadIdx.x;
   const int total = n0 + n1 + n2;
   if (i >= total)
@@ -529,15 +532,12 @@ void fft_gpu_launch_scale(double *data, const double scale, const int ngpts,
   scale_complex<<<numBlocks, threadsPerBlock, 0, stream>>>(data, scale, ngpts);
 }
 
-
 #define FFT_TRANSPOSE_TILE 32
 
-__global__ void transpose_2d_complex_kernel(const double2 *src, double2 *dst,
-                                            const int number_of_columns,
-                                            const int number_of_rows,
-                                            const long long leading_dimension_src,
-                                            const long long leading_dimension_dst,
-                                            const double scale) {
+__global__ void transpose_2d_complex_kernel(
+    const double2 *src, double2 *dst, const int number_of_columns,
+    const int number_of_rows, const long long leading_dimension_src,
+    const long long leading_dimension_dst, const double scale) {
   __shared__ double2 tile[FFT_TRANSPOSE_TILE][FFT_TRANSPOSE_TILE + 1];
   const int tx = threadIdx.x;
   const int ty = threadIdx.y;
@@ -556,12 +556,10 @@ __global__ void transpose_2d_complex_kernel(const double2 *src, double2 *dst,
   }
 }
 
-__global__ void transpose_2d_double_kernel(const double *src, double *dst,
-                                           const int number_of_columns,
-                                           const int number_of_rows,
-                                           const long long leading_dimension_src,
-                                           const long long leading_dimension_dst,
-                                           const double scale) {
+__global__ void transpose_2d_double_kernel(
+    const double *src, double *dst, const int number_of_columns,
+    const int number_of_rows, const long long leading_dimension_src,
+    const long long leading_dimension_dst, const double scale) {
   __shared__ double tile[FFT_TRANSPOSE_TILE][FFT_TRANSPOSE_TILE + 1];
   const int tx = threadIdx.x;
   const int ty = threadIdx.y;
@@ -573,8 +571,7 @@ __global__ void transpose_2d_double_kernel(const double *src, double *dst,
   const int c2 = blockIdx.x * FFT_TRANSPOSE_TILE + ty;
   const int r2 = blockIdx.y * FFT_TRANSPOSE_TILE + tx;
   if (r2 < number_of_rows && c2 < number_of_columns)
-    dst[(long long)c2 * leading_dimension_dst + r2] =
-        scale * tile[tx][ty];
+    dst[(long long)c2 * leading_dimension_dst + r2] = scale * tile[tx][ty];
 }
 
 void fft_gpu_launch_transpose_2d(const double *src, double *dst,
@@ -584,10 +581,9 @@ void fft_gpu_launch_transpose_2d(const double *src, double *dst,
                                  const long long leading_dimension_dst,
                                  const int element_doubles,
                                  offloadStream_t stream) {
-  fft_gpu_launch_transpose_2d_scale(src, dst, number_of_columns,
-                                    number_of_rows, leading_dimension_src,
-                                    leading_dimension_dst, element_doubles, 1.0,
-                                    stream);
+  fft_gpu_launch_transpose_2d_scale(
+      src, dst, number_of_columns, number_of_rows, leading_dimension_src,
+      leading_dimension_dst, element_doubles, 1.0, stream);
 }
 
 void fft_gpu_launch_transpose_2d_scale(
@@ -598,14 +594,13 @@ void fft_gpu_launch_transpose_2d_scale(
   if (number_of_columns <= 0 || number_of_rows <= 0)
     return;
   const dim3 block(FFT_TRANSPOSE_TILE, FFT_TRANSPOSE_TILE);
-  const dim3 grid((number_of_columns + FFT_TRANSPOSE_TILE - 1) /
-                      FFT_TRANSPOSE_TILE,
-                  (number_of_rows + FFT_TRANSPOSE_TILE - 1) /
-                      FFT_TRANSPOSE_TILE);
+  const dim3 grid(
+      (number_of_columns + FFT_TRANSPOSE_TILE - 1) / FFT_TRANSPOSE_TILE,
+      (number_of_rows + FFT_TRANSPOSE_TILE - 1) / FFT_TRANSPOSE_TILE);
   if (element_doubles == 2) {
     transpose_2d_complex_kernel<<<grid, block, 0, stream>>>(
-        (const double2 *)src, (double2 *)dst, number_of_columns,
-        number_of_rows, leading_dimension_src, leading_dimension_dst, scale);
+        (const double2 *)src, (double2 *)dst, number_of_columns, number_of_rows,
+        leading_dimension_src, leading_dimension_dst, scale);
   } else {
     transpose_2d_double_kernel<<<grid, block, 0, stream>>>(
         src, dst, number_of_columns, number_of_rows, leading_dimension_src,

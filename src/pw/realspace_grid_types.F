@@ -18,8 +18,8 @@
 MODULE realspace_grid_types
    USE cp_array_utils,                  ONLY: cp_1d_r_p_type
    USE cp_log_handling,                 ONLY: cp_to_string
-   USE kahan_sum,                       ONLY: accurate_sum
    USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
+   USE kahan_sum,                       ONLY: accurate_sum
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE machine,                         ONLY: m_memory
@@ -770,8 +770,8 @@ CONTAINS
       INTEGER                                            :: dest, ii, ip, ix, iy, iz, nma, nn, s(3), &
                                                             source
       INTEGER, ALLOCATABLE, DIMENSION(:)                 :: rcount
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       INTEGER, DIMENSION(3)                              :: lb, ub
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)            :: bo_rs
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: recvbuf, sendbuf, swaparray
 
       ! Avoid nested component array sections: GCC 16 can generate invalid bounds checks.
@@ -843,8 +843,8 @@ CONTAINS
       INTEGER                                            :: dest, i, ii, im, ip, ix, iy, iz, j, jm, &
                                                             k, km, nma, nn, source
       INTEGER, ALLOCATABLE, DIMENSION(:)                 :: rcount
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       INTEGER, DIMENSION(3)                              :: lb, ub
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)            :: bo_rs
       REAL(KIND=dp), ALLOCATABLE, DIMENSION(:)           :: recvbuf, sendbuf, swaparray
       TYPE(mp_request_type), DIMENSION(2)                :: req
 
@@ -962,7 +962,6 @@ CONTAINS
 !>       with the central domain of several CPUs (i.e. next nearest neighbors)
 ! **************************************************************************************************
    SUBROUTINE transfer_rs2pw_distributed(rs, pw)
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
       TYPE(realspace_grid_type), INTENT(IN)              :: rs
       TYPE(pw_r3d_rs_type), INTENT(IN)                   :: pw
 
@@ -972,6 +971,7 @@ CONTAINS
       INTEGER, ALLOCATABLE, DIMENSION(:)                 :: dshifts, recv_disps, recv_sizes, &
                                                             send_disps, send_sizes, ushifts
       INTEGER, ALLOCATABLE, DIMENSION(:, :)              :: bounds, recv_tasks, send_tasks
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       INTEGER, DIMENSION(2)                              :: neighbours, pos
       INTEGER, DIMENSION(3) :: coords, lb_recv, lb_recv_down, lb_recv_up, lb_send, lb_send_down, &
          lb_send_up, ub_recv, ub_recv_down, ub_recv_up, ub_send, ub_send_down, ub_send_up
@@ -1452,7 +1452,6 @@ CONTAINS
 !>       with the central domain of several CPUs (i.e. next nearest neighbors)
 ! **************************************************************************************************
    SUBROUTINE transfer_pw2rs_distributed(rs, pw)
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs
       TYPE(realspace_grid_type), INTENT(IN)              :: rs
       TYPE(pw_r3d_rs_type), INTENT(IN)                   :: pw
 
@@ -1461,6 +1460,7 @@ CONTAINS
       INTEGER, ALLOCATABLE, DIMENSION(:)                 :: dshifts, recv_disps, recv_sizes, &
                                                             send_disps, send_sizes, ushifts
       INTEGER, ALLOCATABLE, DIMENSION(:, :)              :: bounds, recv_tasks, send_tasks
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs
       INTEGER, DIMENSION(2)                              :: neighbours, pos
       INTEGER, DIMENSION(3) :: coords, lb_recv, lb_recv_down, lb_recv_up, lb_send, lb_send_down, &
          lb_send_up, ub_recv, ub_recv_down, ub_recv_up, ub_send, ub_send_down, ub_send_up

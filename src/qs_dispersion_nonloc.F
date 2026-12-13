@@ -24,6 +24,9 @@ MODULE qs_dispersion_nonloc
    USE cp_control_types,                ONLY: dft_control_type
    USE cp_files,                        ONLY: close_file,&
                                               open_file
+   USE fft_api,                         ONLY: fft_grid_get_dvolume,&
+                                              fft_grid_get_grid_span,&
+                                              fft_grid_get_volume
    USE input_constants,                 ONLY: vdw_nl_DRSLL,&
                                               vdw_nl_LMKLL,&
                                               vdw_nl_RVV10,&
@@ -56,8 +59,6 @@ MODULE qs_dispersion_nonloc
    USE virial_types,                    ONLY: virial_type
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
-   USE fft_api, ONLY: fft_grid_get_volume, fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE

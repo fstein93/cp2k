@@ -52,6 +52,14 @@ MODULE mixed_cdft_utils
    USE cube_utils,                      ONLY: init_cube_info,&
                                               return_cube_max_iradius
    USE d3_poly,                         ONLY: init_d3_poly_module
+   USE fft_api,                         ONLY: fft_grid_get_cutoff,&
+                                              fft_grid_get_dh,&
+                                              fft_grid_get_dh_inv,&
+                                              fft_grid_get_dr,&
+                                              fft_grid_get_grid_span,&
+                                              fft_grid_get_orthorhombic,&
+                                              fft_grid_get_proc2local_rs,&
+                                              fft_grid_get_spherical
    USE force_env_types,                 ONLY: force_env_get,&
                                               force_env_type,&
                                               multiple_fe_list
@@ -73,7 +81,6 @@ MODULE mixed_cdft_utils
                                               section_vals_release,&
                                               section_vals_type,&
                                               section_vals_val_get
-   USE fft_api,                         ONLY: fft_grid_get_proc2local_rs
    USE kinds,                           ONLY: default_path_length,&
                                               default_string_length,&
                                               dp
@@ -111,9 +118,6 @@ MODULE mixed_cdft_utils
                                               rs_grid_print
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_grid_span, fft_grid_get_spherical, fft_grid_get_cutoff
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dh, fft_grid_get_dh_inv
-   USE fft_api, ONLY: fft_grid_get_orthorhombic
    IMPLICIT NONE
    PRIVATE
 
@@ -658,7 +662,6 @@ CONTAINS
 !>       01.2017 created [Nico Holmberg]
 ! **************************************************************************************************
    SUBROUTINE mixed_cdft_init_structures(force_env, force_env_qs, mixed_env, mixed_cdft, settings)
-      INTEGER, ALLOCATABLE, DIMENSION(:, :, :) :: bo_rs, bo_rs2
       TYPE(force_env_type), POINTER                      :: force_env, force_env_qs
       TYPE(mixed_environment_type), POINTER              :: mixed_env
       TYPE(mixed_cdft_type), POINTER                     :: mixed_cdft
@@ -669,6 +672,7 @@ CONTAINS
                                                             ncpu, nforce_eval, ntargets, offset, &
                                                             unit_nr
       INTEGER, ALLOCATABLE, DIMENSION(:, :)              :: bounds
+      INTEGER, ALLOCATABLE, DIMENSION(:, :, :)           :: bo_rs, bo_rs2
       INTEGER, DIMENSION(2, 3)                           :: bo, bo_mixed
       INTEGER, DIMENSION(3)                              :: higher_grid_layout
       INTEGER, DIMENSION(:), POINTER                     :: i_force_eval, mixed_rs_dims, recvbuffer, &

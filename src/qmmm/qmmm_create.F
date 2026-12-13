@@ -29,6 +29,7 @@ MODULE qmmm_create
    USE cp_subsys_methods,               ONLY: create_small_subsys
    USE cp_subsys_types,                 ONLY: cp_subsys_release,&
                                               cp_subsys_type
+   USE fft_api,                         ONLY: fft_grid_get_dr
    USE fist_environment,                ONLY: fist_init
    USE fist_environment_types,          ONLY: fist_env_create,&
                                               fist_env_get,&
@@ -73,7 +74,6 @@ MODULE qmmm_create
                                               set_qs_env
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr
    IMPLICIT NONE
    PRIVATE
 

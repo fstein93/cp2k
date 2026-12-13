@@ -8,15 +8,16 @@
 #include "fft_grid_test.h"
 
 #include "../mpiwrap/cp_mpi.h"
-#include "../offload/offload_runtime.h"
 #include "../offload/offload_library.h"
+#include "../offload/offload_runtime.h"
 #include "fft_driver_gpu.h"
 #include "fft_grid_layout.h"
 #include "fft_lib.h"
 #include "fft_redistribution.h"
 #include "fft_utils.h"
 
-#include <assert.h>
+#include "../base/cp_assert.h"
+
 #include <complex.h>
 #include <math.h>
 #include <stdio.h>
@@ -88,12 +89,12 @@ static int cell_info_check(const double hmat[3][3], const int npts_f[3],
   bool ortho = false;
   grid_get_cell_info(g, &volume, &dvolume, dr, dh, dh_inv, &ortho);
 
-  const double det = hmat[0][0] * (hmat[1][1] * hmat[2][2] - hmat[1][2] * hmat[2][1]) -
-                     hmat[0][1] * (hmat[1][0] * hmat[2][2] - hmat[1][2] * hmat[2][0]) +
-                     hmat[0][2] * (hmat[1][0] * hmat[2][1] - hmat[1][1] * hmat[2][0]);
+  const double det =
+      hmat[0][0] * (hmat[1][1] * hmat[2][2] - hmat[1][2] * hmat[2][1]) -
+      hmat[0][1] * (hmat[1][0] * hmat[2][2] - hmat[1][2] * hmat[2][0]) +
+      hmat[0][2] * (hmat[1][0] * hmat[2][1] - hmat[1][1] * hmat[2][0]);
   const double vol_ref = fabs(det);
-  const double dvol_ref =
-      vol_ref / ((double)npts_f[0] * npts_f[1] * npts_f[2]);
+  const double dvol_ref = vol_ref / ((double)npts_f[0] * npts_f[1] * npts_f[2]);
 
   int errors = 0;
   double max_rel = 0.0;
@@ -107,12 +108,12 @@ static int cell_info_check(const double hmat[3][3], const int npts_f[3],
   }
   for (int j = 0; j < 3; j++)
     for (int i = 0; i < 3; i++)
-      max_rel = fmax(
-          max_rel, cell_rel(dh[j + i * 3], hmat[j][i] / (double)npts_f[i]));
+      max_rel = fmax(max_rel,
+                     cell_rel(dh[j + i * 3], hmat[j][i] / (double)npts_f[i]));
   for (int i = 0; i < 3; i++)
     for (int j = 0; j < 3; j++)
-      max_rel = fmax(
-          max_rel, cell_rel(dh_inv[i + j * 3], ch[i][j] * (double)npts_f[i]));
+      max_rel = fmax(max_rel,
+                     cell_rel(dh_inv[i + j * 3], ch[i][j] * (double)npts_f[i]));
   if (max_rel > 1e-12 || ortho != ortho_expected) {
     printf("CELLINFO INCONSISTENT: max rel %.2e, ortho=%d expected=%d\n",
            max_rel, (int)ortho, (int)ortho_expected);
@@ -126,7 +127,7 @@ static int cell_info_check(const double hmat[3][3], const int npts_f[3],
 }
 
 static int info_check(const double dhmat[3][3], const int npts_global[3],
-                       const bool use_halfspace, const double cutoff) {
+                      const bool use_halfspace, const double cutoff) {
   fft_grid_layout *g = NULL;
   grid_create_fft_grid_layout(&g, cp_mpi_get_comm_world(), npts_global, dhmat,
                               use_halfspace, cutoff, NULL, NULL, false);
@@ -151,8 +152,7 @@ static int info_check(const double dhmat[3][3], const int npts_global[3],
   ok = ok && half == g->use_halfspace && sph == g->spherical &&
        cut == g->cutoff && ray == g->ray_distribution &&
        proc_grid[0] == g->proc_grid[0] && proc_grid[1] == g->proc_grid[1] &&
-       ng_local == g->npts_gs_local && have_g0 == (hg != 0) &&
-       first_gne0 == fg;
+       ng_local == g->npts_gs_local && have_g0 == (hg != 0) && first_gne0 == fg;
   if (!ok) {
     printf("INFO INCONSISTENT (halfspace=%d)\n", (int)use_halfspace);
     errors++;
@@ -227,7 +227,7 @@ int fft_test_gspace_consistency(void) {
   grid_generate_local_g_space(g);
   const int ng = grid_get_npts_gs_local(g);
   int *ghat = malloc((size_t)imax(ng, 1) * 3 * sizeof(int));
-  assert(ghat != NULL);
+  cp_assert(ghat != NULL);
   grid_get_g_hat(g, ghat);
   const double twopi2 = 4.0 * acos(-1.0) * acos(-1.0);
   double max_e1 = 0.0, max_e2 = 0.0;
@@ -244,8 +244,9 @@ int fft_test_gspace_consistency(void) {
     if (r1 > 1e-12) {
       bad1++;
       if (printed < 8) {
-        printf("GSPACE g_hat=(%4d,%4d,%4d) backend=%.12g legacy=%.12g rel=%.2e\n",
-               l, m, n, actual, e1, r1);
+        printf(
+            "GSPACE g_hat=(%4d,%4d,%4d) backend=%.12g legacy=%.12g rel=%.2e\n",
+            l, m, n, actual, e1, r1);
         printed++;
       }
     }
@@ -1554,19 +1555,20 @@ int fft_test_device_stream() {
                               NULL, false);
 
   int (*my_bounds_rs)[2] = g->proc2local_rs[my_process];
-  const int rs_size = imax(1, my_bounds_rs[0][1] * my_bounds_rs[1][1] *
-                                  my_bounds_rs[2][1]);
+  const int rs_size =
+      imax(1, my_bounds_rs[0][1] * my_bounds_rs[1][1] * my_bounds_rs[2][1]);
   const int gs_size = imax(1, g->npts_gs_local);
 
-  double complex *rs = (double complex *)malloc((size_t)rs_size *
-                                                sizeof(double complex));
-  double complex *gs_ref = (double complex *)malloc((size_t)gs_size *
-                                                    sizeof(double complex));
-  double complex *gs_dev = (double complex *)malloc((size_t)gs_size *
-                                                    sizeof(double complex));
-  double complex *rs_in_check = (double complex *)malloc(
-      (size_t)rs_size * sizeof(double complex));
-  assert(rs != NULL && gs_ref != NULL && gs_dev != NULL && rs_in_check != NULL);
+  double complex *rs =
+      (double complex *)malloc((size_t)rs_size * sizeof(double complex));
+  double complex *gs_ref =
+      (double complex *)malloc((size_t)gs_size * sizeof(double complex));
+  double complex *gs_dev =
+      (double complex *)malloc((size_t)gs_size * sizeof(double complex));
+  double complex *rs_in_check =
+      (double complex *)malloc((size_t)rs_size * sizeof(double complex));
+  cp_assert(rs != NULL && gs_ref != NULL && gs_dev != NULL &&
+            rs_in_check != NULL);
   for (int i = 0; i < rs_size; i++)
     rs[i] = (double)(i % 7) + I * (double)(i % 5);
 
@@ -1585,11 +1587,11 @@ int fft_test_device_stream() {
   offloadMemcpyAsyncHtoD(d_rs, rs, (size_t)rs_size * sizeof(double complex),
                          stream);
   if (g->ray_distribution) {
-    fft_3d_gpu_fw_ray_device(
-        d_rs, true, d_gs, g->npts_gs_local, g->npts_global,
-        g->gspace.index_to_ray, g->proc2local_rs, g->proc2local_ms,
-        g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream);
+    fft_3d_gpu_fw_ray_device(d_rs, true, d_gs, g->npts_gs_local, g->npts_global,
+                             g->gspace.index_to_ray, g->proc2local_rs,
+                             g->proc2local_ms, g->proc2local_x_gs,
+                             g->rays_per_process, g->redistribution, g->comm,
+                             g->sub_comm, (void *)stream);
   } else {
     fft_3d_gpu_fw_blocked_device(
         d_rs, true, d_gs, g->gspace.index_to_cart, g->npts_gs_local,
@@ -1610,15 +1612,15 @@ int fft_test_device_stream() {
   offloadMalloc((void **)&d_ip, (size_t)ip_size * sizeof(double complex));
   double complex *gs_ip =
       (double complex *)malloc((size_t)gs_size * sizeof(double complex));
-  assert(gs_ip != NULL);
+  cp_assert(gs_ip != NULL);
   offloadMemcpyAsyncHtoD(d_ip, rs, (size_t)rs_size * sizeof(double complex),
                          stream);
   if (g->ray_distribution) {
-    fft_3d_gpu_fw_ray_device(
-        d_ip, true, d_ip, g->npts_gs_local, g->npts_global,
-        g->gspace.index_to_ray, g->proc2local_rs, g->proc2local_ms,
-        g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream);
+    fft_3d_gpu_fw_ray_device(d_ip, true, d_ip, g->npts_gs_local, g->npts_global,
+                             g->gspace.index_to_ray, g->proc2local_rs,
+                             g->proc2local_ms, g->proc2local_x_gs,
+                             g->rays_per_process, g->redistribution, g->comm,
+                             g->sub_comm, (void *)stream);
   } else {
     fft_3d_gpu_fw_blocked_device(
         d_ip, true, d_ip, g->gspace.index_to_cart, g->npts_gs_local,
@@ -1633,7 +1635,7 @@ int fft_test_device_stream() {
   // Backward C2C on the same non-default stream, reusing the g-space input.
   double complex *rs_back_ref =
       (double complex *)malloc((size_t)rs_size * sizeof(double complex));
-  assert(rs_back_ref != NULL);
+  cp_assert(rs_back_ref != NULL);
   memset(rs_back_ref, 0, (size_t)rs_size * sizeof(double complex));
   fft_3d_bw_with_layout(gs_ref, rs_back_ref, g);
   double complex *d_bw_in = NULL;
@@ -1643,11 +1645,11 @@ int fft_test_device_stream() {
   offloadMemcpyAsyncHtoD(d_bw_in, gs_ref,
                          (size_t)gs_size * sizeof(double complex), stream);
   if (g->ray_distribution) {
-    fft_3d_gpu_bw_ray_device(
-        d_bw_in, g->gspace.index_to_ray, g->npts_gs_local, d_bw_out, true,
-        g->npts_global, g->proc2local_rs, g->proc2local_ms,
-        g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
-        g->sub_comm, (void *)stream);
+    fft_3d_gpu_bw_ray_device(d_bw_in, g->gspace.index_to_ray, g->npts_gs_local,
+                             d_bw_out, true, g->npts_global, g->proc2local_rs,
+                             g->proc2local_ms, g->proc2local_x_gs,
+                             g->rays_per_process, g->redistribution, g->comm,
+                             g->sub_comm, (void *)stream);
   } else {
     fft_3d_gpu_bw_blocked_device(
         d_bw_in, g->gspace.index_to_cart, g->npts_gs_local, d_bw_out, true,
@@ -1657,7 +1659,7 @@ int fft_test_device_stream() {
   }
   double complex *rs_back_dev =
       (double complex *)malloc((size_t)rs_size * sizeof(double complex));
-  assert(rs_back_dev != NULL);
+  cp_assert(rs_back_dev != NULL);
   offloadMemcpyAsyncDtoH(rs_back_dev, d_bw_out,
                          (size_t)rs_size * sizeof(double complex), stream);
   offloadStreamSynchronize(stream);
@@ -1733,8 +1735,8 @@ int fft_test_device_stream_r2c() {
                               NULL, false);
 
   int (*my_bounds_rs)[2] = g->proc2local_rs[my_process];
-  const int rs_size = imax(1, my_bounds_rs[0][1] * my_bounds_rs[1][1] *
-                                  my_bounds_rs[2][1]);
+  const int rs_size =
+      imax(1, my_bounds_rs[0][1] * my_bounds_rs[1][1] * my_bounds_rs[2][1]);
   const int out_n = imax(1, g->npts_gs_local);
 
   double *rs = (double *)malloc((size_t)rs_size * sizeof(double));
@@ -1742,7 +1744,7 @@ int fft_test_device_stream_r2c() {
       (double complex *)malloc((size_t)out_n * sizeof(double complex));
   double complex *gs_dev =
       (double complex *)malloc((size_t)out_n * sizeof(double complex));
-  assert(rs != NULL && gs_ref != NULL && gs_dev != NULL);
+  cp_assert(rs != NULL && gs_ref != NULL && gs_dev != NULL);
   for (int i = 0; i < rs_size; i++)
     rs[i] = (double)(i % 11) - 5.0;
 
@@ -1760,7 +1762,8 @@ int fft_test_device_stream_r2c() {
   if (g->ray_distribution) {
     fft_3d_gpu_fw_r2c_ray_device(
         d_rs, d_gs, g->gspace.index_to_ray_pos, g->gspace.index_to_ray_neg,
-        g->gspace.number_of_positive_gs_points, g->gspace.number_of_ray_pos_conj,
+        g->gspace.number_of_positive_gs_points,
+        g->gspace.number_of_ray_pos_conj,
         g->gspace.number_of_negative_gs_points, g->npts_global,
         GRID_NPTS_GSPACE(g), g->proc2local_rs, g->proc2local_ms,
         g->proc2local_x_gs, g->rays_per_process, g->redistribution, g->comm,
@@ -1788,9 +1791,10 @@ int fft_test_device_stream_r2c() {
 
   const int errors = (max_error > 1e-10) ? 1 : 0;
   if (errors && my_process == 0)
-    printf("The device half-space R2C FFT on a non-default stream does not work "
-           "correctly (%i %i %i): %f!\n",
-           npts_global[0], npts_global[1], npts_global[2], max_error);
+    printf(
+        "The device half-space R2C FFT on a non-default stream does not work "
+        "correctly (%i %i %i): %f!\n",
+        npts_global[0], npts_global[1], npts_global[2], max_error);
   else if (my_process == 0 && errors == 0)
     printf("The device half-space R2C FFT on a non-default stream works "
            "correctly (%i %i %i)!\n",

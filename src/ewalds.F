@@ -25,6 +25,7 @@ MODULE ewalds
                                               ewald_environment_type
    USE ewald_pw_types,                  ONLY: ewald_pw_get,&
                                               ewald_pw_type
+   USE fft_api,                         ONLY: fft_grid_get_volume
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: fourpi,&
                                               oorootpi,&
@@ -32,7 +33,8 @@ MODULE ewalds
                                               z_zero
    USE message_passing,                 ONLY: mp_comm_type
    USE particle_types,                  ONLY: particle_type
-   USE pw_grid_types,                   ONLY: pw_grid_map_pos, pw_grid_type
+   USE pw_grid_types,                   ONLY: pw_grid_map_pos,&
+                                              pw_grid_type
    USE pw_poisson_types,                ONLY: do_ewald_none
    USE pw_pool_types,                   ONLY: pw_pool_type
    USE shell_potential_types,           ONLY: get_shell,&
@@ -43,8 +45,6 @@ MODULE ewalds
                                               structure_factor_evaluate
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_spherical, fft_grid_get_cutoff
-   USE fft_api, ONLY: fft_grid_get_volume
    IMPLICIT NONE
    LOGICAL, PRIVATE, PARAMETER :: debug_this_module = .TRUE.
    CHARACTER(LEN=*), PARAMETER, PRIVATE :: moduleN = 'ewalds'

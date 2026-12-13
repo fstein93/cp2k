@@ -587,7 +587,7 @@ CONTAINS
       ! align electrostatic potential of leads' regions with ones from bulk transport calculation
       IF (isexplicit_bottom) THEN
          v_hartree_z_average(:) = HartreeLeadsBottom*fft_grid_get_dvolume(pw_grid%fft_grid) - &
-                                              0.5_dp*(v_average_left + v_average_right)
+                                  0.5_dp*(v_average_left + v_average_right)
       ELSE
          ! do not align electrostatic potential
          v_hartree_z_average(:) = 0.0_dp

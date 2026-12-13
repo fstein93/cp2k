@@ -26,6 +26,9 @@ MODULE qs_cdft_methods
    USE cp_output_handling,              ONLY: cp_print_key_finished_output,&
                                               cp_print_key_unit_nr
    USE cp_realspace_grid_cube,          ONLY: cp_cube_to_pw
+   USE fft_api,                         ONLY: fft_grid_get_dh_col,&
+                                              fft_grid_get_dr,&
+                                              fft_grid_get_dvolume
    USE grid_api,                        ONLY: GRID_FUNC_AB,&
                                               collocate_pgf_product
    USE hirshfeld_types,                 ONLY: hirshfeld_type
@@ -75,10 +78,6 @@ MODULE qs_cdft_methods
                                               transfer_rs2pw
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_col, fft_grid_get_dh_inv, &
-                      fft_grid_get_dh_inv_ij, fft_grid_get_dvolume, fft_grid_get_volume, &
-                      fft_grid_get_orthorhombic
    IMPLICIT NONE
 
    PRIVATE

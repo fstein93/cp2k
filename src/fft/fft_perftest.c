@@ -341,10 +341,10 @@ static void run_test_grid_creation(const int fft_size[3],
     cp_mpi_barrier(cp_mpi_get_comm_world());
     const double begin = omp_get_wtime();
     if (full_pipeline) {
-      grid_create_fft_grid_layout_ex(
-          &grid_layout, cp_mpi_get_comm_world(), fft_size, dh_inv, dh_inv, 1.0,
-          use_halfspace, false, -1.0, rs_dims, NULL, blocked_policy, NULL,
-          true);
+      grid_create_fft_grid_layout_ex(&grid_layout, cp_mpi_get_comm_world(),
+                                     fft_size, dh_inv, dh_inv, 1.0,
+                                     use_halfspace, false, -1.0, rs_dims, NULL,
+                                     blocked_policy, NULL, true);
     } else {
       grid_create_fft_grid_layout(&grid_layout, cp_mpi_get_comm_world(),
                                   fft_size, dh_inv, use_halfspace, -1.0, NULL,

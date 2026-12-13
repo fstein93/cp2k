@@ -15,6 +15,7 @@ MODULE qs_ks_apply_restraints
                                               copy_fm_to_dbcsr
    USE cp_fm_types,                     ONLY: cp_fm_create,&
                                               cp_fm_type
+   USE fft_api,                         ONLY: fft_grid_get_dvolume
    USE input_constants,                 ONLY: cdft_charge_constraint,&
                                               outer_scf_becke_constraint,&
                                               outer_scf_hirshfeld_constraint
@@ -36,7 +37,6 @@ MODULE qs_ks_apply_restraints
    USE s_square_methods,                ONLY: s2_restraint
 #include "./base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE
@@ -117,7 +117,7 @@ CONTAINS
             END IF
             DO igroup = 1, SIZE(cdft_control%group)
                CALL pw_scale(cdft_control%group(igroup)%weight, &
-                    fft_grid_get_dvolume(cdft_control%group(igroup)%weight%pw_grid%fft_grid))
+                             fft_grid_get_dvolume(cdft_control%group(igroup)%weight%pw_grid%fft_grid))
             END DO
             IF (cdft_control%need_pot) cdft_control%need_pot = .FALSE.
          CASE DEFAULT

@@ -9,6 +9,7 @@
 MODULE mt_util
    USE bibliography,                    ONLY: Martyna1999,&
                                               cite_reference
+   USE fft_api,                         ONLY: fft_grid_get_dr_i
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE mathconstants,                   ONLY: fourpi,&
@@ -25,9 +26,6 @@ MODULE mt_util
                                               pw_r3d_rs_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
-                      fft_grid_get_dvolume
    IMPLICIT NONE
 
    PRIVATE

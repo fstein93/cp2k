@@ -109,9 +109,14 @@ if(CP2K_USE_CUDA)
   else()
     set(cusolver_target CUDA::cusolver)
     target_link_libraries(
-      cp2k_cuda_libs INTERFACE CUDA::cufft CUDA::cufftw CUDA::cublas
-                               CUDA::cudart CUDA::cuda_driver
-                               $<$<BOOL:${CP2K_USE_CUFFTMP}>:cp2k::CUFFTMP::cufftmp>)
+      cp2k_cuda_libs
+      INTERFACE
+        CUDA::cufft
+        CUDA::cufftw
+        CUDA::cublas
+        CUDA::cudart
+        CUDA::cuda_driver
+        $<$<BOOL:${CP2K_USE_CUFFTMP}>:cp2k::CUFFTMP::cufftmp>)
   endif()
   if(CP2K_USE_CUSOLVER_MP)
     target_link_libraries(cp2k_cuda_libs
@@ -411,6 +416,8 @@ target_compile_definitions(
     $<$<BOOL:${CP2K_USE_CUSOLVER_MP}>:__CUSOLVERMP>
     $<$<AND:$<BOOL:${CP2K_USE_CUSOLVER_MP}>,$<BOOL:${CP2K_CUSOLVERMP_USE_NCCL}>>:__CUSOLVERMP_NCCL>
     $<$<BOOL:${CP2K_USE_CUFFTMP}>:__CUFFTMP>
+    # __USE_GPU_AWARE_MPI is defined by the top-level CMakeLists.txt when a
+    # GPU-aware MPI is detected.
     $<$<AND:$<STREQUAL:"${CP2K_BLAS_VENDOR}","OpenBLAS">,$<STREQUAL:"${CP2K_BLAS_INTERFACE}","32bits">>:__OPENBLAS>
     $<$<BOOL:${CP2K_USE_CRAY_PM_ENERGY}>:__CRAY_PM_ENERGY>
     $<$<BOOL:${CP2K_USE_CRAY_PM_ACCEL_ENERGY}>:__CRAY_PM_ACCEL_ENERGY>

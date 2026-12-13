@@ -13,6 +13,9 @@
 ! **************************************************************************************************
 MODULE rs_methods
 
+   USE fft_api,                         ONLY: fft_grid_get_dh,&
+                                              fft_grid_get_dr,&
+                                              fft_grid_get_dvolume
    USE kinds,                           ONLY: dp
    USE pw_grid_types,                   ONLY: pw_grid_type
    USE pw_methods,                      ONLY: pw_integrate_function,&
@@ -31,9 +34,6 @@ MODULE rs_methods
                                               transfer_rs2pw
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr, fft_grid_get_dr_i, fft_grid_get_dh, &
-                      fft_grid_get_dh_ij, fft_grid_get_dh_inv, fft_grid_get_dh_inv_ij, &
-                      fft_grid_get_dvolume
    IMPLICIT NONE
    PRIVATE
    CHARACTER(LEN=*), PARAMETER, PRIVATE :: moduleN = 'rs_methods'

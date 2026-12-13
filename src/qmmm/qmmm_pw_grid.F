@@ -10,6 +10,8 @@
 !> \author Teodoro Laino
 ! **************************************************************************************************
 MODULE qmmm_pw_grid
+   USE fft_api,                         ONLY: fft_grid_create_extended_copy,&
+                                              fft_grid_get_dr
    USE input_constants,                 ONLY: do_par_atom,&
                                               do_qmmm_gauss,&
                                               do_qmmm_swave
@@ -17,12 +19,10 @@ MODULE qmmm_pw_grid
                                               int_8
    USE pw_env_types,                    ONLY: pw_env_get,&
                                               pw_env_type
-   USE pw_grid_types,                   ONLY: FULLSPACE,&
-                                              PW_MODE_DISTRIBUTED,&
+   USE pw_grid_types,                   ONLY: PW_MODE_DISTRIBUTED,&
                                               PW_MODE_LOCAL,&
                                               pw_grid_type
    USE pw_grids,                        ONLY: pw_grid_release
-   USE fft_api,                         ONLY: fft_grid_create_extended_copy
    USE pw_pool_types,                   ONLY: pw_pool_create,&
                                               pw_pool_p_type,&
                                               pw_pool_type,&
@@ -30,7 +30,6 @@ MODULE qmmm_pw_grid
    USE qmmm_types_low,                  ONLY: qmmm_env_qm_type
 #include "../base/base_uses.f90"
 
-   USE fft_api, ONLY: fft_grid_get_dr
    IMPLICIT NONE
 
    PRIVATE
@@ -119,6 +118,7 @@ CONTAINS
       INTEGER, INTENT(IN), OPTIONAL                      :: pw_mode
 
       INTEGER                                            :: pw_mode_loc
+
       CPASSERT(pw_grid_in%ngpts_cut > 0)
       CPASSERT(.NOT. ASSOCIATED(pw_grid_out))
       pw_mode_loc = pw_grid_in%para%mode

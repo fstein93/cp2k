@@ -855,10 +855,6 @@ void fft_3d_c2r_local_inplace_F(const int fft_size[3], const int number_of_ffts,
                    grid);
 }
 
-
-
-
-
 /*******************************************************************************
  * \brief Create and fully distribute a grid in one call: process-grid choice,
  *        ray/blocked decision, creation, ray preparation, g-space distribution,
@@ -871,17 +867,15 @@ void fft_grid_create_extended_copy_F(fft_grid_layout **fft_grid,
 
 void fft_grid_create_local_F(fft_grid_layout **fft_grid, const int comm_F,
                              const int npts[3]) {
-  grid_create_local_layout(
-      fft_grid, cp_mpi_comm_f2c(comm_F),
-      (const int[3]){npts[2], npts[1], npts[0]});
+  grid_create_local_layout(fft_grid, cp_mpi_comm_f2c(comm_F),
+                           (const int[3]){npts[2], npts[1], npts[0]});
 }
 
 void fft_grid_create_distributed_F(
     fft_grid_layout **fft_grid, const int comm_F, const int npts[3],
     const double dh_inv[3][3], const bool use_halfspace, const bool spherical,
-    const double cutoff, const int rs_dims[2],
-    const int *external_local_bounds, const int blocked_policy,
-    const fft_grid_layout *ref, const bool fft_usage,
+    const double cutoff, const int rs_dims[2], const int *external_local_bounds,
+    const int blocked_policy, const fft_grid_layout *ref, const bool fft_usage,
     const double cell_hmat[3][3], const double cell_deth) {
   const int npts_c[3] = {npts[2], npts[1], npts[0]};
 
@@ -897,15 +891,11 @@ void fft_grid_create_distributed_F(
     local_bounds[5] = external_local_bounds[1];
   }
 
-  grid_create_fft_grid_layout_ex(
-      fft_grid, cp_mpi_comm_f2c(comm_F), npts_c, dh_inv, cell_hmat, cell_deth,
-      use_halfspace, spherical, cutoff, rs_dims, local_bounds_ptr,
-      blocked_policy, ref, fft_usage);
+  grid_create_fft_grid_layout_ex(fft_grid, cp_mpi_comm_f2c(comm_F), npts_c,
+                                 dh_inv, cell_hmat, cell_deth, use_halfspace,
+                                 spherical, cutoff, rs_dims, local_bounds_ptr,
+                                 blocked_policy, ref, fft_usage);
 }
-
-
-
-
 
 /*******************************************************************************
  * \brief Get cell metrics in Fortran (column-major) convention.
@@ -930,8 +920,8 @@ int fft_grid_has_z0_halfplane_F(const fft_grid_layout *fft_grid) {
 }
 
 void fft_grid_materialize_ghatmap_F(fft_grid_layout *fft_grid,
-                                    const int npts[3], int **ghatmap,
-                                    int *ng, int *nmaps) {
+                                    const int npts[3], int **ghatmap, int *ng,
+                                    int *nmaps) {
   grid_materialize_ghatmap(fft_grid, npts);
   grid_get_ghatmap_arrays(fft_grid, ghatmap, ng, nmaps);
 }
@@ -962,9 +952,9 @@ void fft_grid_materialize_g_arrays_F(fft_grid_layout *fft_grid, double **g,
  * \brief Update the cell and recompute the C-owned g-space arrays in place.
  ******************************************************************************/
 void fft_grid_change_cell_F(fft_grid_layout *fft_grid,
-                            const double dh_inv[3][3],
-                            const double hmat[3][3], const double cell_deth,
-                            double **g, double **gsq, int **g_hat, int *ng) {
+                            const double dh_inv[3][3], const double hmat[3][3],
+                            const double cell_deth, double **g, double **gsq,
+                            int **g_hat, int *ng) {
   grid_change_cell(fft_grid, dh_inv);
   grid_set_cell_info_from_hmat(fft_grid, hmat, dh_inv, cell_deth);
   grid_get_g_arrays(fft_grid, g, gsq, g_hat, ng);
@@ -990,20 +980,12 @@ void fft_grid_get_proc2local_rs_F(const fft_grid_layout *fft_grid,
          6 * cp_mpi_comm_size(fft_grid->comm) * sizeof(int));
 }
 
-
-
-
-
 /*******************************************************************************
  * \brief Fetch the number of yz rays per process from the FFT grid layout.
  * \param fft_grid FFT grid layout.
  * \param rays Number of yz rays per process (output).
  * \return whether the layout provides a ray distribution.
  ******************************************************************************/
-
-
-
-
 
 /*******************************************************************************
  * \brief Query the ray-distribution mode of a layout.
@@ -1057,8 +1039,6 @@ int64_t fft_grid_get_npts_local_F(const fft_grid_layout *fft_grid) {
   return grid_get_npts_local(fft_grid);
 }
 
-
-
 void fft_grid_get_local_index_to_ref_grid_F(fft_grid_layout *fft_grid,
                                             const fft_grid_layout *ref,
                                             const int *g_hat,
@@ -1067,16 +1047,6 @@ void fft_grid_get_local_index_to_ref_grid_F(fft_grid_layout *fft_grid,
   grid_get_local_index_to_ref_grid(fft_grid, ref, g_hat, ref_g_hat,
                                    index_to_ref_grid);
 }
-
-
-
-
-
-
-
-
-
-
 
 /*******************************************************************************
  * \brief Free a FFT grid layout.
@@ -1093,7 +1063,6 @@ void fft_free_grid_F(fft_grid_layout *fft_grid) {
 void fft_grid_dim_n_for_fft_F(const int n[3], const bool odd, int out[3]) {
   grid_dim_n_for_fft(n, odd, out);
 }
-
 
 void fft_grid_dim_bounds_from_n_F(const int npts[3], int *bounds) {
   grid_dim_bounds_from_n(npts, bounds);
@@ -1112,14 +1081,10 @@ void fft_grid_dim_init_setup_F(const double *hmat, const double cutoff,
                       icommensurate, ref_npts, n_orig, n);
 }
 
-
-
-
 void fft_grid_get_pos_of_x_F(const fft_grid_layout *g, const int num_x,
                              int *pos_of_x) {
   grid_get_pos_of_x(g, num_x, pos_of_x);
 }
-
 
 void fft_grid_get_ghatmap_F(const fft_grid_layout *g, const int *g_hat,
                             const int npts[3], const int nmaps, int *ghatmap) {
