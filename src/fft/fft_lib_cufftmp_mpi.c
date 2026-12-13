@@ -812,7 +812,6 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
     cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
     cufftmp_check(cufftXtFree(desc), "cufftXtFree");
   }
-  cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
   free(map);
 }
 
