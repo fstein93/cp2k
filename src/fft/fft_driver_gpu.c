@@ -121,7 +121,7 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d_gpu_blocked");
+  const int fft_timer_handle = fft_timer_start("reg_3d_gpu_b");
 
   (void)sub_comm;
 
@@ -245,7 +245,7 @@ void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
                                      int (*proc2local_gs)[3][2],
                                      cp_mpi_comm_t comm,
                                      const cp_mpi_comm_t sub_comm[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d_gpu_r2c_blocked");
+  const int fft_timer_handle = fft_timer_start("reg_3d_gpu_r2c_b");
 
   (void)sub_comm;
 
@@ -393,7 +393,7 @@ void fft_register_3d_gpu_ray(const int npts_global[3],
                              int (*proc2local_ms)[3][2], int *rays_per_process,
                              cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d_gpu_ray");
+  const int fft_timer_handle = fft_timer_start("reg_3d_gpu_r");
 
   (void)sub_comm;
 
@@ -515,7 +515,7 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int *rays_per_process, cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d_gpu_r2c_ray");
+  const int fft_timer_handle = fft_timer_start("reg_3d_gpu_r2c_r");
 
   (void)sub_comm;
 
@@ -729,7 +729,7 @@ static void ray_bw_c2c_2d_device_d2d(
     const double complex *dev_in, bool is_complex, const int fft_sizes_rs[3],
     const int npts_global[3], int number_of_ffts, const cp_mpi_comm_t sub_comm,
     double complex *grid_rs, void *fft_stream) {
-  const int fft_timer_handle = fft_timer_start("ray_bw_c2c_2d_device_d2d");
+  const int fft_timer_handle = fft_timer_start("r_bw_c2c_2d_dev_d2d");
 
   const int rs_vol = (int)product3(fft_sizes_rs);
   int l0, l0s, l1, l1s;
@@ -2512,7 +2512,7 @@ static void ray_fw_c2c_2d_device_resident(
     double complex *dev_out, const int fft_sizes_rs[3],
     const int npts_global[3], int number_of_ffts,
     const cp_mpi_comm_t sub_comm, void *stream) {
-  const int fft_timer_handle = fft_timer_start("ray_fw_c2c_2d_dev_res");
+  const int fft_timer_handle = fft_timer_start("r_fw_c2c_2d_dev_res");
   void *fft_stream = stream;
 
   if (fft_sizes_rs[2] == 1)
@@ -2538,7 +2538,7 @@ static void ray_fw_r2c_2d_device_resident(
     double complex *dev_out, const int fft_sizes_rs[3],
     const int npts_global[3], const int npts_global_gspace[3],
     int number_of_ffts, const cp_mpi_comm_t sub_comm, void *stream) {
-  const int fft_timer_handle = fft_timer_start("ray_fw_r2c_2d_dev_res");
+  const int fft_timer_handle = fft_timer_start("r_fw_r2c_2d_dev_res");
   void *fft_stream = stream;
 
   const int gspace0 = npts_global_gspace[0];
@@ -2565,7 +2565,7 @@ static void ray_bw_c2c_2d_device_resident(
     double complex *dev_out, const int fft_sizes_rs[3],
     const int npts_global[3], int number_of_ffts,
     const cp_mpi_comm_t sub_comm, void *stream) {
-  const int fft_timer_handle = fft_timer_start("ray_bw_c2c_2d_dev_res");
+  const int fft_timer_handle = fft_timer_start("r_bw_c2c_2d_dev_res");
   void *fft_stream = stream;
 
   fft_cufftmp_mpi_2d_distributed_device(
@@ -2591,7 +2591,7 @@ static void ray_bw_c2r_2d_device_resident(
     double complex *dev_out, const int fft_sizes_rs[3],
     const int npts_global[3], const int npts_global_gspace[3],
     int number_of_ffts, const cp_mpi_comm_t sub_comm, void *stream) {
-  const int fft_timer_handle = fft_timer_start("ray_bw_c2r_2d_dev_res");
+  const int fft_timer_handle = fft_timer_start("r_bw_c2r_2d_dev_res");
   void *fft_stream = stream;
 
   const int gspace0 = npts_global_gspace[0];

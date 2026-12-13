@@ -9,7 +9,7 @@
 
 #include "../mpiwrap/cp_mpi.h"
 
-#define FFT_MAX_STRING_LENGTH 64
+#define FFT_MAX_STRING_LENGTH 32
 
 /*******************************************************************************
  * \brief Initializes the internal timer.

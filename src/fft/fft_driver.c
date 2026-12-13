@@ -102,7 +102,7 @@ void fft_register_3d_blocked(const int npts_global[3],
                              int (*proc2local_ms)[3][2],
                              int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d_blocked");
+  const int fft_timer_handle = fft_timer_start("reg_3d_b");
 
 
   const int my_process = cp_mpi_comm_rank(comm);
@@ -259,7 +259,7 @@ void fft_register_3d_r2c_blocked(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d_r2c_blocked");
+  const int fft_timer_handle = fft_timer_start("reg_3d_r2c_b");
 
 
   const int my_process = cp_mpi_comm_rank(comm);
@@ -484,7 +484,7 @@ void fft_register_3d_r2c_blocked(const int npts_global[3],
 void fft_register_3d_ray(const int npts_global[3], int (*proc2local_rs)[3][2],
                          int (*proc2local_ms)[3][2], int *rays_per_process,
                          cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d_ray");
+  const int fft_timer_handle = fft_timer_start("reg_3d_r");
 
 
   const int my_process = cp_mpi_comm_rank(comm);
@@ -627,7 +627,7 @@ void fft_register_3d_r2c_ray(const int npts_global[3],
                              int (*proc2local_ms)[3][2], int *rays_per_process,
                              cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d_r2c_ray");
+  const int fft_timer_handle = fft_timer_start("reg_3d_r2c_r");
 
 
   const int my_process = cp_mpi_comm_rank(comm);

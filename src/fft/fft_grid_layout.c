@@ -726,7 +726,7 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
  * \author Frederick Stein
  ******************************************************************************/
 static void fft_register_3d(const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_register_3d");
+  const int fft_timer_handle = fft_timer_start("reg_3d");
 
 
   ensure_buffer_size(grid_layout->buffer_size);
@@ -797,7 +797,7 @@ static void fft_register_3d(const fft_grid_layout *grid_layout) {
 static void fft_choose_proc_grid(const int number_of_processes,
                           const int npts_global[3], const int *pgrid_guess,
                           int proc_grid[2]) {
-  const int fft_timer_handle = fft_timer_start("fft_choose_proc_grid");
+  const int fft_timer_handle = fft_timer_start("choose_proc_grid");
 
   proc_grid[0] = -1;
   proc_grid[1] = -1;
@@ -921,7 +921,7 @@ static void build_final_yzp(fft_grid_layout *g) {
 }
 
 static void update_buffer_size_from_redistribution(fft_grid_layout *g) {
-  const int fft_timer_handle = fft_timer_start("update_buffer_size_from_redistribution");
+  const int fft_timer_handle = fft_timer_start("update_buffer_size_from_redistr");
 
   if (g == NULL || g->redistribution == NULL)
     { fft_stop_timer(fft_timer_handle); return; }
@@ -956,7 +956,7 @@ static int grid_enable_ray_distribution_internal(fft_grid_layout *g,
                                                  const double *gsquared,
                                                  const bool register_plans,
                                                  const bool sort_input) {
-  const int fft_timer_handle = fft_timer_start("grid_enable_ray_distribution_internal");
+  const int fft_timer_handle = fft_timer_start("grid_enable_r_distr_internal");
 
   cp_assert(g != NULL);
   cp_assert(xy_to_process != NULL);
@@ -1143,7 +1143,7 @@ int grid_enable_ray_distribution(fft_grid_layout *g, const int *xy_to_process,
  * \brief Prepare a provisional ray-to-process map without building ray plans.
  ******************************************************************************/
 static void grid_prepare_ray_mapping(fft_grid_layout *g, const fft_grid_layout *ref) {
-  const int fft_timer_handle = fft_timer_start("grid_prepare_ray_mapping");
+  const int fft_timer_handle = fft_timer_start("grid_prepare_r_mapping");
 
   cp_assert(g != NULL);
   const int number_of_processes = cp_mpi_comm_size(g->comm);
@@ -3189,7 +3189,7 @@ int64_t grid_get_npts_local(const fft_grid_layout *fft_grid) {
 void fft_3d_fw_with_layout(const double complex *restrict grid_rs,
                            double complex *restrict grid_gs,
                            const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_3d_fw_with_layout");
+  const int fft_timer_handle = fft_timer_start("3d_fw_with_layout");
 
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
@@ -3247,7 +3247,7 @@ void fft_3d_fw_with_layout(const double complex *restrict grid_rs,
 void fft_3d_fw_with_layout_to_cart(const double complex *restrict grid_rs,
                                    double complex *restrict grid_gs,
                                    const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_3d_fw_with_layout_to_cart");
+  const int fft_timer_handle = fft_timer_start("3d_fw_with_layout_to_cart");
 
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
@@ -3283,7 +3283,7 @@ void fft_3d_fw_with_layout_to_cart(const double complex *restrict grid_rs,
 void fft_3d_fw_r2c_with_layout_to_cart(const double *restrict grid_rs,
                                        double complex *restrict grid_gs,
                                        const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_3d_fw_r2c_with_layout_to_cart");
+  const int fft_timer_handle = fft_timer_start("3d_fw_r2c_with_layout_to_cart");
 
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
@@ -3342,7 +3342,7 @@ void fft_3d_fw_r2c_with_layout_to_cart(const double *restrict grid_rs,
 void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
                                double complex *restrict grid_gs,
                                const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_3d_fw_r2c_with_layout");
+  const int fft_timer_handle = fft_timer_start("3d_fw_r2c_with_layout");
 
   cp_assert(grid_rs != NULL);
   cp_assert(grid_gs != NULL);
@@ -3457,7 +3457,7 @@ void fft_3d_fw_r2c_with_layout(const double *restrict grid_rs,
 void fft_3d_bw_with_layout(const double complex *restrict grid_gs,
                            double complex *restrict grid_rs,
                            const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_3d_bw_with_layout");
+  const int fft_timer_handle = fft_timer_start("3d_bw_with_layout");
 
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
@@ -3515,7 +3515,7 @@ void fft_3d_bw_with_layout(const double complex *restrict grid_gs,
 void fft_3d_bw_with_layout_from_cart(const double complex *restrict grid_gs,
                                      double complex *restrict grid_rs,
                                      const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_3d_bw_with_layout_from_cart");
+  const int fft_timer_handle = fft_timer_start("3d_bw_with_layout_from_cart");
 
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
@@ -3552,7 +3552,7 @@ void fft_3d_bw_with_layout_from_cart(const double complex *restrict grid_gs,
 void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
                                double *restrict grid_rs,
                                const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_3d_bw_c2r_with_layout");
+  const int fft_timer_handle = fft_timer_start("3d_bw_c2r_with_layout");
 
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
@@ -3665,7 +3665,7 @@ void fft_3d_bw_c2r_with_layout(const double complex *restrict grid_gs,
 void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
                                          double *restrict grid_rs,
                                          const fft_grid_layout *grid_layout) {
-  const int fft_timer_handle = fft_timer_start("fft_3d_bw_c2r_with_layout_from_cart");
+  const int fft_timer_handle = fft_timer_start("3d_bw_c2r_with_layout_from_cart");
 
   cp_assert(grid_gs != NULL);
   cp_assert(grid_rs != NULL);
@@ -3954,7 +3954,7 @@ static bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
  * \author Frederick Stein
  ******************************************************************************/
 static void grid_distribute_g_space(fft_grid_layout *g, const bool is_local_mode) {
-  const int fft_timer_handle = fft_timer_start("grid_distribute_g_space");
+  const int fft_timer_handle = fft_timer_start("grid_distr_g_space");
 
   cp_assert(g != NULL);
   if (is_local_mode) {
