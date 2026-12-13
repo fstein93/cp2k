@@ -684,15 +684,10 @@ void fft_register_guru(const bool dir, const int rank, const fft_iodim *dims,
                        int howmany_rank, const fft_iodim *howmany_dims,
                        const int number_of_threads, double complex *grid_in,
                        double complex *grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_guru");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_guru_%s_%s_%i_%i",
+  const int handle = fft_timer_start("register_guru");
+  const int handle2 = fft_timer_start("register_guru_%s_%s_%i_%i",
            dir ? "fw" : "bw", grid_in == grid_out ? "i" : "o", rank,
            howmany_rank);
-  const int handle2 = fft_start_timer(routine_name);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_register_guru(dir, rank, dims, howmany_rank, howmany_dims,
@@ -716,14 +711,9 @@ void fft_register_guru_r2c(int rank, const fft_iodim *dims, int howmany_rank,
                            const fft_iodim *howmany_dims,
                            const int number_of_threads, double *grid_in,
                            double complex *grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_guru_r2c");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_guru_r2c_%s_%i_%i",
+  const int handle = fft_timer_start("register_guru_r2c");
+  const int handle2 = fft_timer_start("register_guru_r2c_%s_%i_%i",
            grid_in == (double *)grid_out ? "i" : "o", rank, howmany_rank);
-  const int handle2 = fft_start_timer(routine_name);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_register_r2c_guru(rank, dims, howmany_rank, howmany_dims,
@@ -747,14 +737,9 @@ void fft_register_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
                            const fft_iodim *howmany_dims,
                            const int number_of_threads, double complex *grid_in,
                            double *grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_guru_c2r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_guru_c2r_%s_%i_%i",
+  const int handle = fft_timer_start("register_guru_c2r");
+  const int handle2 = fft_timer_start("register_guru_c2r_%s_%i_%i",
            (double *)grid_in == grid_out ? "i" : "o", rank, howmany_rank);
-  const int handle2 = fft_start_timer(routine_name);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_register_c2r_guru(rank, dims, howmany_rank, howmany_dims,
@@ -779,14 +764,9 @@ void fft_register_2d_distributed(const bool dir, const int npts_global[2],
                                  const cp_mpi_comm_t comm,
                                  double complex *restrict grid_in,
                                  double complex *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_2d_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_2d_distr_%s_%i_%i_%i",
+  const int handle = fft_timer_start("register_2d_distributed");
+  const int handle2 = fft_timer_start("register_2d_distr_%s_%i_%i_%i",
            dir ? "fw" : "bw", npts_global[0], npts_global[1], number_of_ffts);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -813,15 +793,9 @@ void fft_register_2d_r2c_distributed(const int npts_global[2],
                                      const cp_mpi_comm_t comm,
                                      double *restrict grid_in,
                                      double complex *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_2d_r2c_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH,
-           "register_2d_r2c_distr_%i_%i_%i", npts_global[0], npts_global[1],
+  const int handle = fft_timer_start("register_2d_r2c_distributed");
+  const int handle2 = fft_timer_start("register_2d_r2c_distr_%i_%i_%i", npts_global[0], npts_global[1],
            number_of_ffts);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -848,15 +822,9 @@ void fft_register_2d_c2r_distributed(const int npts_global[2],
                                      const cp_mpi_comm_t comm,
                                      double complex *restrict grid_in,
                                      double *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_2d_c2r_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH,
-           "register_2d_c2r_distr_%i_%i_%i", npts_global[0], npts_global[1],
+  const int handle = fft_timer_start("register_2d_c2r_distributed");
+  const int handle2 = fft_timer_start("register_2d_c2r_distr_%i_%i_%i", npts_global[0], npts_global[1],
            number_of_ffts);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -882,14 +850,9 @@ void fft_register_3d_distributed(const bool dir, const int npts_global[3],
                                  const cp_mpi_comm_t comm,
                                  double complex *restrict grid_in,
                                  double complex *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_3d_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_3d_distr_%s_%i_%i_%i",
+  const int handle = fft_timer_start("register_3d_distributed");
+  const int handle2 = fft_timer_start("register_3d_distr_%s_%i_%i_%i",
            dir ? "fw" : "bw", npts_global[0], npts_global[1], npts_global[2]);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -914,15 +877,9 @@ void fft_register_3d_r2c_distributed(const int npts_global[3],
                                      const cp_mpi_comm_t comm,
                                      double *restrict grid_in,
                                      double complex *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_3d_r2c_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH,
-           "register_3d_r2c_distr_%i_%i_%i", npts_global[0], npts_global[1],
+  const int handle = fft_timer_start("register_3d_r2c_distributed");
+  const int handle2 = fft_timer_start("register_3d_r2c_distr_%i_%i_%i", npts_global[0], npts_global[1],
            npts_global[2]);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -947,15 +904,9 @@ void fft_register_3d_c2r_distributed(const int npts_global[3],
                                      const cp_mpi_comm_t comm,
                                      double complex *restrict grid_in,
                                      double *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "register_3d_c2r_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH,
-           "register_3d_c2r_distr_%i_%i_%i", npts_global[0], npts_global[1],
+  const int handle = fft_timer_start("register_3d_c2r_distributed");
+  const int handle2 = fft_timer_start("register_3d_c2r_distr_%i_%i_%i", npts_global[0], npts_global[1],
            npts_global[2]);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1222,15 +1173,10 @@ void fft_3d_c2r_local(const int fft_size[3], const int number_of_ffts,
 void fft_guru(const bool dir, int rank, const fft_iodim *dims, int howmany_rank,
               const fft_iodim *howmany_dims, const int number_of_threads,
               double complex *grid_in, double complex *grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "guru");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "guru_%s_%s_%i_%i",
+  const int handle = fft_timer_start("guru");
+  const int handle2 = fft_timer_start("guru_%s_%s_%i_%i",
            dir ? "fw" : "bw", grid_in == grid_out ? "i" : "o", rank,
            howmany_rank);
-  const int handle2 = fft_start_timer(routine_name);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_guru(dir, rank, dims, howmany_rank, howmany_dims,
@@ -1253,14 +1199,9 @@ void fft_guru(const bool dir, int rank, const fft_iodim *dims, int howmany_rank,
 void fft_guru_r2c(int rank, const fft_iodim *dims, int howmany_rank,
                   const fft_iodim *howmany_dims, const int number_of_threads,
                   double *grid_in, double complex *grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "guru_r2c");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "guru_r2c_%s_%i_%i",
+  const int handle = fft_timer_start("guru_r2c");
+  const int handle2 = fft_timer_start("guru_r2c_%s_%i_%i",
            grid_in == (double *)grid_out ? "i" : "o", rank, howmany_rank);
-  const int handle2 = fft_start_timer(routine_name);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_guru_r2c(rank, dims, howmany_rank, howmany_dims, number_of_threads,
@@ -1283,14 +1224,9 @@ void fft_guru_r2c(int rank, const fft_iodim *dims, int howmany_rank,
 void fft_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
                   const fft_iodim *howmany_dims, const int number_of_threads,
                   double complex *grid_in, double *grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "guru_c2r");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "guru_c2r_%s_%i_%i",
+  const int handle = fft_timer_start("guru_c2r");
+  const int handle2 = fft_timer_start("guru_c2r_%s_%i_%i",
            (double *)grid_in == grid_out ? "i" : "o", rank, howmany_rank);
-  const int handle2 = fft_start_timer(routine_name);
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     fft_fftw_guru_c2r(rank, dims, howmany_rank, howmany_dims, number_of_threads,
@@ -1415,14 +1351,9 @@ void fft_2d_distributed(const bool dir, const int npts_global[2],
                         const int number_of_ffts, const cp_mpi_comm_t comm,
                         double complex *restrict grid_in,
                         double complex *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "2d_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "2d_distributed_%s_%i_%i_%i",
+  const int handle = fft_timer_start("2d_distributed");
+  const int handle2 = fft_timer_start("2d_distributed_%s_%i_%i_%i",
            dir ? "fw" : "bw", npts_global[0], npts_global[1], number_of_ffts);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1447,14 +1378,9 @@ void fft_2d_distributed(const bool dir, const int npts_global[2],
 void fft_2d_r2c_distributed(const int npts_global[2], const int number_of_ffts,
                             const cp_mpi_comm_t comm, double *restrict grid_in,
                             double complex *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "2d_r2c_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "2d_r2c_distributed_%i_%i_%i",
+  const int handle = fft_timer_start("2d_r2c_distributed");
+  const int handle2 = fft_timer_start("2d_r2c_distributed_%i_%i_%i",
            npts_global[0], npts_global[1], number_of_ffts);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1480,14 +1406,9 @@ void fft_2d_c2r_distributed(const int npts_global[2], const int number_of_ffts,
                             const cp_mpi_comm_t comm,
                             double complex *restrict grid_in,
                             double *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "2d_c2r_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "2d_c2r_distributed_%i_%i_%i",
+  const int handle = fft_timer_start("2d_c2r_distributed");
+  const int handle2 = fft_timer_start("2d_c2r_distributed_%i_%i_%i",
            npts_global[0], npts_global[1], number_of_ffts);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1513,14 +1434,9 @@ void fft_3d_distributed(const bool dir, const int npts_global[3],
                         const cp_mpi_comm_t comm,
                         double complex *restrict grid_in,
                         double complex *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_distributed");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_distributed_%s_%i_%i_%i",
+  const int handle = fft_timer_start("3d_distributed");
+  const int handle2 = fft_timer_start("3d_distributed_%s_%i_%i_%i",
            dir ? "fw" : "bw", npts_global[0], npts_global[1], npts_global[2]);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1543,14 +1459,9 @@ void fft_3d_distributed(const bool dir, const int npts_global[3],
 void fft_3d_r2c_distributed(const int npts_global[3], const cp_mpi_comm_t comm,
                             double *restrict grid_in,
                             double complex *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_r2c_distr");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_r2c_distr_%i_%i_%i",
+  const int handle = fft_timer_start("3d_r2c_distr");
+  const int handle2 = fft_timer_start("3d_r2c_distr_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2]);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
@@ -1573,14 +1484,9 @@ void fft_3d_r2c_distributed(const int npts_global[3], const cp_mpi_comm_t comm,
 void fft_3d_c2r_distributed(const int npts_global[3], const cp_mpi_comm_t comm,
                             double complex *restrict grid_in,
                             double *restrict grid_out) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_c2r_distr");
-  const int handle = fft_start_timer(routine_name);
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "3d_c2r_distr_%i_%i_%i",
+  const int handle = fft_timer_start("3d_c2r_distr");
+  const int handle2 = fft_timer_start("3d_c2r_distr_%i_%i_%i",
            npts_global[0], npts_global[1], npts_global[2]);
-  const int handle2 = fft_start_timer(routine_name);
   cp_assert(fft_lib_use_mpi());
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
