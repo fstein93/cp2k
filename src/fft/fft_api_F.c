@@ -19,8 +19,11 @@
  *
  * \param backend_F Fortran-side FFT backend selector.
  * \param fftw_plan FFTW planning mode.
+ * \param use_fft_mpi Whether an MPI-capable FFT backend may be used.
  * \param use_guru_interface Whether the FFTW guru interface may be used.
  * \param wisdom_file Path to the FFTW wisdom file.
+ * \param print_func Callback used to write FFT diagnostics.
+ * \param output_unit Destination output unit for FFT diagnostics.
  * \author Frederick Stein
  ******************************************************************************/
 int fft_library_init_F(const int backend_F, const int fftw_plan,
@@ -141,7 +144,7 @@ void fft_free_complex_F(double complex *buffer) { fft_free_complex(buffer); }
  *
  * \author Frederick Stein
  ******************************************************************************/
-int fft_backend_in_use_F() {
+int fft_backend_in_use_F(void) {
   switch (fft_lib_backend_in_use()) {
   case FFT_LIB_FFTW:
     return FFT_LIBRARY_BACKEND_FFTW;
@@ -157,7 +160,7 @@ int fft_backend_in_use_F() {
  *
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_has_guru_interface_F() { return fft_lib_has_guru_interface(); }
+bool fft_has_guru_interface_F(void) { return fft_lib_has_guru_interface(); }
 
 /*******************************************************************************
  * \brief Fortran interface for fft_register_1d_local.

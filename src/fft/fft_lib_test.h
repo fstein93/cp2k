@@ -11,19 +11,19 @@
  * \brief Function to test the local FFT backend (1-3D).
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_local();
+int fft_test_local(void);
 
 /*******************************************************************************
  * \brief Function to test the distributed FFT backend (2-3D, 1D not used).
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_distributed();
+int fft_test_distributed(void);
 
 /*******************************************************************************
  * \brief Function to test the local transposition operation.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_transpose();
+int fft_test_transpose(void);
 
 #endif /* FFT_LIB_TEST_H */
 

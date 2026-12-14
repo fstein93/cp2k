@@ -276,7 +276,8 @@ int fft_test_gspace_consistency(void) {
  * \brief Function to test the parallel FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_cartesian(const int npts_global[3], const int test_every) {
+static int fft_test_3d_cartesian(const int npts_global[3],
+                                 const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -446,7 +447,8 @@ int fft_test_3d_cartesian(const int npts_global[3], const int test_every) {
  * \brief Function to test the parallel FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_cartesian_cart(const int npts_global[3], const int test_every) {
+static int fft_test_3d_cartesian_cart(const int npts_global[3],
+                                      const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -628,7 +630,8 @@ int fft_test_3d_cartesian_cart(const int npts_global[3], const int test_every) {
  * \brief Function to test the parallel FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_r2c_cartesian(const int npts_global[3], const int test_every) {
+static int fft_test_3d_r2c_cartesian(const int npts_global[3],
+                                     const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -803,7 +806,7 @@ int fft_test_3d_r2c_cartesian(const int npts_global[3], const int test_every) {
  * \brief Function to test the parallel FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_r2c_cartesian_halfspace(const int npts_global[3],
+static int fft_test_3d_r2c_cartesian_halfspace(const int npts_global[3],
                                         const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
@@ -977,8 +980,9 @@ int fft_test_3d_r2c_cartesian_halfspace(const int npts_global[3],
  * \brief Function to test the parallel FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_ray(const int npts_global[3], const int npts_global_ref[3],
-                    const int test_every) {
+static int fft_test_3d_ray(const int npts_global[3],
+                           const int npts_global_ref[3],
+                           const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1165,8 +1169,9 @@ int fft_test_3d_ray(const int npts_global[3], const int npts_global_ref[3],
  * \brief Function to test the parallel FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_r2c_ray(const int npts_global[3], const int npts_global_ref[3],
-                        const int test_every) {
+static int fft_test_3d_r2c_ray(const int npts_global[3],
+                               const int npts_global_ref[3],
+                               const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1352,7 +1357,7 @@ int fft_test_3d_r2c_ray(const int npts_global[3], const int npts_global_ref[3],
  * \brief Function to test the parallel FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_r2c_ray_halfspace(const int npts_global[3],
+static int fft_test_3d_r2c_ray_halfspace(const int npts_global[3],
                                   const int npts_global_ref[3],
                                   const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
@@ -1540,7 +1545,7 @@ int fft_test_3d_r2c_ray_halfspace(const int npts_global[3],
  *        the host-facing wrapper (which uses the default GPU stream).
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_device_stream() {
+int fft_test_device_stream(void) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
@@ -1720,7 +1725,7 @@ int fft_test_device_stream() {
  *        point on a caller-owned stream matches the host-facing wrapper.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_device_stream_r2c() {
+int fft_test_device_stream_r2c(void) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
@@ -1810,7 +1815,7 @@ int fft_test_device_stream_r2c() {
 #endif
 }
 
-int fft_test_3d() {
+int fft_test_3d(void) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;

@@ -11,7 +11,7 @@
  * \brief Function to test the parallel transposition operation.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_transpose_parallel();
+int fft_test_transpose_parallel(void);
 
 #endif /* FFT_REDISTRIBUTION_TEST_H */
 

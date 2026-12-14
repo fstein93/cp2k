@@ -68,7 +68,7 @@ int host_buffer_size = -1;
  * \brief Initialize the accelerated FFT library.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_init_acc_lib(const bool use_mpi) {
+static int fft_init_acc_lib(const bool use_mpi) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   return fft_gpu_init(use_mpi);
 #else
@@ -157,7 +157,7 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
  * \brief Finalize the accelerated FFT library.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_finalize_acc_lib() {
+static void fft_finalize_acc_lib(void) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   fft_gpu_finalize();
 #endif
@@ -186,19 +186,19 @@ void fft_finalize_lib(const char *wisdom_file) {
  * \brief Get the default library (GPU if offloading was enabled, else FFTW3).
  * \author Frederick Stein
  ******************************************************************************/
-int fft_lib_default_library() { return fft_lib_default; }
+int fft_lib_default_library(void) { return fft_lib_default; }
 
 /*******************************************************************************
  * \brief Whether a compound MPI implementation is available.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_lib_backend_in_use() { return fft_lib_choice; }
+int fft_lib_backend_in_use(void) { return fft_lib_choice; }
 
 /*******************************************************************************
  * \brief Inquire the availability of a compound MPI implementation.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_lib_use_mpi() {
+bool fft_lib_use_mpi(void) {
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     return fft_fftw_lib_use_mpi();
@@ -214,13 +214,13 @@ bool fft_lib_use_mpi() {
  * \brief Whether the device-resident GPU driver is the active FFT driver.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_lib_use_gpu_driver() { return fft_lib_choice == FFT_LIB_GPU; }
+bool fft_lib_use_gpu_driver(void) { return fft_lib_choice == FFT_LIB_GPU; }
 
 /*******************************************************************************
  * \brief Inquire the availability of the Guru interface.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_lib_has_guru_interface() {
+bool fft_lib_has_guru_interface(void) {
   switch (fft_lib_choice) {
   case FFT_LIB_FFTW:
     return fft_fftw_lib_has_guru_interface();
@@ -281,13 +281,13 @@ void ensure_host_buffer_size(const int size) {
   }
 }
 
-double complex *get_buffer_1() { return buffer_1; }
+double complex *get_buffer_1(void) { return buffer_1; }
 
 /*******************************************************************************
  * \brief Get the second internal buffer
  * \author Frederick Stein
  ******************************************************************************/
-double complex *get_buffer_2() { return buffer_2; }
+double complex *get_buffer_2(void) { return buffer_2; }
 
 /*******************************************************************************
  * \brief Allocate buffer of type double.

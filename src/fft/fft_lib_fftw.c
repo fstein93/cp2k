@@ -1018,7 +1018,7 @@ void fft_fftw_finalize_lib(const char *wisdom_file) {
  * \brief Whether a distributed FFT implementation is available.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_fftw_lib_use_mpi() {
+bool fft_fftw_lib_use_mpi(void) {
 #if defined(__parallel) && defined(__FFTW3_MPI)
   return use_fftw_mpi;
 #else
@@ -1030,7 +1030,7 @@ bool fft_fftw_lib_use_mpi() {
  * \brief Whether a distributed FFT implementation is available.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_fftw_lib_has_guru_interface() { return has_guru_interface; }
+bool fft_fftw_lib_has_guru_interface(void) { return has_guru_interface; }
 
 /*******************************************************************************
  * \brief Allocate buffer of type double.

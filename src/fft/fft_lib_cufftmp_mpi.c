@@ -780,7 +780,8 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
           cp_assert(cudaMemcpy2DAsync(
                         desc_data, (size_t)e->seg_in * esize, dev_in,
                         (size_t)e->host_last_in * esize,
-                        (size_t)e->seg_in * esize, (size_t)e->l0 * (size_t)e->n1,
+                        (size_t)e->seg_in * esize,
+                        (size_t)e->l0 * (size_t)e->n1,
                         cudaMemcpyDeviceToDevice, s) == cudaSuccess);
         }
       } else {

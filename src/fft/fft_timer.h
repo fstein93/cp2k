@@ -16,7 +16,7 @@
  * \brief Initializes the internal timer.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_init_timer();
+void fft_init_timer(void);
 
 /*******************************************************************************
  * \brief Prints the timing report.
@@ -32,7 +32,7 @@ void fft_print_timing_report_unit(const double threshold,
  * \brief Finalizes the internal timer.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_finalize_timer();
+void fft_finalize_timer(void);
 
 /*******************************************************************************
  * \brief Start a timing section.

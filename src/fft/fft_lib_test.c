@@ -93,7 +93,7 @@ static inline int fft3d_index_padded(const int fft_size[3], const int x,
  * layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_1d_local_low(const int fft_size, const int number_of_ffts,
+static int fft_test_1d_local_low(const int fft_size, const int number_of_ffts,
                           const int transpose_rs, const int transpose_gs) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
@@ -282,8 +282,9 @@ int fft_test_1d_local_low(const int fft_size, const int number_of_ffts,
  * \param transpose Whether the array uses the transposed layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_1d_local_inplace_low(const int fft_size, const int number_of_ffts,
-                                  const int transpose) {
+static int fft_test_1d_local_inplace_low(const int fft_size,
+                                         const int number_of_ffts,
+                                         const int transpose) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;
@@ -469,8 +470,10 @@ int fft_test_1d_local_inplace_low(const int fft_size, const int number_of_ffts,
  * layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_1d_local_r2c_low(const int fft_size, const int number_of_ffts,
-                              const int transpose_rs, const int transpose_gs) {
+static int fft_test_1d_local_r2c_low(const int fft_size,
+                                     const int number_of_ffts,
+                                     const int transpose_rs,
+                                     const int transpose_gs) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;
@@ -662,7 +665,7 @@ int fft_test_1d_local_r2c_low(const int fft_size, const int number_of_ffts,
  * \param transpose Whether the array uses the transposed layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_1d_local_r2c_inplace_low(const int fft_size,
+static int fft_test_1d_local_r2c_inplace_low(const int fft_size,
                                       const int number_of_ffts,
                                       const int transpose) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
@@ -860,8 +863,10 @@ int fft_test_1d_local_r2c_inplace_low(const int fft_size,
  * layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_2d_local_low(const int fft_size[2], const int number_of_ffts,
-                          const int transpose_rs, const int transpose_gs) {
+static int fft_test_2d_local_low(const int fft_size[2],
+                                 const int number_of_ffts,
+                                 const int transpose_rs,
+                                 const int transpose_gs) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;
@@ -1068,7 +1073,7 @@ int fft_test_2d_local_low(const int fft_size[2], const int number_of_ffts,
  * \param transpose Whether the array uses the transposed layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_2d_local_inplace_low(const int fft_size[2],
+static int fft_test_2d_local_inplace_low(const int fft_size[2],
                                   const int number_of_ffts,
                                   const int transpose) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
@@ -1280,8 +1285,10 @@ int fft_test_2d_local_inplace_low(const int fft_size[2],
  * layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_2d_local_r2c_low(const int fft_size[2], const int number_of_ffts,
-                              const int transpose_rs, const int transpose_gs) {
+static int fft_test_2d_local_r2c_low(const int fft_size[2],
+                                     const int number_of_ffts,
+                                     const int transpose_rs,
+                                     const int transpose_gs) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;
@@ -1520,7 +1527,7 @@ int fft_test_2d_local_r2c_low(const int fft_size[2], const int number_of_ffts,
  * \param transpose Whether the array uses the transposed layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_2d_local_r2c_inplace_low(const int fft_size[2],
+static int fft_test_2d_local_r2c_inplace_low(const int fft_size[2],
                                       const int number_of_ffts,
                                       const int transpose) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
@@ -1766,7 +1773,7 @@ int fft_test_2d_local_r2c_inplace_low(const int fft_size[2],
  * \param transpose_out Whether the output array uses the transposed layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_local_low(const int fft_size[3], const int test_every,
+static int fft_test_3d_local_low(const int fft_size[3], const int test_every,
                           const bool transpose_in, const bool transpose_out) {
   cp_assert(test_every > 0);
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
@@ -1926,8 +1933,9 @@ int fft_test_3d_local_low(const int fft_size[3], const int test_every,
  * \param transpose Whether the array uses the transposed layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_local_inplace_low(const int fft_size[3], const int test_every,
-                                  const bool transpose) {
+static int fft_test_3d_local_inplace_low(const int fft_size[3],
+                                         const int test_every,
+                                         const bool transpose) {
   cp_assert(test_every > 0);
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
@@ -2078,9 +2086,10 @@ int fft_test_3d_local_inplace_low(const int fft_size[3], const int test_every,
  * \param transpose_out Whether the output array uses the transposed layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_local_r2c_low(const int fft_size[3], const int test_every,
-                              const bool transpose_in,
-                              const bool transpose_out) {
+static int fft_test_3d_local_r2c_low(const int fft_size[3],
+                                     const int test_every,
+                                     const bool transpose_in,
+                                     const bool transpose_out) {
   cp_assert(test_every > 0);
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
@@ -2253,7 +2262,7 @@ int fft_test_3d_local_r2c_low(const int fft_size[3], const int test_every,
  * \param transpose Whether the array uses the transposed layout.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_local_r2c_inplace_low(const int fft_size[3],
+static int fft_test_3d_local_r2c_inplace_low(const int fft_size[3],
                                       const int test_every,
                                       const bool transpose) {
   cp_assert(test_every > 0);
@@ -2424,7 +2433,7 @@ int fft_test_3d_local_r2c_inplace_low(const int fft_size[3],
  * \brief Test concurrent 1D C2C FFTs from independent OpenMP threads.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_1d_local_omp(void) {
+static int fft_test_1d_local_omp(void) {
   const int fft_size = 15;
   const int number_of_ffts = 2;
   int errors = 0;
@@ -2470,7 +2479,7 @@ int fft_test_1d_local_omp(void) {
  * \brief Test concurrent 1D R2C/C2R FFTs from independent OpenMP threads.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_1d_local_omp_r2c(void) {
+static int fft_test_1d_local_omp_r2c(void) {
   const int fft_size = 15;
   const int number_of_ffts = 2;
   const int complex_size = fft_size / 2 + 1;
@@ -2517,7 +2526,7 @@ int fft_test_1d_local_omp_r2c(void) {
  * \brief Test concurrent 2D C2C FFTs from independent OpenMP threads.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_2d_local_omp(void) {
+static int fft_test_2d_local_omp(void) {
   const int fft_size[2] = {8, 9};
   const int number_of_ffts = 2;
   const int total_size = fft_size[0] * fft_size[1] * number_of_ffts;
@@ -2562,7 +2571,7 @@ int fft_test_2d_local_omp(void) {
  * \brief Test concurrent 2D R2C/C2R FFTs from independent OpenMP threads.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_2d_local_omp_r2c(void) {
+static int fft_test_2d_local_omp_r2c(void) {
   const int fft_size[2] = {8, 9};
   const int number_of_ffts = 2;
   const int real_size = fft_size[0] * fft_size[1] * number_of_ffts;
@@ -2609,7 +2618,7 @@ int fft_test_2d_local_omp_r2c(void) {
  * \brief Test concurrent 3D C2C FFTs from independent OpenMP threads.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_local_omp(void) {
+static int fft_test_3d_local_omp(void) {
   const int fft_size[3] = {5, 4, 6};
   const int number_of_ffts = 2;
   const int total_size =
@@ -2655,7 +2664,7 @@ int fft_test_3d_local_omp(void) {
  * \brief Test concurrent 3D R2C/C2R FFTs from independent OpenMP threads.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_local_omp_r2c(void) {
+static int fft_test_3d_local_omp_r2c(void) {
   const int fft_size[3] = {5, 4, 6};
   const int number_of_ffts = 2;
   const int real_size =
@@ -2704,7 +2713,7 @@ int fft_test_3d_local_omp_r2c(void) {
  * \brief Function to test the local FFT backend (1-3D).
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_local() {
+int fft_test_local(void) {
   int errors = 0;
 
   clock_t begin = clock();
@@ -2775,7 +2784,7 @@ int fft_test_local() {
  * \brief Function to test the local FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_2d_distributed_low(const int fft_size[2],
+static int fft_test_2d_distributed_low(const int fft_size[2],
                                 const int number_of_ffts) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
@@ -2917,7 +2926,7 @@ int fft_test_2d_distributed_low(const int fft_size[2],
  * \brief Function to test the local FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_2d_distributed_r2c_low(const int fft_size[2],
+static int fft_test_2d_distributed_r2c_low(const int fft_size[2],
                                     const int number_of_ffts) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
@@ -3078,7 +3087,8 @@ int fft_test_2d_distributed_r2c_low(const int fft_size[2],
  * \brief Function to test the local FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_distributed_low(const int fft_size[3], const int test_every) {
+static int fft_test_3d_distributed_low(const int fft_size[3],
+                                       const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -3229,7 +3239,7 @@ int fft_test_3d_distributed_low(const int fft_size[3], const int test_every) {
  * \brief Function to test the local FFT backend.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_3d_distributed_r2c_low(const int fft_size[3],
+static int fft_test_3d_distributed_r2c_low(const int fft_size[3],
                                     const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
@@ -3385,7 +3395,7 @@ int fft_test_3d_distributed_r2c_low(const int fft_size[3],
  * \brief Function to test the distributed FFT backend (2-3D, 1D not used).
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_distributed() {
+int fft_test_distributed(void) {
   int errors = 0;
 
   const bool do_print = cp_mpi_comm_rank(cp_mpi_get_comm_world()) == 0;
@@ -3437,7 +3447,7 @@ int fft_test_distributed() {
  * \brief Function to test the local transposition operation.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_transpose() {
+int fft_test_transpose(void) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
   // Check a few fft sizes
   const int fft_sizes[2] = {16, 18};

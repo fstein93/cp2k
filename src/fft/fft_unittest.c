@@ -26,7 +26,7 @@
  * \param threshold Minimum relative timing value to report.
  * \return Number of failed checks.
  ******************************************************************************/
-int run_unittests(const int backend, const int planning_mode,
+static int run_unittests(const int backend, const int planning_mode,
                   const bool use_mpi, const bool use_guru,
                   const double threshold) {
   int errors = 0;

@@ -22,7 +22,7 @@
  * \brief Function to test the parallel transposition operation.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_transpose_blocked(const int npts_global[3],
+static int fft_test_transpose_blocked(const int npts_global[3],
                                const bool use_halfspace) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
@@ -435,7 +435,7 @@ int fft_test_transpose_blocked(const int npts_global[3],
   return errors;
 }
 
-int fft_test_transpose_ray(const int npts_global[3],
+static int fft_test_transpose_ray(const int npts_global[3],
                            const int npts_global_ref[3],
                            const bool use_halfspace) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
@@ -808,7 +808,7 @@ int fft_test_transpose_ray(const int npts_global[3],
  * \brief Function to test the parallel transposition operation.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_test_transpose_parallel() {
+int fft_test_transpose_parallel(void) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 

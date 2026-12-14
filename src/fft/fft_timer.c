@@ -48,7 +48,6 @@ static int buffer_size_timed_routines = 0;
 
 /*******************************************************************************
  * \brief String duplication. Can be removed with migration to C23.
- * \param handle Handle of the pushed function
  * \param src Source string to duplicate.
  * \author Frederick Stein
  ******************************************************************************/
@@ -74,7 +73,7 @@ static int find_routine_by_name(const char *routine_name) {
  * \param routine_name Name of the timed routine.
  * \author Frederick Stein
  ******************************************************************************/
-int get_routine_handle(const char *routine_name) {
+static int get_routine_handle(const char *routine_name) {
   const int found = find_routine_by_name(routine_name);
   if (found >= 0)
     return timed_routines[found].handle;
@@ -100,16 +99,15 @@ int get_routine_handle(const char *routine_name) {
 }
 
 /*******************************************************************************
- * \brief Get a routine handle to a given routine name.
- * \param handle Handle of the pushed function
+ * \brief Get timing information for a routine by name.
  * \param routine_name Name of the timed routine.
  * \param total_time Total time of the timed routine.
  * \param self_time Self time of the timed routine.
  * \param number_of_calls Number of calls of the timed routine.
  * \author Frederick Stein
  ******************************************************************************/
-void get_routine_infos(const char *routine_name, double *total_time,
-                       double *self_time, int *number_of_calls) {
+static void get_routine_infos(const char *routine_name, double *total_time,
+                              double *self_time, int *number_of_calls) {
   // Use the defaults if a routine was not found
   *total_time = 0.0;
   *self_time = 0.0;
@@ -123,14 +121,14 @@ void get_routine_infos(const char *routine_name, double *total_time,
 }
 
 /*******************************************************************************
- * \brief Get a routine handle to a given routine name.
- * \param handle Handle of the pushed function
+ * \brief Update the timing information of a routine.
+ * \param handle Handle of the timed routine.
  * \param total_time Total time of the timed routine.
  * \param self_time Self time of the timed routine.
  * \author Frederick Stein
  ******************************************************************************/
-void update_routine(const int handle, const double total_time,
-                    const double self_time) {
+static void update_routine(const int handle, const double total_time,
+                           const double self_time) {
   cp_assert(handle >= 0 && handle < number_of_timed_routines &&
             "Requested routine not found!");
   cp_assert(timed_routines[handle].handle == handle);
@@ -144,7 +142,7 @@ void update_routine(const int handle, const double total_time,
  * \param handle Handle of the pushed function
  * \author Frederick Stein
  ******************************************************************************/
-void push_on_stack(const int handle) {
+static void push_on_stack(const int handle) {
   struct fft_stack_type *new_stack = malloc(sizeof(struct fft_stack_type));
   cp_assert(new_stack != NULL);
   new_stack->handle = handle;
@@ -161,7 +159,7 @@ void push_on_stack(const int handle) {
  * \param self_time Time spent within the routine without called routines
  * \author Frederick Stein
  ******************************************************************************/
-void pop_from_stack(int *handle, double *run_time, double *self_time) {
+static void pop_from_stack(int *handle, double *run_time, double *self_time) {
   const double end = omp_get_wtime();
   const double my_run_time = end - stack->start_time;
   *handle = stack->handle;
@@ -181,7 +179,7 @@ void pop_from_stack(int *handle, double *run_time, double *self_time) {
  * \return Negative, zero, or positive according to the sort order.
  * \author Frederick Stein
  ******************************************************************************/
-int compare_fft_timing_statistics(const void *a, const void *b) {
+static int compare_fft_timing_statistics(const void *a, const void *b) {
   const double max_total_time_a =
       ((const fft_timing_statistics *)a)->max_total_time;
   const double max_total_time_b =
@@ -200,7 +198,7 @@ int compare_fft_timing_statistics(const void *a, const void *b) {
  * \note To be called by all threads or outside of a parallel region.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_init_timer() {
+void fft_init_timer(void) {
   cp_assert(omp_get_num_threads() == 1);
   if (!timers_initialized) {
     timed_routines = calloc(16, sizeof(fft_timed_routine));
@@ -369,7 +367,7 @@ void fft_print_timing_report(const double threshold, const cp_mpi_comm_t comm) {
  * \note Thread-safe. Only the master-thread does something.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_finalize_timer() {
+void fft_finalize_timer(void) {
   cp_assert(omp_get_num_threads() == 1);
   if (timers_initialized) {
     cp_assert(stack == NULL);

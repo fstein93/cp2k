@@ -74,14 +74,14 @@ void fft_print_timing_report_unit_F(const double threshold,
  *
  * \author Frederick Stein
  ******************************************************************************/
-int fft_backend_in_use_F();
+int fft_backend_in_use_F(void);
 
 /*******************************************************************************
  * \brief Fortran interface for fft_has_guru_interface.
  *
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_has_guru_interface_F();
+bool fft_has_guru_interface_F(void);
 
 /*******************************************************************************
  * \brief Allocate buffer of type double.
@@ -651,6 +651,63 @@ void fft_3d_r2c_local_inplace_F(const int fft_size[3], const int number_of_ffts,
  ******************************************************************************/
 void fft_3d_c2r_local_inplace_F(const int fft_size[3], const int number_of_ffts,
                                 const bool transpose, double *grid);
+
+/*******************************************************************************
+ * \brief Fortran interfaces for FFT grid creation.
+ ******************************************************************************/
+void fft_grid_create_extended_copy_F(fft_grid_layout **fft_grid,
+                                     const fft_grid_layout *fft_grid_ref);
+void fft_grid_create_local_F(fft_grid_layout **fft_grid, const int comm_F,
+                             const int npts[3]);
+void fft_grid_create_distributed_F(
+    fft_grid_layout **fft_grid, const int comm_F, const int npts[3],
+    const double dh_inv[3][3], const bool use_halfspace, const bool spherical,
+    const double cutoff, const int rs_dims[2],
+    const int *external_local_bounds, const int blocked_policy,
+    const fft_grid_layout *ref, const bool fft_usage,
+    const double cell_hmat[3][3], const double cell_deth);
+
+/*******************************************************************************
+ * \brief Fortran interfaces for FFT grid queries.
+ ******************************************************************************/
+void fft_grid_get_cell_info_F(const fft_grid_layout *fft_grid, double *volume,
+                              double *dvolume, double *dr, double *dh,
+                              double *dh_inv, int *orthorhombic);
+int fft_grid_get_num_pe_F(const fft_grid_layout *fft_grid);
+int fft_grid_has_z0_halfplane_F(const fft_grid_layout *fft_grid);
+void fft_grid_get_info_F(const fft_grid_layout *fft_grid, int *npts,
+                         int *npts_gspace, int *use_halfspace, int *spherical,
+                         double *cutoff, int *proc_grid, int *ray_distribution,
+                         int *npts_gs_local, int *have_g0, int *first_gne0);
+void fft_grid_get_pos_of_x_F(const fft_grid_layout *g, const int num_x,
+                             int *pos_of_x);
+void fft_grid_get_ghatmap_F(const fft_grid_layout *g, const int *g_hat,
+                            const int npts[3], const int nmaps, int *ghatmap);
+
+/*******************************************************************************
+ * \brief Fortran interfaces for materializing FFT grid data.
+ ******************************************************************************/
+void fft_grid_materialize_ghatmap_F(fft_grid_layout *fft_grid,
+                                    const int npts[3], int **ghatmap, int *ng,
+                                    int *nmaps);
+void fft_grid_materialize_g_arrays_F(fft_grid_layout *fft_grid, double **g,
+                                     double **gsq, int **g_hat, int *ng);
+void fft_grid_change_cell_F(fft_grid_layout *fft_grid,
+                            const double dh_inv[3][3], const double hmat[3][3],
+                            const double cell_deth, double **g, double **gsq,
+                            int **g_hat, int *ng);
+
+/*******************************************************************************
+ * \brief Fortran interfaces for FFT-friendly grid dimension selection.
+ ******************************************************************************/
+void fft_grid_dim_n_for_fft_F(const int n[3], const bool odd, int out[3]);
+void fft_grid_dim_bounds_from_n_F(const int npts[3], int *bounds);
+double fft_grid_dim_find_cutoff_F(const int npts[3], const double *h_inv);
+void fft_grid_dim_init_setup_F(const double *hmat, const double cutoff,
+                               const bool spherical, const bool odd,
+                               const bool fft_usage, const int ncommensurate,
+                               const int icommensurate, const int *ref_npts,
+                               const int *n_orig, int n[3]);
 
 void fft_grid_get_comm_F(const fft_grid_layout *fft_grid, int *comm_handle);
 

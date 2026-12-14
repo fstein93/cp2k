@@ -372,7 +372,7 @@ static void run_test_grid_creation(const int fft_size[3],
   }
 }
 
-void run_perftests(const int backend, const int planning_mode,
+static void run_perftests(const int backend, const int planning_mode,
                    const bool use_mpi, const bool use_guru,
                    const double threshold) {
   static bool grid_creation_benchmarked = false;

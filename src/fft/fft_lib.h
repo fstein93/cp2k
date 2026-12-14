@@ -33,37 +33,37 @@ void fft_finalize_lib(const char *wisdom_file);
  * \brief Get the default library (GPU if offloading was enabled, else FFTW3).
  * \author Frederick Stein
  ******************************************************************************/
-int fft_lib_default_library();
+int fft_lib_default_library(void);
 
 /*******************************************************************************
  * \brief Inquire the library backend in use.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_lib_backend_in_use();
+int fft_lib_backend_in_use(void);
 
 /*******************************************************************************
  * \brief Inquire the availability of a compound MPI implementation.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_lib_use_mpi();
+bool fft_lib_use_mpi(void);
 
 /*******************************************************************************
  * \brief Whether the device-resident GPU driver is the active FFT driver.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_lib_use_gpu_driver();
+bool fft_lib_use_gpu_driver(void);
 
 /*******************************************************************************
  * \brief Inquire the availability of the Guru interface.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_lib_has_guru_interface();
+bool fft_lib_has_guru_interface(void);
 
 /*******************************************************************************
  * \brief Whether compound operations (FFT+copy) are available.
  * \author Frederick Stein
  ******************************************************************************/
-bool fft_lib_has_compound_operations();
+bool fft_lib_has_compound_operations(void);
 
 /*******************************************************************************
  * \brief Ensure that buffers have a required size (in units of complex numbers)
@@ -76,13 +76,13 @@ void ensure_host_buffer_size(const int size);
  * \brief Get the first internal buffer
  * \author Frederick Stein
  ******************************************************************************/
-double complex *get_buffer_1();
+double complex *get_buffer_1(void);
 
 /*******************************************************************************
  * \brief Get the second internal buffer
  * \author Frederick Stein
  ******************************************************************************/
-double complex *get_buffer_2();
+double complex *get_buffer_2(void);
 
 /*******************************************************************************
  * \brief Allocate buffer of type double.
