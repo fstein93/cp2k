@@ -859,6 +859,10 @@ static void execute_threaded_3d_c2c_1d(const bool direction,
 #endif
 
 #if defined(__parallel) && defined(__FFTW3_MPI)
+/*******************************************************************************
+ * \brief Fft fftw test mpi backend.
+ * \return Return value.
+ ******************************************************************************/
 bool fft_fftw_test_mpi_backend() {
   const int nthreads = omp_get_max_threads();
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();

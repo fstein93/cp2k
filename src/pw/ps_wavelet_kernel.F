@@ -10,13 +10,13 @@
 !> \author Florian Schiffmann (09.2007,fschiff)
 ! **************************************************************************************************
 MODULE ps_wavelet_kernel
-   USE fft_api,                         ONLY: fft_1d,&
+   USE fft_api,                         ONLY: BWFFT,&
+                                              fft_1d,&
                                               fft_allocate,&
                                               fft_create_plan_1d,&
                                               fft_deallocate,&
                                               fft_destroy_plan,&
                                               fft_plan_type
-   USE fft_tools,                       ONLY: BWFFT
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: pi
    USE message_passing,                 ONLY: mp_comm_type

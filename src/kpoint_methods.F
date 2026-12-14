@@ -2962,7 +2962,7 @@ CONTAINS
          used_fft = .TRUE.
          IF (count > 0) THEN
             values_k(1:count, 1:1, 1:nkp) => recvbuf(1:count*nkp)
-            ! Keep fft_tools pool/planner access outside OpenMP worker regions.
+            ! Keep fft_api pool/planner access outside OpenMP worker regions.
             CALL k_grid_to_cell_execute(fft_work_data, values_k, values_rs(1:count, :, :), &
                                         used_fft=used_fft, require_fft=.TRUE., &
                                         allow_direct_fallback=.FALSE.)

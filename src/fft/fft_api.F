@@ -71,6 +71,7 @@ MODULE fft_api
    PUBLIC :: fft_3d_bw_with_layout, fft_3d_bw_c2r_with_layout
    PUBLIC :: fft_grid_get_local_index_to_ref_grid
    PUBLIC :: fft_grid_dim_init_setup, fft_grid_dim_n_for_fft
+   PUBLIC :: fft_grid_dim_radix
    PUBLIC :: fft_grid_dim_bounds_from_n, fft_grid_dim_find_cutoff
    PUBLIC :: fft_grid_get_pos_of_x
    PUBLIC :: fft_grid_get_ghatmap
@@ -83,6 +84,12 @@ MODULE fft_api
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_FFTW_MODE_MEASURE = 12
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_FFTW_MODE_PATIENT = 13
    INTEGER, PARAMETER, PUBLIC :: FFT_LIBRARY_FFTW_MODE_EXHAUSTIVE = 14
+
+   INTEGER, PARAMETER, PUBLIC :: FFT_RADIX_CLOSEST = 493
+   INTEGER, PARAMETER, PUBLIC :: FFT_RADIX_NEXT = 494
+   INTEGER, PARAMETER, PUBLIC :: FFT_RADIX_NEXT_ODD = 497
+
+   LOGICAL, PARAMETER, PUBLIC :: FWFFT = .TRUE., BWFFT = .FALSE.
 
    INTERFACE fft_allocate
       MODULE PROCEDURE :: fft_allocate_real_1
@@ -2483,6 +2490,26 @@ CONTAINS
 
       plan%valid = .FALSE.
    END SUBROUTINE fft_destroy_plan
+
+! **************************************************************************************************
+!> \brief Select an FFT-friendly length using a radix operation.
+!> \param n Input length.
+!> \param operation Radix operation selector.
+!> \return Selected FFT length.
+! **************************************************************************************************
+   INTEGER FUNCTION fft_grid_dim_radix(n, operation)
+      INTEGER, INTENT(IN)                                :: n, operation
+
+      INTERFACE
+         INTEGER(C_INT) FUNCTION fft_grid_dim_radix_c(n, operation) &
+            BIND(C, name="fft_grid_dim_radix_F")
+            IMPORT :: C_INT
+            INTEGER(C_INT), VALUE :: n, operation
+         END FUNCTION fft_grid_dim_radix_c
+      END INTERFACE
+
+      fft_grid_dim_radix = INT(fft_grid_dim_radix_c(INT(n, C_INT), INT(operation, C_INT)))
+   END FUNCTION fft_grid_dim_radix
 
 ! **************************************************************************************************
 !> \brief FFT-friendly number of grid points in each direction.

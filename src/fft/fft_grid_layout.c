@@ -22,7 +22,8 @@
 
 static void build_z0_mirror_maps(fft_grid_layout *g);
 
-static double squared_length_of_g_vector(const int g[3], double h_inv[3][3]);
+static double squared_length_of_g_vector(const int g[3],
+                                         const double h_inv[3][3]);
 static void sort_g_vectors(fft_grid_layout *my_fft_grid);
 static void setup_proc2local(fft_grid_layout *my_fft_grid,
                              const int *external_local_bounds);
@@ -119,6 +120,13 @@ typedef struct {
   int index;
 } double_index_pair;
 
+/*******************************************************************************
+ * \brief Shifted index from c index.
+ * \param g
+ * \param c_index
+ * \param direction
+ * \return Return value.
+ ******************************************************************************/
 static inline int shifted_index_from_c_index(const fft_grid_layout *g,
                                              const int c_index,
                                              const int direction) {
@@ -134,6 +142,13 @@ static inline int shifted_index_from_c_index(const fft_grid_layout *g,
   return convert_c_index_to_shifted_index(c_index, g->npts_global[direction]);
 }
 
+/*******************************************************************************
+ * \brief Reference shifted index.
+ * \param g
+ * \param c_index
+ * \param direction
+ * \return Return value.
+ ******************************************************************************/
 static inline int reference_shifted_index(const fft_grid_layout *g,
                                           const int c_index,
                                           const int direction) {
@@ -147,7 +162,14 @@ static inline int reference_shifted_index(const fft_grid_layout *g,
   return convert_c_index_to_shifted_index(c_index, g->npts_global[direction]);
 }
 
-static double squared_length_of_g_vector(const int g[3], double h_inv[3][3]) {
+/*******************************************************************************
+ * \brief Squared length of g vector.
+ * \param g
+ * \param h_inv
+ * \return Return value.
+ ******************************************************************************/
+static double squared_length_of_g_vector(const int g[3],
+                                         const double h_inv[3][3]) {
   if (g[0] == 0 && g[1] == 0 && g[2] == 0) {
     return 0.0;
   }
@@ -171,6 +193,11 @@ static inline uint64_t double_sort_key(const double value) {
   return (key & 0x8000000000000000ULL) ? ~key : (key | 0x8000000000000000ULL);
 }
 
+/*******************************************************************************
+ * \brief Double from sort key.
+ * \param key
+ * \return Return value.
+ ******************************************************************************/
 static inline double double_from_sort_key(const uint64_t key) {
   uint64_t u =
       (key & 0x8000000000000000ULL) ? (key & ~0x8000000000000000ULL) : ~key;
@@ -185,6 +212,12 @@ static inline double double_from_sort_key(const uint64_t key) {
 #define FFT_RADIX_NARROW_BITS 11
 #define FFT_RADIX_KEY_BITS 64
 
+/*******************************************************************************
+ * \brief Sort pairs radix.
+ * \param a
+ * \param scratch
+ * \param n
+ ******************************************************************************/
 static void sort_pairs_radix(double_index_pair *a, double_index_pair *scratch,
                              const int n) {
   if (n <= 1)
@@ -255,6 +288,10 @@ static void sort_pairs_radix(double_index_pair *a, double_index_pair *scratch,
   free(offsets);
 }
 
+/*******************************************************************************
+ * \brief Sort g vectors.
+ * \param my_fft_grid
+ ******************************************************************************/
 static void sort_g_vectors(fft_grid_layout *my_fft_grid) {
   const int fft_timer_handle = fft_timer_start("sort_g_vectors");
 
@@ -306,6 +343,10 @@ static void sort_g_vectors(fft_grid_layout *my_fft_grid) {
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid free fft grid layout.
+ * \param fft_grid
+ ******************************************************************************/
 void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
   if (fft_grid == NULL) {
     return;
@@ -361,6 +402,11 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
   fft_stop_timer(handle);
 }
 
+/*******************************************************************************
+ * \brief Setup proc2local.
+ * \param my_fft_grid
+ * \param external_local_bounds
+ ******************************************************************************/
 static void setup_proc2local(fft_grid_layout *my_fft_grid,
                              const int *external_local_bounds) {
   const int fft_timer_handle = fft_timer_start("setup_proc2local");
@@ -827,6 +873,10 @@ static void build_yz_to_process(fft_grid_layout *g) {
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Build final yzp.
+ * \param g
+ ******************************************************************************/
 static void build_final_yzp(fft_grid_layout *g) {
   const int fft_timer_handle = fft_timer_start("build_final_yzp");
 
@@ -876,6 +926,10 @@ static void build_final_yzp(fft_grid_layout *g) {
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Update buffer size from redistribution.
+ * \param g
+ ******************************************************************************/
 static void update_buffer_size_from_redistribution(fft_grid_layout *g) {
   const int fft_timer_handle =
       fft_timer_start("update_buffer_size_from_redistr");
@@ -911,6 +965,16 @@ static void update_buffer_size_from_redistribution(fft_grid_layout *g) {
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid enable ray distribution internal.
+ * \param g
+ * \param xy_to_process
+ * \param nlocal
+ * \param gsquared
+ * \param register_plans
+ * \param sort_input
+ * \return Return value.
+ ******************************************************************************/
 static int grid_enable_ray_distribution_internal(
     fft_grid_layout *g, const int *xy_to_process, const int nlocal,
     const int (*index_to_g)[3], const double *gsquared,
@@ -1097,6 +1161,14 @@ static int grid_enable_ray_distribution_internal(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid enable ray distribution.
+ * \param g
+ * \param xy_to_process
+ * \param nlocal
+ * \param gsquared
+ * \return Return value.
+ ******************************************************************************/
 int grid_enable_ray_distribution(fft_grid_layout *g, const int *xy_to_process,
                                  const int nlocal, const int (*index_to_g)[3],
                                  const double *gsquared) {
@@ -1246,22 +1318,43 @@ static void grid_prepare_ray_mapping(fft_grid_layout *g,
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid get yzp max.
+ * \param g
+ * \return Return value.
+ ******************************************************************************/
 int grid_get_yzp_max(const fft_grid_layout *g) {
   cp_assert(g != NULL);
   return g->dist.yzp_max;
 }
 
+/*******************************************************************************
+ * \brief Grid get yzp.
+ * \param g
+ * \param yzp
+ ******************************************************************************/
 void grid_get_yzp(const fft_grid_layout *g, int *yzp) {
   cp_assert(g != NULL && yzp != NULL);
   const int nproc = cp_mpi_comm_size(g->comm);
   memcpy(yzp, g->dist.yzp, (size_t)2 * g->dist.yzp_max * nproc * sizeof(int));
 }
 
+/*******************************************************************************
+ * \brief Grid get npts gs local.
+ * \param g
+ * \return Return value.
+ ******************************************************************************/
 int grid_get_npts_gs_local(const fft_grid_layout *g) {
   cp_assert(g != NULL);
   return g->npts_gs_local;
 }
 
+/*******************************************************************************
+ * \brief Grid get index to fft.
+ * \param g
+ * \param g_hat
+ * \param index_to_fft
+ ******************************************************************************/
 static void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
                                   int *index_to_fft) {
   const int fft_timer_handle = fft_timer_start("grid_get_index_to_fft");
@@ -1314,6 +1407,14 @@ static void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid get local index to ref grid.
+ * \param g
+ * \param ref
+ * \param g_hat
+ * \param ref_g_hat
+ * \param local_index_to_ref_grid
+ ******************************************************************************/
 void grid_get_local_index_to_ref_grid(fft_grid_layout *g,
                                       const fft_grid_layout *ref,
                                       const int *g_hat, const int *ref_g_hat,
@@ -1632,12 +1733,53 @@ static void build_z0_mirror_maps(fft_grid_layout *g) {
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid include g vector.
+ * \param g
+ * \param c
+ * \param me
+ * \param check_owner
+ * \param gsq_out
+ * \return Return value.
+ ******************************************************************************/
+static inline bool grid_include_g_vector(const fft_grid_layout *g,
+                                         const int c[3], const int me,
+                                         const bool check_owner,
+                                         double *gsq_out) {
+  const int n0 = g->npts_global[0];
+  const int n1 = g->npts_global[1];
+  const int n2 = g->npts_global[2];
+  if (check_owner && g->xy_to_process[(size_t)c[0] * n1 + c[1]] != me)
+    return false;
+  const int s0 =
+      g->use_halfspace ? c[0] : convert_c_index_to_shifted_index(c[0], n0);
+  const int s1 = convert_c_index_to_shifted_index(c[1], n1);
+  if (g->use_halfspace &&
+      ((n0 % 2 == 0 && s0 == n0 / 2) || (n1 % 2 == 0 && s1 == -(n1 / 2))))
+    return false;
+  const int s2 = convert_c_index_to_shifted_index(c[2], n2);
+  if (g->use_halfspace && g->props.z0_halfplane && s0 == 0 &&
+      ((s1 == 0 && s2 > 0) || s1 > 0))
+    return false;
+  const double gsq = squared_length_of_g_vector((const int[3]){s0, s1, s2},
+                                                g->cell_info.dhmat);
+  if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
+    return false;
+  if (gsq_out != NULL)
+    *gsq_out = gsq;
+  return true;
+}
+
+/*******************************************************************************
+ * \brief Grid generate local g space.
+ * \param g
+ * \return Return value.
+ ******************************************************************************/
 int grid_generate_local_g_space(fft_grid_layout *g) {
   const int fft_timer_handle = fft_timer_start("grid_generate_local_g_space");
 
   cp_assert(g != NULL);
   cp_assert(!g->ray_distribution);
-  const int nz = g->npts_global[0];
   // Direct g-space-sum-only grids (fft_usage=.FALSE.) use the legacy half z=0
   // plane; FFT grids keep the complete z=0 plane.
   g->props.z0_halfplane = g->use_halfspace && !g->props.fft_usage;
@@ -1649,23 +1791,11 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
 
   int nlocal = 0;
   for (int c0 = 0; c0 < n0; c0++) {
-    const int s0 =
-        g->use_halfspace ? c0 : convert_c_index_to_shifted_index(c0, nz);
     for (int c1 = 0; c1 < ny; c1++) {
-      const int s1 = convert_c_index_to_shifted_index(c1, ny);
-      if (g->use_halfspace &&
-          ((nz % 2 == 0 && s0 == nz / 2) || (ny % 2 == 0 && s1 == -(ny / 2))))
-        continue;
       for (int c2 = 0; c2 < nx; c2++) {
-        const int s2 = convert_c_index_to_shifted_index(c2, nx);
-        if (g->use_halfspace && g->props.z0_halfplane && s0 == 0 &&
-            ((s1 == 0 && s2 > 0) || s1 > 0))
-          continue;
-        const double gsq = squared_length_of_g_vector(
-            (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
-        if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
-          continue;
-        nlocal++;
+        const int c[3] = {c0, c1, c2};
+        if (grid_include_g_vector(g, c, me, false, NULL))
+          nlocal++;
       }
     }
   }
@@ -1677,21 +1807,11 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
 
   nlocal = 0;
   for (int c0 = 0; c0 < n0; c0++) {
-    const int s0 =
-        g->use_halfspace ? c0 : convert_c_index_to_shifted_index(c0, nz);
     for (int c1 = 0; c1 < ny; c1++) {
-      const int s1 = convert_c_index_to_shifted_index(c1, ny);
-      if (g->use_halfspace &&
-          ((nz % 2 == 0 && s0 == nz / 2) || (ny % 2 == 0 && s1 == -(ny / 2))))
-        continue;
       for (int c2 = 0; c2 < nx; c2++) {
-        const int s2 = convert_c_index_to_shifted_index(c2, nx);
-        if (g->use_halfspace && g->props.z0_halfplane && s0 == 0 &&
-            ((s1 == 0 && s2 > 0) || s1 > 0))
-          continue;
-        const double gsq = squared_length_of_g_vector(
-            (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
-        if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
+        const int c[3] = {c0, c1, c2};
+        double gsq;
+        if (!grid_include_g_vector(g, c, me, false, &gsq))
           continue;
         index_to_g[nlocal][0] = c0;
         index_to_g[nlocal][1] = c1;
@@ -1794,6 +1914,11 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid generate g space.
+ * \param g
+ * \return Return value.
+ ******************************************************************************/
 static int grid_generate_g_space(fft_grid_layout *g) {
   const int fft_timer_handle = fft_timer_start("grid_generate_g_space");
 
@@ -1820,27 +1945,10 @@ static int grid_generate_g_space(fft_grid_layout *g) {
   int nlocal = 0;
   for (int c0 = 0; c0 < n0; c0++) {
     for (int c1 = 0; c1 < n1; c1++) {
-      if (g->xy_to_process[(size_t)c0 * n1 + c1] != me)
-        continue;
-      const int s0 =
-          g->use_halfspace
-              ? c0
-              : convert_c_index_to_shifted_index(c0, g->npts_global[0]);
-      const int s1 = convert_c_index_to_shifted_index(c1, n1);
-      if (g->use_halfspace &&
-          ((g->npts_global[0] % 2 == 0 && s0 == g->npts_global[0] / 2) ||
-           (n1 % 2 == 0 && s1 == -(n1 / 2))))
-        continue;
       for (int c2 = 0; c2 < n2; c2++) {
-        const int s2 = convert_c_index_to_shifted_index(c2, n2);
-        if (g->use_halfspace && g->props.z0_halfplane && s0 == 0 &&
-            ((s1 == 0 && s2 > 0) || s1 > 0))
-          continue;
-        const double gsq = squared_length_of_g_vector(
-            (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
-        if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
-          continue;
-        nlocal++;
+        const int c[3] = {c0, c1, c2};
+        if (grid_include_g_vector(g, c, me, true, NULL))
+          nlocal++;
       }
     }
   }
@@ -1853,25 +1961,10 @@ static int grid_generate_g_space(fft_grid_layout *g) {
   nlocal = 0;
   for (int c0 = 0; c0 < n0; c0++) {
     for (int c1 = 0; c1 < n1; c1++) {
-      if (g->xy_to_process[(size_t)c0 * n1 + c1] != me)
-        continue;
-      const int s0 =
-          g->use_halfspace
-              ? c0
-              : convert_c_index_to_shifted_index(c0, g->npts_global[0]);
-      const int s1 = convert_c_index_to_shifted_index(c1, n1);
-      if (g->use_halfspace &&
-          ((g->npts_global[0] % 2 == 0 && s0 == g->npts_global[0] / 2) ||
-           (n1 % 2 == 0 && s1 == -(n1 / 2))))
-        continue;
       for (int c2 = 0; c2 < n2; c2++) {
-        const int s2 = convert_c_index_to_shifted_index(c2, n2);
-        if (g->use_halfspace && g->props.z0_halfplane && s0 == 0 &&
-            ((s1 == 0 && s2 > 0) || s1 > 0))
-          continue;
-        const double gsq = squared_length_of_g_vector(
-            (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
-        if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
+        const int c[3] = {c0, c1, c2};
+        double gsq;
+        if (!grid_include_g_vector(g, c, me, true, &gsq))
           continue;
         index_to_g[nlocal][0] = c0;
         index_to_g[nlocal][1] = c1;
@@ -1897,11 +1990,22 @@ static int grid_generate_g_space(fft_grid_layout *g) {
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid set spherical.
+ * \param g
+ * \param spherical
+ ******************************************************************************/
 void grid_set_spherical(fft_grid_layout *g, const bool spherical) {
   cp_assert(g != NULL);
   g->spherical = spherical;
 }
 
+/*******************************************************************************
+ * \brief Grid create local layout.
+ * \param fft_grid
+ * \param comm
+ * \param npts_global
+ ******************************************************************************/
 void grid_create_local_layout(fft_grid_layout **fft_grid,
                               const cp_mpi_comm_t comm,
                               const int npts_global[3]) {
@@ -1935,6 +2039,11 @@ void grid_create_local_layout(fft_grid_layout **fft_grid,
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid create extended copy.
+ * \param fft_grid
+ * \param fft_grid_ref
+ ******************************************************************************/
 void grid_create_extended_copy(fft_grid_layout **fft_grid,
                                const fft_grid_layout *fft_grid_ref) {
   const int fft_timer_handle = fft_timer_start("grid_create_extended_copy");
@@ -2001,6 +2110,22 @@ void grid_create_extended_copy(fft_grid_layout **fft_grid,
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid create fft grid layout internal.
+ * \param fft_grid
+ * \param comm
+ * \param npts_global
+ * \param hmat
+ * \param use_halfspace
+ * \param spherical
+ * \param cutoff
+ * \param pgrid_guess
+ * \param external_local_bounds
+ * \param blocked_policy
+ * \param decide_ray
+ * \param use_ray_distribution
+ * \param fft_usage
+ ******************************************************************************/
 static void grid_create_fft_grid_layout_internal(
     fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
     const int npts_global[3], const double hmat[3][3], const bool use_halfspace,
@@ -2529,6 +2654,18 @@ static void grid_create_fft_grid_layout_internal(
   fft_stop_timer(handle);
 }
 
+/*******************************************************************************
+ * \brief Grid create fft grid layout.
+ * \param fft_grid
+ * \param comm
+ * \param npts_global
+ * \param hmat
+ * \param use_halfspace
+ * \param cutoff
+ * \param pgrid_guess
+ * \param external_local_bounds
+ * \param use_ray_distribution
+ ******************************************************************************/
 void grid_create_fft_grid_layout(
     fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
     const int npts_global[3], const double hmat[3][3], const bool use_halfspace,
@@ -2542,6 +2679,23 @@ void grid_create_fft_grid_layout(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid create fft grid layout ex.
+ * \param fft_grid
+ * \param comm
+ * \param npts_global
+ * \param dh_inv
+ * \param hmat
+ * \param cell_deth
+ * \param use_halfspace
+ * \param spherical
+ * \param cutoff
+ * \param rs_dims
+ * \param external_local_bounds
+ * \param blocked_policy
+ * \param ref
+ * \param fft_usage
+ ******************************************************************************/
 void grid_create_fft_grid_layout_ex(
     fft_grid_layout **fft_grid, const cp_mpi_comm_t comm,
     const int npts_global[3], const double dh_inv[3][3],
@@ -2584,6 +2738,15 @@ void grid_create_fft_grid_layout_ex(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Grid create fft grid layout from reference.
+ * \param fft_grid
+ * \param npts_global
+ * \param cutoff
+ * \param external_local_bounds
+ * \param fft_grid_ref
+ * \param use_ray_distribution
+ ******************************************************************************/
 void grid_create_fft_grid_layout_from_reference(
     fft_grid_layout **fft_grid, const int npts_global[3], const double cutoff,
     const int *external_local_bounds, const fft_grid_layout *fft_grid_ref,
@@ -3175,6 +3338,13 @@ void grid_materialize_ghatmap(fft_grid_layout *fft_grid, const int npts[3]) {
                      fft_grid->gspace.ghatmap);
   fft_stop_timer(fft_timer_handle);
 }
+/*******************************************************************************
+ * \brief Grid get ghatmap arrays.
+ * \param fft_grid
+ * \param ghatmap
+ * \param ng
+ * \param nmaps
+ ******************************************************************************/
 void grid_get_ghatmap_arrays(fft_grid_layout *fft_grid, int **ghatmap, int *ng,
                              int *nmaps) {
   cp_assert(fft_grid != NULL && fft_grid->gspace.ghatmap != NULL);
@@ -3183,26 +3353,51 @@ void grid_get_ghatmap_arrays(fft_grid_layout *fft_grid, int **ghatmap, int *ng,
   *nmaps = fft_grid->use_halfspace ? 2 : 1;
 }
 
+/*******************************************************************************
+ * \brief Grid get num pe.
+ * \param fft_grid
+ * \return Return value.
+ ******************************************************************************/
 int grid_get_num_pe(const fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return cp_mpi_comm_size(fft_grid->comm);
 }
 
+/*******************************************************************************
+ * \brief Grid has z0 halfplane.
+ * \param fft_grid
+ * \return Return value.
+ ******************************************************************************/
 bool grid_has_z0_halfplane(const fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return fft_grid->props.z0_halfplane;
 }
 
+/*******************************************************************************
+ * \brief Grid is ray distributed.
+ * \param fft_grid
+ * \return Return value.
+ ******************************************************************************/
 bool grid_is_ray_distributed(const fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return fft_grid->ray_distribution;
 }
 
+/*******************************************************************************
+ * \brief Grid get npts gs global.
+ * \param fft_grid
+ * \return Return value.
+ ******************************************************************************/
 int64_t grid_get_npts_gs_global(const fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return fft_grid->props.npts_gs_global;
 }
 
+/*******************************************************************************
+ * \brief Grid get npts local.
+ * \param fft_grid
+ * \return Return value.
+ ******************************************************************************/
 int64_t grid_get_npts_local(const fft_grid_layout *fft_grid) {
   cp_assert(fft_grid != NULL);
   return fft_grid->npts_local;
@@ -3751,17 +3946,17 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
 /*******************************************************************************
  * \brief FFT-friendly grid dimension selection.
  *
- * Faithful port of the former Fortran implementation in pw_grid_info.F and the
- * radix selection in fft_tools.F (fft_radix_operations / fft_get_lengths).
+ * Faithful port of the former Fortran implementation in pw_grid_info.F.
  * All "hmat"/"h_inv" pointers are Fortran (3,3) arrays in column-major order,
  * i.e. element (i,j) is accessed as p[i + 3*j] with 0-based i,j.
  * \author Frederick Stein
  ******************************************************************************/
 
+#define FFT_NUMBER_OF_SMALL_RADICES 81
 #define FFT_MAX_COMPUTED_LENGTHS 1024
 #define FFT_COMPUTED_LENGTHS_SCRATCH 2048
 
-static const int fft_small_radices[81] = {
+static const int fft_small_radices[FFT_NUMBER_OF_SMALL_RADICES] = {
     2,   4,   6,   8,   9,   12,  15,  16,  18,  20,   24,  25,  27,  30,
     32,  36,  40,  45,  48,  54,  60,  64,  72,  75,   80,  81,  90,  96,
     100, 108, 120, 125, 128, 135, 144, 150, 160, 162,  180, 192, 200, 216,
@@ -3772,12 +3967,24 @@ static const int fft_small_radices[81] = {
 static int fft_computed_lengths[FFT_MAX_COMPUTED_LENGTHS];
 static int fft_computed_nlengths = -1;
 
+/*******************************************************************************
+ * \brief Compare int asc.
+ * \param a
+ * \param b
+ * \return Return value.
+ ******************************************************************************/
 static int compare_int_asc(const void *a, const void *b) {
   const int x = *(const int *)a;
   const int y = *(const int *)b;
   return (x > y) - (x < y);
 }
 
+/*******************************************************************************
+ * \brief Fft int pow.
+ * \param base
+ * \param exp
+ * \return Return value.
+ ******************************************************************************/
 static int fft_int_pow(int base, int exp) {
   int result = 1;
   for (int i = 0; i < exp; i++)
@@ -3785,9 +3992,15 @@ static int fft_int_pow(int base, int exp) {
   return result;
 }
 
+/*******************************************************************************
+ * \brief Fft build computed lengths.
+ ******************************************************************************/
 static void fft_build_computed_lengths(void) {
   if (fft_computed_nlengths >= 0)
     return;
+  // The prime-exponent limits follow FFTW's performant radix set.  The
+  // resulting lengths are bounded so the list covers the full signed 4-byte
+  // integer range without overflow.
   const int maxn_twos = 15, maxn_threes = 3, maxn_fives = 2, maxn_sevens = 1,
             maxn_elevens = 1, maxn = 37748736;
   int tmp[FFT_COMPUTED_LENGTHS_SCRATCH];
@@ -3821,8 +4034,13 @@ static void fft_build_computed_lengths(void) {
   fft_computed_nlengths = take;
 }
 
+/*******************************************************************************
+ * \brief Fft radix next.
+ * \param in
+ * \return Return value.
+ ******************************************************************************/
 static int fft_radix_next(const int in) {
-  for (int i = 0; i < 81; i++)
+  for (int i = 0; i < FFT_NUMBER_OF_SMALL_RADICES; i++)
     if (fft_small_radices[i] >= in)
       return fft_small_radices[i];
   fft_build_computed_lengths();
@@ -3833,8 +4051,13 @@ static int fft_radix_next(const int in) {
   return in;
 }
 
+/*******************************************************************************
+ * \brief Fft radix next odd.
+ * \param in
+ * \return Return value.
+ ******************************************************************************/
 static int fft_radix_next_odd(const int in) {
-  for (int i = 0; i < 81; i++) {
+  for (int i = 0; i < FFT_NUMBER_OF_SMALL_RADICES; i++) {
     const int v = fft_small_radices[i];
     if (v >= in && (v % 2 == 1))
       return v;
@@ -3848,11 +4071,82 @@ static int fft_radix_next_odd(const int in) {
   return in + 1 - (in % 2);
 }
 
+/*******************************************************************************
+ * \brief Fft radix closest.
+ * \param in
+ * \return Return value.
+ ******************************************************************************/
+static int fft_radix_closest(const int in) {
+  int lower = -1;
+  int upper = -1;
+  for (int i = 0; i < FFT_NUMBER_OF_SMALL_RADICES; i++) {
+    const int v = fft_small_radices[i];
+    if (v >= in) {
+      upper = v;
+      if (i > 0)
+        lower = fft_small_radices[i - 1];
+      break;
+    }
+  }
+  if (upper < 0) {
+    fft_build_computed_lengths();
+    for (int i = 0; i < fft_computed_nlengths; i++) {
+      const int v = fft_computed_lengths[i];
+      if (v >= in) {
+        upper = v;
+        if (i > 0)
+          lower = fft_computed_lengths[i - 1];
+        break;
+      }
+      lower = v;
+    }
+  }
+  if (lower == in)
+    return in;
+  if (lower < 0)
+    return upper;
+  if (upper < 0)
+    return lower;
+  return (in - lower <= upper - in) ? lower : upper;
+}
+
+/*******************************************************************************
+ * \brief Grid dim radix.
+ * \param in
+ * \param operation
+ * \return Return value.
+ ******************************************************************************/
+int grid_dim_radix(const int in, const int operation) {
+  switch (operation) {
+  case FFT_RADIX_CLOSEST:
+    return fft_radix_closest(in);
+  case FFT_RADIX_NEXT:
+    return fft_radix_next(in);
+  case FFT_RADIX_NEXT_ODD:
+    return fft_radix_next_odd(in);
+  default:
+    cp_assert(0 && "Unknown radix operation.");
+    return in;
+  }
+}
+
+/*******************************************************************************
+ * \brief Grid dim n for fft.
+ * \param n
+ * \param odd
+ * \param out
+ ******************************************************************************/
 void grid_dim_n_for_fft(const int n[3], const bool odd, int out[3]) {
   for (int i = 0; i < 3; i++)
     out[i] = odd ? fft_radix_next_odd(n[i]) : fft_radix_next(n[i]);
 }
 
+/*******************************************************************************
+ * \brief Grid dim n from cutoff.
+ * \param hmat
+ * \param cutoff
+ * \param n
+ ******************************************************************************/
 static void grid_dim_n_from_cutoff(const double *hmat, const double cutoff,
                                    int n[3]) {
   const double twopi = 2.0 * acos(-1.0);
@@ -3867,6 +4161,11 @@ static void grid_dim_n_from_cutoff(const double *hmat, const double cutoff,
   }
 }
 
+/*******************************************************************************
+ * \brief Grid dim bounds from n.
+ * \param npts
+ * \param bounds
+ ******************************************************************************/
 void grid_dim_bounds_from_n(const int npts[3], int *bounds) {
   // "bounds" is a Fortran INTEGER(2,3) array in column-major order:
   // element (row,col) -> bounds[row + 2*col].
@@ -3877,6 +4176,14 @@ void grid_dim_bounds_from_n(const int npts[3], int *bounds) {
   }
 }
 
+#define FFT_CUTOFF_EPSILON 1.0e-8
+
+/*******************************************************************************
+ * \brief Grid dim find cutoff.
+ * \param npts
+ * \param h_inv
+ * \return Return value.
+ ******************************************************************************/
 double grid_dim_find_cutoff(const int npts[3], const double *h_inv) {
   const double twopi = 2.0 * acos(-1.0);
   double gcut = 1.0e300;
@@ -3892,9 +4199,24 @@ double grid_dim_find_cutoff(const int npts[3], const double *h_inv) {
     if (length < gcut)
       gcut = length;
   }
-  return gcut - 1.0e-8;
+  // Retained legacy safety margin from pw_find_cutoff: keep the boundary
+  // shell out despite round-off.
+  return gcut - FFT_CUTOFF_EPSILON;
 }
 
+/*******************************************************************************
+ * \brief Grid dim init setup.
+ * \param hmat
+ * \param cutoff
+ * \param spherical
+ * \param odd
+ * \param fft_usage
+ * \param ncommensurate
+ * \param icommensurate
+ * \param ref_npts
+ * \param n_orig
+ * \param n
+ ******************************************************************************/
 void grid_dim_init_setup(const double *hmat, const double cutoff,
                          const bool spherical, const bool odd,
                          const bool fft_usage, const int ncommensurate,

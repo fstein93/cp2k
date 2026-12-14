@@ -15,13 +15,13 @@
 !>        callers. The selected RSKP FFT backend requires successful FFT execution.
 ! **************************************************************************************************
 MODULE kpoint_lattice_fft
-   USE fft_api,                         ONLY: fft_3d_local,&
-                                              fft_allocate,&
-                                              fft_deallocate
-   USE fft_tools,                       ONLY: BWFFT,&
+   USE fft_api,                         ONLY: BWFFT,&
                                               FFT_RADIX_NEXT,&
                                               FWFFT,&
-                                              fft_radix_operations
+                                              fft_3d_local,&
+                                              fft_allocate,&
+                                              fft_deallocate,&
+                                              fft_grid_dim_radix
    USE kinds,                           ONLY: dp,&
                                               int_8
    USE machine,                         ONLY: m_walltime
@@ -205,7 +205,7 @@ CONTAINS
          DO attempt = 0, 15
             IF (nfft(d) == 1) EXIT
             IF (nfft(d) >= 2) THEN
-               CALL fft_radix_operations(nfft(d), radix_length, FFT_RADIX_NEXT)
+               radix_length = fft_grid_dim_radix(nfft(d), FFT_RADIX_NEXT)
                IF (radix_length == nfft(d)) EXIT
             END IF
             nfft(d) = nfft(d) + n(d)
@@ -743,7 +743,7 @@ CONTAINS
 
 ! **************************************************************************************************
 !> \brief Execute a matrix batch using the prepared inverse lattice transform.
-!>        Call outside OpenMP worker regions: fft_tools owns its shared pool and planner.
+!>        Call outside OpenMP worker regions: fft_api owns its shared pool and planner.
 !> \param work prepared transform; scratch is reused, never shared between concurrent callers
 !> \param values_k matrices at the prepared reciprocal points
 !> \param values_rs complex matrices at the prepared lattice translations; omit for values_real

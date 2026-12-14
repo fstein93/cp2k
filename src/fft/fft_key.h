@@ -9,8 +9,7 @@
 #define FFT_KEY_H
 
 // Does not work with fft_gpu, so each file including fft_key.h must include
-// cp_mpi.h on this own
-// #include "../mpiwrap/cp_mpi.h"
+// cp_mpi.h on its own.
 #include "fft_utils.h"
 
 #if defined(__FFTW3)

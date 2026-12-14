@@ -10,8 +10,8 @@
 !> \author Florian Schiffmann (09.2007,fschiff)
 ! **************************************************************************************************
 MODULE ps_wavelet_util
-   USE fft_tools,                       ONLY: FFT_RADIX_NEXT,&
-                                              fft_radix_operations
+   USE fft_api,                         ONLY: FFT_RADIX_NEXT,&
+                                              fft_grid_dim_radix
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: fourpi
    USE ps_wavelet_base,                 ONLY: f_poissonsolver,&
@@ -248,19 +248,19 @@ CONTAINS
       l2 = m2
       l3 = m3 !beware of the half dimension
       ! Find suitable and fast radices (in principal, every radix is possible, but not every radix is reasonably fast)
-      CALL fft_radix_operations(l1, n1, FFT_RADIX_NEXT)
+      n1 = fft_grid_dim_radix(l1, FFT_RADIX_NEXT)
       IF (n1 == m1) THEN
       ELSE
          WRITE (err, *) 'the FFT in the x direction is not allowed; n01 dimension ', n01
          CPABORT(TRIM(err))
       END IF
-      CALL fft_radix_operations(l2, n2, FFT_RADIX_NEXT)
+      n2 = fft_grid_dim_radix(l2, FFT_RADIX_NEXT)
       IF (n2 == m2) THEN
       ELSE
          WRITE (err, *) 'the FFT in the z direction is not allowed; n03 dimension ', n03
          CPABORT(TRIM(err))
       END IF
-      CALL fft_radix_operations(l3, n3, FFT_RADIX_NEXT)
+      n3 = fft_grid_dim_radix(l3, FFT_RADIX_NEXT)
       IF (n3 == m3) THEN
       ELSE
          WRITE (err, *) 'the FFT in the y direction is not allowed; n02 dimension ', n02
@@ -345,20 +345,20 @@ CONTAINS
       l2 = m2
       l3 = m3 !beware of the half dimension
       ! Find suitable and fast radices (in principal, every radix is possible, but not every radix is reasonably fast)
-      CALL fft_radix_operations(l1, n1, FFT_RADIX_NEXT)
+      n1 = fft_grid_dim_radix(l1, FFT_RADIX_NEXT)
       IF (n1 == m1) THEN
       ELSE
          WRITE (err, *) 'the FFT in the x direction is not allowed; n01 dimension', n01
          CPABORT(TRIM(err))
       END IF
-      CALL fft_radix_operations(l2, n2, FFT_RADIX_NEXT)
+      n2 = fft_grid_dim_radix(l2, FFT_RADIX_NEXT)
       IF (n2 == m2) THEN
       ELSE
          WRITE (err, *) 'the FFT in the z direction is not allowed; n03 dimension', n03
          CPABORT(TRIM(err))
       END IF
       DO
-         CALL fft_radix_operations(l3, n3, FFT_RADIX_NEXT)
+         n3 = fft_grid_dim_radix(l3, FFT_RADIX_NEXT)
          IF (MODULO(n3, 2) == 0) THEN
             EXIT
          END IF
@@ -447,21 +447,21 @@ CONTAINS
       l3 = m3 !beware of the half dimension
       ! Find suitable and fast radices (in principal, every radix is possible, but not every radix is reasonably fast)
       DO
-         CALL fft_radix_operations(l1, n1, FFT_RADIX_NEXT)
+         n1 = fft_grid_dim_radix(l1, FFT_RADIX_NEXT)
          IF (MODULO(n1, 2) == 0) THEN
             EXIT
          END IF
          l1 = l1 + 1
       END DO
       DO
-         CALL fft_radix_operations(l2, n2, FFT_RADIX_NEXT)
+         n2 = fft_grid_dim_radix(l2, FFT_RADIX_NEXT)
          IF (MODULO(n2, 2) == 0) THEN
             EXIT
          END IF
          l2 = l2 + 1
       END DO
       DO
-         CALL fft_radix_operations(l3, n3, FFT_RADIX_NEXT)
+         n3 = fft_grid_dim_radix(l3, FFT_RADIX_NEXT)
          IF (MODULO(n3, 2) == 0) THEN
             EXIT
          END IF

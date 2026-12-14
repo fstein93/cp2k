@@ -698,8 +698,15 @@ void fft_grid_change_cell_F(fft_grid_layout *fft_grid,
                             int **g_hat, int *ng);
 
 /*******************************************************************************
- * \brief Fortran interfaces for FFT-friendly grid dimension selection.
+ * \brief Fortran interface for grid_dim_radix.
+ *
+ * \param n Input FFT length.
+ * \param operation Radix operation selector.
+ * \return Selected FFT length.
+ * \author Frederick Stein
  ******************************************************************************/
+int fft_grid_dim_radix_F(const int n, const int operation);
+
 void fft_grid_dim_n_for_fft_F(const int n[3], const bool odd, int out[3]);
 void fft_grid_dim_bounds_from_n_F(const int npts[3], int *bounds);
 double fft_grid_dim_find_cutoff_F(const int npts[3], const double *h_inv);

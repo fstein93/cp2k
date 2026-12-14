@@ -12,10 +12,10 @@
 ! **************************************************************************************************
 MODULE dgs
 
-   USE fft_api,                         ONLY: fft_3d_local_inplace
-   USE fft_tools,                       ONLY: FFT_RADIX_CLOSEST,&
+   USE fft_api,                         ONLY: FFT_RADIX_CLOSEST,&
                                               FFT_RADIX_NEXT_ODD,&
-                                              fft_radix_operations
+                                              fft_3d_local_inplace,&
+                                              fft_grid_dim_radix
    USE kinds,                           ONLY: dp
    USE mathconstants,                   ONLY: gaussi,&
                                               z_one,&
@@ -181,12 +181,9 @@ CONTAINS
       END IF
       b_cell_h_inv = inv_3x3(b_cell_hmat)
 
-      CALL fft_radix_operations(npts_s(1), nout(1), &
-                                operation=FFT_RADIX_NEXT_ODD)
-      CALL fft_radix_operations(npts_s(1), nout(2), &
-                                operation=FFT_RADIX_NEXT_ODD)
-      CALL fft_radix_operations(npts_s(1), nout(3), &
-                                operation=FFT_RADIX_NEXT_ODD)
+      nout(1) = fft_grid_dim_radix(npts_s(1), FFT_RADIX_NEXT_ODD)
+      nout(2) = fft_grid_dim_radix(npts_s(1), FFT_RADIX_NEXT_ODD)
+      nout(3) = fft_grid_dim_radix(npts_s(1), FFT_RADIX_NEXT_ODD)
 
       cell_lengths = get_cell_lengths(b_cell_hmat)
 
@@ -266,12 +263,9 @@ CONTAINS
       INTEGER, DIMENSION(3)                              :: nin
 
       nin(:) = NINT(cell_lengths(:)/dr(:))
-      CALL fft_radix_operations(nin(1), npts(1), &
-                                operation=FFT_RADIX_CLOSEST)
-      CALL fft_radix_operations(nin(2), npts(2), &
-                                operation=FFT_RADIX_CLOSEST)
-      CALL fft_radix_operations(nin(3), npts(3), &
-                                operation=FFT_RADIX_CLOSEST)
+      npts(1) = fft_grid_dim_radix(nin(1), FFT_RADIX_CLOSEST)
+      npts(2) = fft_grid_dim_radix(nin(2), FFT_RADIX_CLOSEST)
+      npts(3) = fft_grid_dim_radix(nin(3), FFT_RADIX_CLOSEST)
       dr(:) = cell_lengths(:)/REAL(npts(:), KIND=dp)
 
    END SUBROUTINE dg_find_radix

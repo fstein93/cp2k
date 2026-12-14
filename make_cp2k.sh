@@ -1103,6 +1103,7 @@ if [[ "${HELP}" == "yes" ]]; then
   echo " --test_coverage       : Analyse the code coverage and generate a coverage report"
   echo " --test_gromacs        : Build and test GROMACS with CP2K support"
   echo " --test_performance    : Perform a benchmark run after a successful build"
+  echo " --ucx=<prefix>        : Prefix of the CUDA-enabled UCX used for CUDA-aware MPI"
   echo " --use_cache           : Use a \"folder\", a \"MinIO\" object storage container (requires podman) or \"no\" cache"
   echo "                         Set the environment variable SPACK_CACHE to specify the folder name, e.g."
   echo "                         SPACK_CACHE=\"file://${CP2K_ROOT}/spack_cache\" (default)"

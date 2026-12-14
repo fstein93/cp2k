@@ -393,6 +393,13 @@ int64_t grid_get_npts_local(const fft_grid_layout *fft_grid);
  *        hmat/h_inv are Fortran (3,3) arrays in column-major order.
  * \author Frederick Stein
  ******************************************************************************/
+typedef enum {
+  FFT_RADIX_CLOSEST = 493,
+  FFT_RADIX_NEXT = 494,
+  FFT_RADIX_NEXT_ODD = 497,
+} fft_radix_operation;
+
+int grid_dim_radix(const int in, const int operation);
 void grid_dim_n_for_fft(const int n[3], const bool odd, int out[3]);
 void grid_dim_bounds_from_n(const int npts[3], int *bounds);
 double grid_dim_find_cutoff(const int npts[3], const double *h_inv);

@@ -9,13 +9,13 @@
 !> \brief Block-circulant inverse operators for replicated-cell OT preconditioners.
 ! **************************************************************************************************
 MODULE lattice_preconditioner_operator
-   USE fft_api,                         ONLY: fft_1d_local,&
-                                              fft_allocate,&
-                                              fft_deallocate
-   USE fft_tools,                       ONLY: BWFFT,&
+   USE fft_api,                         ONLY: BWFFT,&
                                               FFT_RADIX_NEXT,&
                                               FWFFT,&
-                                              fft_radix_operations
+                                              fft_1d_local,&
+                                              fft_allocate,&
+                                              fft_deallocate,&
+                                              fft_grid_dim_radix
    USE ieee_arithmetic,                 ONLY: ieee_is_finite
    USE kinds,                           ONLY: dp
    USE kpoint_lattice_fft,              ONLY: cell_to_k_grid_fft
@@ -662,7 +662,7 @@ CONTAINS
          compatible = .FALSE.
          DO attempt = 0, 15
             IF (nfft(d) >= 3) THEN
-               CALL fft_radix_operations(nfft(d), radix_length, FFT_RADIX_NEXT)
+               radix_length = fft_grid_dim_radix(nfft(d), FFT_RADIX_NEXT)
                IF (radix_length == nfft(d)) THEN
                   compatible = .TRUE.
                   EXIT

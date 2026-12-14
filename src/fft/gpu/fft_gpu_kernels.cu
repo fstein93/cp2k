@@ -232,6 +232,16 @@ void fft_gpu_launch_project(double *spectrum, const double *full,
   const int nc = (npts[0] / 2 + 1) * npts[1] * npts[2];
   project_hermitian<<<(nc - 1) / 256 + 1, 256, 0, stream>>>(
       spectrum, full, npts[0], npts[1], npts[2], nc);
+/*******************************************************************************
+ * \brief Ray pack z xy.
+ * \param grid
+ * \param send_buffer
+ * \param xy_to_proc
+ * \param number_of_xy
+ * \param my_size_x_gs
+ * \param npts_global_y
+ * \param my_size_z_rs
+ ******************************************************************************/
 __global__ void ray_pack_z_xy(const double *grid, double *send_buffer,
                               const int *xy_to_proc, const int number_of_xy,
                               const int my_size_x_gs, const int npts_global_y,
@@ -248,6 +258,17 @@ __global__ void ray_pack_z_xy(const double *grid, double *send_buffer,
   }
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch ray pack z xy.
+ * \param grid
+ * \param send_buffer
+ * \param xy_to_proc
+ * \param number_of_xy
+ * \param my_size_x_gs
+ * \param npts_global_y
+ * \param my_size_z_rs
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_ray_pack_z_xy(const double *grid, double *send_buffer,
                                   const int *xy_to_proc, const int number_of_xy,
                                   const int my_size_x_gs,
@@ -262,6 +283,16 @@ void fft_gpu_launch_ray_pack_z_xy(const double *grid, double *send_buffer,
       my_size_z_rs);
 }
 
+/*******************************************************************************
+ * \brief Ray unpack z xy.
+ * \param recv_buffer
+ * \param transposed
+ * \param xy_to_proc
+ * \param number_of_xy
+ * \param my_size_x_gs
+ * \param npts_global_y
+ * \param my_size_z_rs
+ ******************************************************************************/
 __global__ void ray_unpack_z_xy(const double *recv_buffer, double *transposed,
                                 const int *xy_to_proc, const int number_of_xy,
                                 const int my_size_x_gs, const int npts_global_y,
@@ -278,6 +309,17 @@ __global__ void ray_unpack_z_xy(const double *recv_buffer, double *transposed,
   }
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch ray unpack z xy.
+ * \param recv_buffer
+ * \param transposed
+ * \param xy_to_proc
+ * \param number_of_xy
+ * \param my_size_x_gs
+ * \param npts_global_y
+ * \param my_size_z_rs
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_ray_unpack_z_xy(
     const double *recv_buffer, double *transposed, const int *xy_to_proc,
     const int number_of_xy, const int my_size_x_gs, const int npts_global_y,
@@ -292,6 +334,14 @@ void fft_gpu_launch_ray_unpack_z_xy(
 
 /* Copy a set of contiguous segments described by (offset0, offset1, length)
  * triples.  One block per segment replaces millions of tiny memcpy calls. */
+/*******************************************************************************
+ * \brief Ray segment copy kernel.
+ * \param src
+ * \param dst
+ * \param segments
+ * \param nsegments
+ * \param o0_is_source
+ ******************************************************************************/
 __global__ void ray_segment_copy_kernel(const double2 *src, double2 *dst,
                                         const int *segments,
                                         const int nsegments,
@@ -315,6 +365,15 @@ __global__ void ray_segment_copy_kernel(const double2 *src, double2 *dst,
     d[i] = s[i];
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch ray segment copy.
+ * \param src
+ * \param dst
+ * \param segments
+ * \param nsegments
+ * \param o0_is_source
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_ray_segment_copy(const double *src, double *dst,
                                      const int *segments, const int nsegments,
                                      const int o0_is_source,
@@ -327,6 +386,17 @@ void fft_gpu_launch_ray_segment_copy(const double *src, double *dst,
 
 /* Coalesced block transpose used to convert between the cuFFTMp produced /
  * consumed layout and CP2K's transposed layout without an index map. */
+/*******************************************************************************
+ * \brief Packed block transpose kernel.
+ * \param a
+ * \param b
+ * \param n0
+ * \param l1
+ * \param seg
+ * \param a_cell_stride
+ * \param b_cell_stride
+ * \param a_is_ro
+ ******************************************************************************/
 __global__ void packed_block_transpose_kernel(const double2 *a, double2 *b,
                                               const int n0, const int l1,
                                               const int seg,
@@ -347,6 +417,18 @@ __global__ void packed_block_transpose_kernel(const double2 *a, double2 *b,
     b[doff + k] = a[so + k];
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch packed block transpose.
+ * \param a
+ * \param b
+ * \param n0
+ * \param l1
+ * \param seg
+ * \param a_cell_stride
+ * \param b_cell_stride
+ * \param a_is_ro
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_packed_block_transpose(
     const double *a, double *b, const int n0, const int l1, const int seg,
     const long long a_cell_stride, const long long b_cell_stride,
@@ -359,6 +441,17 @@ void fft_gpu_launch_packed_block_transpose(
       b_cell_stride, a_is_ro);
 }
 
+/*******************************************************************************
+ * \brief Gather index kernel.
+ * \param src
+ * \param dst
+ * \param idx
+ * \param n
+ * \param scale
+ * \param conj
+ * \param element_doubles
+ * \param idx_offset
+ ******************************************************************************/
 __global__ void gather_index_kernel(const double *src, double *dst,
                                     const int *idx, const int n,
                                     const double scale, const bool conj,
@@ -380,6 +473,18 @@ __global__ void gather_index_kernel(const double *src, double *dst,
   }
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch gather index ed.
+ * \param src
+ * \param dst
+ * \param idx
+ * \param n
+ * \param scale
+ * \param conj
+ * \param element_doubles
+ * \param idx_offset
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_gather_index_ed(const double *src, double *dst,
                                     const int *idx, const int n,
                                     const double scale, const bool conj,
@@ -392,12 +497,33 @@ void fft_gpu_launch_gather_index_ed(const double *src, double *dst,
       src, dst, idx, n, scale, conj, element_doubles, idx_offset);
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch gather index.
+ * \param src
+ * \param dst
+ * \param idx
+ * \param n
+ * \param scale
+ * \param conj
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_gather_index(const double *src, double *dst, const int *idx,
                                  const int n, const double scale,
                                  const bool conj, offloadStream_t stream) {
   fft_gpu_launch_gather_index_ed(src, dst, idx, n, scale, conj, 2, 0, stream);
 }
 
+/*******************************************************************************
+ * \brief Scatter index kernel.
+ * \param src
+ * \param dst
+ * \param idx
+ * \param n
+ * \param scale
+ * \param conj
+ * \param element_doubles
+ * \param idx_offset
+ ******************************************************************************/
 __global__ void scatter_index_kernel(const double *src, double *dst,
                                      const int *idx, const int n,
                                      const double scale, const bool conj,
@@ -419,6 +545,18 @@ __global__ void scatter_index_kernel(const double *src, double *dst,
   }
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch scatter index ed.
+ * \param src
+ * \param dst
+ * \param idx
+ * \param n
+ * \param scale
+ * \param conj
+ * \param element_doubles
+ * \param idx_offset
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
                                      const int *idx, const int n,
                                      const double scale, const bool conj,
@@ -431,6 +569,16 @@ void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
       src, dst, idx, n, scale, conj, element_doubles, idx_offset);
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch scatter index.
+ * \param src
+ * \param dst
+ * \param idx
+ * \param n
+ * \param scale
+ * \param conj
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_scatter_index(const double *src, double *dst,
                                   const int *idx, const int n,
                                   const double scale, const bool conj,
@@ -438,6 +586,16 @@ void fft_gpu_launch_scatter_index(const double *src, double *dst,
   fft_gpu_launch_scatter_index_ed(src, dst, idx, n, scale, conj, 2, 0, stream);
 }
 
+/*******************************************************************************
+ * \brief Scatter pairs kernel.
+ * \param src
+ * \param dst
+ * \param pairs
+ * \param n
+ * \param scale
+ * \param conj
+ * \param reverse
+ ******************************************************************************/
 __global__ void scatter_pairs_kernel(const double *src, double *dst,
                                      const int *pairs, const int n,
                                      const double scale, const bool conj,
@@ -455,6 +613,17 @@ __global__ void scatter_pairs_kernel(const double *src, double *dst,
   }
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch scatter pairs.
+ * \param src
+ * \param dst
+ * \param pairs
+ * \param n
+ * \param scale
+ * \param conj
+ * \param reverse
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
                                   const int *pairs, const int n,
                                   const double scale, const bool conj,
@@ -466,6 +635,22 @@ void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
 }
 
 // Fused variant: scatter up to three index-pair sections in a single launch.
+/*******************************************************************************
+ * \brief Scatter pairs multi kernel.
+ * \param src
+ * \param dst
+ * \param pairs0
+ * \param n0
+ * \param conj0
+ * \param pairs1
+ * \param n1
+ * \param conj1
+ * \param pairs2
+ * \param n2
+ * \param conj2
+ * \param scale
+ * \param reverse
+ ******************************************************************************/
 __global__ void scatter_pairs_multi_kernel(const double *src, double *dst,
                                            const int *pairs0, const int n0,
                                            const bool conj0, const int *pairs1,
@@ -501,6 +686,23 @@ __global__ void scatter_pairs_multi_kernel(const double *src, double *dst,
   dst[2 * d + 1] = scale * im;
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch scatter pairs multi.
+ * \param src
+ * \param dst
+ * \param pairs0
+ * \param n0
+ * \param conj0
+ * \param pairs1
+ * \param n1
+ * \param conj1
+ * \param pairs2
+ * \param n2
+ * \param conj2
+ * \param scale
+ * \param reverse
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_scatter_pairs_multi(
     const double *src, double *dst, const int *pairs0, const int n0,
     const bool conj0, const int *pairs1, const int n1, const bool conj1,
@@ -516,6 +718,12 @@ void fft_gpu_launch_scatter_pairs_multi(
       reverse);
 }
 
+/*******************************************************************************
+ * \brief Scale complex.
+ * \param data
+ * \param scale
+ * \param ngpts
+ ******************************************************************************/
 __global__ void scale_complex(double *data, const double scale,
                               const int ngpts) {
   const int igpt = blockIdx.x * blockDim.x + threadIdx.x;
@@ -525,6 +733,13 @@ __global__ void scale_complex(double *data, const double scale,
   }
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch scale.
+ * \param data
+ * \param scale
+ * \param ngpts
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_scale(double *data, const double scale, const int ngpts,
                           offloadStream_t stream) {
   const int threadsPerBlock = 1024;
@@ -534,6 +749,16 @@ void fft_gpu_launch_scale(double *data, const double scale, const int ngpts,
 
 #define FFT_TRANSPOSE_TILE 32
 
+/*******************************************************************************
+ * \brief Transpose 2d complex kernel.
+ * \param src
+ * \param dst
+ * \param number_of_columns
+ * \param number_of_rows
+ * \param leading_dimension_src
+ * \param leading_dimension_dst
+ * \param scale
+ ******************************************************************************/
 __global__ void transpose_2d_complex_kernel(
     const double2 *src, double2 *dst, const int number_of_columns,
     const int number_of_rows, const long long leading_dimension_src,
@@ -556,6 +781,16 @@ __global__ void transpose_2d_complex_kernel(
   }
 }
 
+/*******************************************************************************
+ * \brief Transpose 2d double kernel.
+ * \param src
+ * \param dst
+ * \param number_of_columns
+ * \param number_of_rows
+ * \param leading_dimension_src
+ * \param leading_dimension_dst
+ * \param scale
+ ******************************************************************************/
 __global__ void transpose_2d_double_kernel(
     const double *src, double *dst, const int number_of_columns,
     const int number_of_rows, const long long leading_dimension_src,
@@ -574,6 +809,17 @@ __global__ void transpose_2d_double_kernel(
     dst[(long long)c2 * leading_dimension_dst + r2] = scale * tile[tx][ty];
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch transpose 2d.
+ * \param src
+ * \param dst
+ * \param number_of_columns
+ * \param number_of_rows
+ * \param leading_dimension_src
+ * \param leading_dimension_dst
+ * \param element_doubles
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_transpose_2d(const double *src, double *dst,
                                  const int number_of_columns,
                                  const int number_of_rows,
@@ -586,6 +832,18 @@ void fft_gpu_launch_transpose_2d(const double *src, double *dst,
       leading_dimension_dst, element_doubles, 1.0, stream);
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch transpose 2d scale.
+ * \param src
+ * \param dst
+ * \param number_of_columns
+ * \param number_of_rows
+ * \param leading_dimension_src
+ * \param leading_dimension_dst
+ * \param element_doubles
+ * \param scale
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_transpose_2d_scale(
     const double *src, double *dst, const int number_of_columns,
     const int number_of_rows, const long long leading_dimension_src,
@@ -608,6 +866,19 @@ void fft_gpu_launch_transpose_2d_scale(
   }
 }
 
+/*******************************************************************************
+ * \brief Transpose 2d block kernel.
+ * \param src
+ * \param dst
+ * \param number_of_columns
+ * \param number_of_rows
+ * \param block_size
+ * \param total_columns_src
+ * \param total_block_src
+ * \param total_columns_dst
+ * \param total_block_dst
+ * \param element_doubles
+ ******************************************************************************/
 __global__ void transpose_2d_block_kernel(
     const double *src, double *dst, const int number_of_columns,
     const int number_of_rows, const int block_size,
@@ -629,6 +900,20 @@ __global__ void transpose_2d_block_kernel(
   }
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch transpose 2d block.
+ * \param src
+ * \param dst
+ * \param number_of_columns
+ * \param number_of_rows
+ * \param block_size
+ * \param total_columns_src
+ * \param total_block_src
+ * \param total_columns_dst
+ * \param total_block_dst
+ * \param element_doubles
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_transpose_2d_block(
     const double *src, double *dst, const int number_of_columns,
     const int number_of_rows, const int block_size,
@@ -644,6 +929,19 @@ void fft_gpu_launch_transpose_2d_block(
       element_doubles);
 }
 
+/*******************************************************************************
+ * \brief Transpose xyz2zyx complex kernel.
+ * \param src
+ * \param dst
+ * \param npts_r
+ * \param npts_c
+ * \param src_r
+ * \param src_c
+ * \param src_b
+ * \param dst_r
+ * \param dst_c
+ * \param dst_b
+ ******************************************************************************/
 __global__ void transpose_xyz2zyx_complex_kernel(
     const double2 *src, double2 *dst, const int npts_r, const int npts_c,
     const long long src_r, const long long src_c, const long long src_b,
@@ -664,6 +962,19 @@ __global__ void transpose_xyz2zyx_complex_kernel(
         tile[tx][ty];
 }
 
+/*******************************************************************************
+ * \brief Transpose xyz2zyx double kernel.
+ * \param src
+ * \param dst
+ * \param npts_r
+ * \param npts_c
+ * \param src_r
+ * \param src_c
+ * \param src_b
+ * \param dst_r
+ * \param dst_c
+ * \param dst_b
+ ******************************************************************************/
 __global__ void transpose_xyz2zyx_double_kernel(
     const double *src, double *dst, const int npts_r, const int npts_c,
     const long long src_r, const long long src_c, const long long src_b,
@@ -684,6 +995,20 @@ __global__ void transpose_xyz2zyx_double_kernel(
         tile[tx][ty];
 }
 
+/*******************************************************************************
+ * \brief Fft gpu launch transpose xyz2zyx.
+ * \param src
+ * \param dst
+ * \param npts_0
+ * \param npts_1
+ * \param npts_2
+ * \param local_dim_1
+ * \param local_dim_2
+ * \param local_dim_transposed_0
+ * \param local_dim_transposed_2
+ * \param element_doubles
+ * \param stream
+ ******************************************************************************/
 void fft_gpu_launch_transpose_xyz2zyx(
     const double *src, double *dst, const int npts_0, const int npts_1,
     const int npts_2, const long long local_dim_1, const long long local_dim_2,

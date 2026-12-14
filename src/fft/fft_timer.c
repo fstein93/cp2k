@@ -402,6 +402,12 @@ int fft_start_timer(const char *routine_name) {
   return -1;
 }
 
+/*******************************************************************************
+ * \brief Fft timer start.
+ * \param format
+ * \param ...
+ * \return Return value.
+ ******************************************************************************/
 int fft_timer_start(const char *format, ...) {
   char routine_name[FFT_MAX_STRING_LENGTH + 1];
   va_list arguments;

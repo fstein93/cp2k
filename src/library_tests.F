@@ -51,16 +51,16 @@ MODULE library_tests
                                               cp_print_key_unit_nr
    USE cp_realspace_grid_init,          ONLY: init_input_type
    USE dbm_tests,                       ONLY: dbm_run_tests
-   USE fft_api,                         ONLY: FFT_LIBRARY_BACKEND_FFTW,&
+   USE fft_api,                         ONLY: BWFFT,&
+                                              FFT_LIBRARY_BACKEND_FFTW,&
                                               FFT_LIBRARY_BACKEND_GPU,&
-                                              fft_3d_local,&
-                                              fft_3d_local_inplace,&
-                                              fft_library_finalize,&
-                                              fft_library_init
-   USE fft_tools,                       ONLY: BWFFT,&
                                               FFT_RADIX_CLOSEST,&
                                               FWFFT,&
-                                              fft_radix_operations
+                                              fft_3d_local,&
+                                              fft_3d_local_inplace,&
+                                              fft_grid_dim_radix,&
+                                              fft_library_finalize,&
+                                              fft_library_init
    USE global_types,                    ONLY: global_environment_type
    USE ieee_arithmetic,                 ONLY: ieee_is_finite
    USE input_constants,                 ONLY: do_diag_syevd,&
@@ -590,7 +590,7 @@ CONTAINS
          CALL fft_3d_local_inplace(FWFFT, n, 1, .FALSE., zz)
          DO it = 1, 3
             radix_in = ndate(it)
-            CALL fft_radix_operations(radix_in, radix_out, FFT_RADIX_CLOSEST)
+            radix_out = fft_grid_dim_radix(radix_in, FFT_RADIX_CLOSEST)
             len = radix_out
             n = len
             IF (16.0_dp*REAL(len*len*len, KIND=dp) > max_memory*0.5_dp) EXIT

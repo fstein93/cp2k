@@ -774,6 +774,14 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect y and distribute x blocked comm device.
+ * \param send_buffer
+ * \param recv_buffer
+ * \param redistribution
+ * \param comm
+ * \param stream
+ ******************************************************************************/
 void collect_y_and_distribute_x_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
@@ -789,6 +797,14 @@ void collect_y_and_distribute_x_blocked_comm_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect x and distribute y blocked comm device.
+ * \param send_buffer
+ * \param recv_buffer
+ * \param redistribution
+ * \param comm
+ * \param stream
+ ******************************************************************************/
 void collect_x_and_distribute_y_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
@@ -804,6 +820,14 @@ void collect_x_and_distribute_y_blocked_comm_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect z and distribute y blocked comm device.
+ * \param send_buffer
+ * \param recv_buffer
+ * \param redistribution
+ * \param comm
+ * \param stream
+ ******************************************************************************/
 void collect_z_and_distribute_y_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
@@ -819,6 +843,14 @@ void collect_z_and_distribute_y_blocked_comm_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect y and distribute z blocked comm device.
+ * \param send_buffer
+ * \param recv_buffer
+ * \param redistribution
+ * \param comm
+ * \param stream
+ ******************************************************************************/
 void collect_y_and_distribute_z_blocked_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
@@ -834,6 +866,14 @@ void collect_y_and_distribute_z_blocked_comm_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect z and distribute xy ray comm device.
+ * \param send_buffer
+ * \param recv_buffer
+ * \param redistribution
+ * \param comm
+ * \param stream
+ ******************************************************************************/
 void collect_z_and_distribute_xy_ray_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
@@ -849,6 +889,14 @@ void collect_z_and_distribute_xy_ray_comm_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect xy and distribute z ray comm device.
+ * \param send_buffer
+ * \param recv_buffer
+ * \param redistribution
+ * \param comm
+ * \param stream
+ ******************************************************************************/
 void collect_xy_and_distribute_z_ray_comm_device(
     const double complex *restrict send_buffer,
     double complex *restrict recv_buffer,
@@ -883,6 +931,13 @@ void collect_xy_and_distribute_z_ray_comm_device(
 #define FFT_D2D_MEMSET memset
 #endif
 
+/*******************************************************************************
+ * \brief Collect y and distribute x blocked pack device.
+ * \param grid
+ * \param grid_packed
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_y_and_distribute_x_blocked_pack_device(
     const double complex *restrict grid, double complex *restrict grid_packed,
     const fft_redistribution_t *redistribution, int (*proc2local_x_ms)[2],
@@ -906,6 +961,13 @@ void collect_y_and_distribute_x_blocked_pack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect x and distribute y blocked unpack device.
+ * \param grid_packed
+ * \param grid
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_x_and_distribute_y_blocked_unpack_device(
     const double complex *restrict grid_packed, double complex *restrict grid,
     const fft_redistribution_t *redistribution, int (*proc2local_x_ms)[2],
@@ -930,6 +992,13 @@ void collect_x_and_distribute_y_blocked_unpack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect z and distribute y blocked pack device.
+ * \param grid
+ * \param transposed
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_z_and_distribute_y_blocked_pack_device(
     const double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
@@ -955,6 +1024,13 @@ void collect_z_and_distribute_y_blocked_pack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect y and distribute z blocked unpack device.
+ * \param grid_packed
+ * \param grid
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_y_and_distribute_z_blocked_unpack_device(
     const double complex *restrict grid_packed, double complex *restrict grid,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
@@ -978,6 +1054,13 @@ void collect_y_and_distribute_z_blocked_unpack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect z and distribute y blocked transpose pack device.
+ * \param grid
+ * \param grid_packed
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_z_and_distribute_y_blocked_transpose_pack_device(
     const double complex *restrict grid, double complex *restrict grid_packed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
@@ -1007,6 +1090,13 @@ void collect_z_and_distribute_y_blocked_transpose_pack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect y and distribute z blocked transpose unpack device.
+ * \param grid
+ * \param transposed
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_y_and_distribute_z_blocked_transpose_unpack_device(
     const double complex *restrict grid, double complex *restrict transposed,
     const fft_redistribution_t *redistribution, int (*proc2local_y_gs)[2],
@@ -1034,6 +1124,13 @@ void collect_y_and_distribute_z_blocked_transpose_unpack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect z and distribute xy ray pack device.
+ * \param grid
+ * \param send_buffer
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_z_and_distribute_xy_ray_pack_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream_in) {
@@ -1062,6 +1159,13 @@ void collect_z_and_distribute_xy_ray_pack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect z and distribute xy ray unpack device.
+ * \param recv_buffer
+ * \param transposed
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_z_and_distribute_xy_ray_unpack_device(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
@@ -1081,6 +1185,13 @@ void collect_z_and_distribute_xy_ray_unpack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect xy and distribute z ray pack device.
+ * \param grid
+ * \param send_buffer
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_xy_and_distribute_z_ray_pack_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream_in) {
@@ -1098,6 +1209,13 @@ void collect_xy_and_distribute_z_ray_pack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect xy and distribute z ray unpack device.
+ * \param recv_buffer
+ * \param transposed
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_xy_and_distribute_z_ray_unpack_device(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
@@ -1128,6 +1246,13 @@ void collect_xy_and_distribute_z_ray_unpack_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect z and distribute xy ray pack transposed device.
+ * \param grid
+ * \param send_buffer
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_z_and_distribute_xy_ray_pack_transposed_device(
     const double complex *restrict grid, double complex *restrict send_buffer,
     const fft_redistribution_t *redistribution, void *stream_in) {
@@ -1143,6 +1268,13 @@ void collect_z_and_distribute_xy_ray_pack_transposed_device(
   fft_stop_timer(fft_timer_handle);
 }
 
+/*******************************************************************************
+ * \brief Collect xy and distribute z ray unpack transposed device.
+ * \param recv_buffer
+ * \param transposed
+ * \param redistribution
+ * \param stream_in
+ ******************************************************************************/
 void collect_xy_and_distribute_z_ray_unpack_transposed_device(
     const double complex *restrict recv_buffer,
     double complex *restrict transposed,
