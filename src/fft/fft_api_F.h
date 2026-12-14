@@ -8,6 +8,7 @@
 #define FFT_API_F_H
 
 #include "fft_grid_layout.h"
+#include "fft_log.h"
 
 #include <complex.h>
 #include <stdbool.h>
@@ -26,13 +27,17 @@
  *
  * \param backend_F Fortran-side FFT backend selector.
  * \param fftw_plan FFTW planning mode.
+ * \param use_fft_mpi Whether an MPI-capable FFT backend may be used.
  * \param use_guru_interface Whether the FFTW guru interface may be used.
  * \param wisdom_file Path to the FFTW wisdom file.
+ * \param print_func Callback used to write FFT diagnostics.
+ * \param output_unit Destination output unit for FFT diagnostics.
  * \author Frederick Stein
  ******************************************************************************/
 int fft_library_init_F(const int backend_F, const int fftw_plan,
                        const bool use_fft_mpi, const bool use_guru_interface,
-                       const char *wisdom_file);
+                       const char *wisdom_file, fft_print_func_t print_func,
+                       const int output_unit);
 
 /*******************************************************************************
  * \brief Fortran interface for fft_library_finalize.
@@ -42,7 +47,6 @@ int fft_library_init_F(const int backend_F, const int fftw_plan,
  ******************************************************************************/
 void fft_library_finalize_F(const char *wisdom_file);
 
-typedef void (*fft_print_func_t)(const char *, int, int);
 /*******************************************************************************
  * \brief Fortran interface for fft_print_timing_report.
  *

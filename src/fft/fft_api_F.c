@@ -25,7 +25,9 @@
  ******************************************************************************/
 int fft_library_init_F(const int backend_F, const int fftw_plan,
                        const bool use_fft_mpi, const bool use_guru_interface,
-                       const char *wisdom_file) {
+                       const char *wisdom_file, fft_print_func_t print_func,
+                       const int output_unit) {
+  fft_log_set_print_func(print_func, output_unit);
   fft_lib backend;
   switch (backend_F) {
   case FFT_LIBRARY_BACKEND_DEFAULT:

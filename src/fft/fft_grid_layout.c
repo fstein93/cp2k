@@ -17,7 +17,6 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -663,50 +662,6 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
                             GRID_NPTS_GSPACE(my_fft_grid)[2]);
   my_fft_grid->buffer_size = buffer_size;
 
-  if (false && my_process == 0) {
-    printf("Proc2local RS\n");
-    for (int process = 0; process < number_of_processes; process++) {
-      printf("%i: %i %i / %i %i / %i %i\n", process,
-             my_fft_grid->proc2local_rs[process][0][0],
-             my_fft_grid->proc2local_rs[process][0][0] +
-                 my_fft_grid->proc2local_rs[process][0][1] - 1,
-             my_fft_grid->proc2local_rs[process][1][0],
-             my_fft_grid->proc2local_rs[process][1][0] +
-                 my_fft_grid->proc2local_rs[process][1][1] - 1,
-             my_fft_grid->proc2local_rs[process][2][0],
-             my_fft_grid->proc2local_rs[process][2][0] +
-                 my_fft_grid->proc2local_rs[process][2][1] - 1);
-    }
-    printf("\n");
-    printf("Proc2local MS\n");
-    for (int process = 0; process < number_of_processes; process++) {
-      printf("%i: %i %i / %i %i / %i %i\n", process,
-             my_fft_grid->proc2local_ms[process][0][0],
-             my_fft_grid->proc2local_ms[process][0][0] +
-                 my_fft_grid->proc2local_ms[process][0][1] - 1,
-             my_fft_grid->proc2local_ms[process][1][0],
-             my_fft_grid->proc2local_ms[process][1][0] +
-                 my_fft_grid->proc2local_ms[process][1][1] - 1,
-             my_fft_grid->proc2local_ms[process][2][0],
-             my_fft_grid->proc2local_ms[process][2][0] +
-                 my_fft_grid->proc2local_ms[process][2][1] - 1);
-    }
-    printf("\n");
-    printf("Proc2local GS\n");
-    for (int process = 0; process < number_of_processes; process++) {
-      printf("%i: %i %i / %i %i / %i %i\n", process,
-             my_fft_grid->proc2local_gs[process][0][0],
-             my_fft_grid->proc2local_gs[process][0][0] +
-                 my_fft_grid->proc2local_gs[process][0][1] - 1,
-             my_fft_grid->proc2local_gs[process][1][0],
-             my_fft_grid->proc2local_gs[process][1][0] +
-                 my_fft_grid->proc2local_gs[process][1][1] - 1,
-             my_fft_grid->proc2local_gs[process][2][0],
-             my_fft_grid->proc2local_gs[process][2][0] +
-                 my_fft_grid->proc2local_gs[process][2][1] - 1);
-    }
-    printf("\n");
-  }
   fft_stop_timer(fft_timer_handle);
 }
 
@@ -2604,9 +2559,6 @@ void grid_create_fft_grid_layout_from_reference(
   cp_assert(
       fft_grid_ref != NULL &&
       "Grid creation from reference grid requires a valid reference grid!");
-  // Current restriction of the code.
-  // cp_assert(!fft_grid_ref->ray_distribution &&
-  //"The reference grid has to have a blocked distribution!");
   // We will use the reference grid to collect the data from other grids. To
   // prevent loss of accuracy, we require the new grid to be coarser than or as
   // coarse as the reference grid.
@@ -2618,7 +2570,6 @@ void grid_create_fft_grid_layout_from_reference(
       "reference grid!");
 
   const int number_of_processes = cp_mpi_comm_size(fft_grid_ref->comm);
-  // const int my_process = cp_mpi_comm_rank(fft_grid_ref->comm);
 
   fft_grid_layout *my_fft_grid = NULL;
   if (*fft_grid != NULL) {
@@ -2698,8 +2649,8 @@ void grid_create_fft_grid_layout_from_reference(
   my_fft_grid->rays_per_process = calloc(number_of_processes, sizeof(int));
   int total_number_of_rays = 0;
 #pragma omp parallel for default(none)                                         \
-    shared(my_fft_grid, fft_grid_ref, npts_global, number_of_processes,        \
-               stdout) reduction(+ : total_number_of_rays)
+    shared(my_fft_grid, fft_grid_ref, npts_global, number_of_processes)        \
+    reduction(+ : total_number_of_rays)
   for (int process = 0; process < number_of_processes; process++) {
     for (int index_x = fft_grid_ref->proc2local_gs[process][0][0];
          index_x <= fft_grid_ref->proc2local_gs[process][0][0] +

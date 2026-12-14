@@ -152,29 +152,37 @@ CONTAINS
 !> \brief Initialize FFT library
 !> \param backend ...
 !> \param planning_mode ...
+!> \param use_fft_mpi ...
 !> \param use_guru_interface ...
 !> \param wisdom_file ...
+!> \param status ...
+!> \param use_device_mpi ...
+!> \param output_unit ...
 !> \author Frederick Stein
 ! **************************************************************************************************
    SUBROUTINE fft_library_init(backend, planning_mode, use_fft_mpi, use_guru_interface, wisdom_file, status, &
-                               use_device_mpi)
+                               use_device_mpi, output_unit)
       INTEGER, INTENT(IN)                                :: backend, planning_mode
       LOGICAL, INTENT(IN)                                :: use_fft_mpi, use_guru_interface
       CHARACTER(LEN=*), INTENT(IN)                       :: wisdom_file
       INTEGER, INTENT(OUT)                               :: status
       LOGICAL, INTENT(IN)                                :: use_device_mpi
+      INTEGER, INTENT(IN), OPTIONAL                      :: output_unit
 
       CHARACTER(KIND=C_CHAR, LEN=1), ALLOCATABLE, &
          DIMENSION(:), TARGET                            :: wisdom_file_c
-      INTEGER                                            :: i
+      INTEGER                                            :: i, output_unit_c
       LOGICAL                                            :: l_device_mpi
       INTERFACE
          INTEGER(C_INT) FUNCTION fft_library_init_c(backend, planning_mode, use_fft_mpi, use_guru_interface, &
-                                                    wisdom_file) BIND(C, name="fft_library_init_F")
-            IMPORT :: C_INT, C_BOOL, C_PTR
+                                                    wisdom_file, print_func, output_unit) &
+            BIND(C, name="fft_library_init_F")
+            IMPORT :: C_INT, C_BOOL, C_PTR, C_FUNPTR
             INTEGER(C_INT), VALUE :: backend, planning_mode
             LOGICAL(C_BOOL), VALUE :: use_fft_mpi, use_guru_interface
             TYPE(C_PTR), VALUE :: wisdom_file
+            TYPE(C_FUNPTR), VALUE :: print_func
+            INTEGER(C_INT), VALUE :: output_unit
 
          END FUNCTION fft_library_init_c
          SUBROUTINE cp_mpi_set_use_g2g_c(flag) BIND(C, name="cp_mpi_set_use_g2g")
@@ -192,8 +200,15 @@ CONTAINS
       END DO
       wisdom_file_c(LEN_TRIM(wisdom_file) + 1) = C_NULL_CHAR
 
+      output_unit_c = -1
+      IF (PRESENT(output_unit)) output_unit_c = INT(output_unit, C_INT)
+
       status = INT(fft_library_init_c(backend, planning_mode, &
-                                      LOGICAL(use_fft_mpi, C_BOOL), LOGICAL(use_guru_interface, C_BOOL), C_LOC(wisdom_file_c)))
+                                      LOGICAL(use_fft_mpi, C_BOOL), &
+                                      LOGICAL(use_guru_interface, C_BOOL), &
+                                      C_LOC(wisdom_file_c), &
+                                      C_FUNLOC(fft_timing_print_func), &
+                                      output_unit_c))
 
       DEALLOCATE (wisdom_file_c)
 

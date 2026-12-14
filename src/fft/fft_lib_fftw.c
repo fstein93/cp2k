@@ -7,6 +7,7 @@
 
 #include "fft_lib_fftw.h"
 #include "fft_key.h"
+#include "fft_log.h"
 #include "fft_timer.h"
 #include "fft_utils.h"
 
@@ -115,8 +116,8 @@ static void add_plan_to_cache(const fft_key_t key, fftw_plan *plan) {
   const int i = *cache_oldest_entry;
   *cache_oldest_entry = (*cache_oldest_entry + 1) % FFTW_CACHE_SIZE;
   if (cache[i].plan != NULL) {
-    fprintf(stderr,
-            "Storage to cache FFTW plans is full. Delete an old plan...\n");
+    if (cp_mpi_comm_rank(cp_mpi_get_comm_world()) == 0)
+      fft_log_printf("FFTW plan cache is full; evicting the oldest plan.\n");
     fftw_destroy_plan(*cache[i].plan);
     free(cache[i].plan);
   }
@@ -943,14 +944,14 @@ int fft_fftw_init_lib(const fftw_plan_type fftw_planning_flag,
   (void)use_fft_mpi;
   use_fftw_mpi = false;
 #endif
-  // Export wisdom after intializing the library to ensure correct threading
+  // Import wisdom after initializing the library to ensure correct threading
   // etc.
   if (wisdom_file != NULL) {
     const bool is_print_rank = cp_mpi_comm_rank(cp_mpi_get_comm_world()) == 0;
-    const int error = fftw_import_wisdom_from_filename(wisdom_file);
-    if (false && error != 0 && is_print_rank)
-      fprintf(stderr,
-              "Importing wisdom failed! Maybe the file does not exist.");
+    const int success = fftw_import_wisdom_from_filename(wisdom_file);
+    if (success == 0 && is_print_rank)
+      fft_log_printf(
+          "Importing wisdom failed! Maybe the file does not exist.\n");
   }
 
   is_initialized = true;
@@ -994,10 +995,11 @@ void fft_fftw_finalize_lib(const char *wisdom_file) {
   // Export wisdom before finalizing the library to ensure storing the correct
   // threading etc.
   if (wisdom_file != NULL) {
-    const int error = fftw_export_wisdom_to_filename(wisdom_file);
-    if (error != 0 && cp_mpi_comm_rank(cp_mpi_get_comm_world()))
-      fprintf(stderr,
-              "Exporting wisdom failed! Maybe writing access is missing.");
+    const bool is_print_rank = cp_mpi_comm_rank(cp_mpi_get_comm_world()) == 0;
+    const int success = fftw_export_wisdom_to_filename(wisdom_file);
+    if (success == 0 && is_print_rank)
+      fft_log_printf(
+          "Exporting wisdom failed! Maybe writing access is missing.\n");
   }
   is_initialized = false;
   fftw_planning_mode = -1;

@@ -8,6 +8,7 @@
 #define FFT_TIMER_H
 
 #include "../mpiwrap/cp_mpi.h"
+#include "fft_log.h"
 
 #define FFT_MAX_STRING_LENGTH 32
 
@@ -16,8 +17,6 @@
  * \author Frederick Stein
  ******************************************************************************/
 void fft_init_timer();
-
-typedef void (*fft_print_func_t)(const char *, int, int);
 
 /*******************************************************************************
  * \brief Prints the timing report.

@@ -27,6 +27,7 @@
 #include "../base/cp_assert.h"
 #include "../mpiwrap/cp_mpi.h"
 #include "../offload/offload_library.h"
+#include "fft_log.h"
 #include "fft_utils.h"
 #include "gpu/fft_gpu.h"
 #include "gpu/fft_gpu_kernels.h"
@@ -34,7 +35,6 @@
 #include <complex.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -122,7 +122,7 @@ static void block_dist(const int n, const int P, const int proc, int *start,
  ******************************************************************************/
 static void cufftmp_check(const cufftResult result, const char *what) {
   if (result != CUFFT_SUCCESS) {
-    fprintf(stderr, "cuFFTMp error %d in %s\n", (int)result, what);
+    fft_log_printf("cuFFTMp error %d in %s\n", (int)result, what);
     cp_assert(0 && "cuFFTMp call failed.");
   }
 }

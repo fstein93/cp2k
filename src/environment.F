@@ -1173,7 +1173,8 @@ CONTAINS
       ! Initialize FFT library with the user's preferred FFT library
       CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, globenv%fft_use_mpi, &
                             globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat, &
-                            use_device_mpi=globenv%fft_device_mpi)
+                            use_device_mpi=globenv%fft_device_mpi, &
+                            output_unit=cp_logger_get_default_unit_nr())
 
       IF (stat /= 0) THEN
          IF (try_fftw) THEN
@@ -1186,7 +1187,8 @@ CONTAINS
             globenv%default_fft_library = FFT_LIBRARY_BACKEND_FFTW
             CALL fft_library_init(globenv%default_fft_library, globenv%fftw_plan_type, globenv%fft_use_mpi, &
                                   globenv%fftw_use_guru_interface, globenv%fftw_wisdom_file_name, stat, &
-                                  use_device_mpi=globenv%fft_device_mpi)
+                                  use_device_mpi=globenv%fft_device_mpi, &
+                                  output_unit=cp_logger_get_default_unit_nr())
          END IF
          IF (stat /= 0) THEN
             CPABORT("FFT library FFTW does not work. No FFT library available.")
