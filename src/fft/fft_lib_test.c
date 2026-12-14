@@ -12,7 +12,7 @@
 #include "../offload/offload_library.h"
 #include "../offload/offload_runtime.h"
 #include "fft_lib.h"
-#include "fft_lib_cufftmp_mpi.h"
+#include "fft_gpu_mpi.h"
 
 #include "../base/cp_assert.h"
 #include <math.h>
@@ -3486,8 +3486,8 @@ static int fft_test_3d_r2c_distributed_device_low(
         offloadMemcpyAsyncHtoD(d_real, h_real,
                                (size_t)n_real * sizeof(double), NULL);
         offloadDeviceSynchronize();
-        fft_cufftmp_mpi_3d_r2c_distributed_device(nb, comm, d_real, d_cplx,
-                                                 NULL);
+        fft_gpu_mpi_3d_r2c_distributed_device(nb, comm, d_real, d_cplx,
+                                              NULL);
         offloadMemcpyAsyncDtoH(h_cplx, d_cplx,
                                (size_t)n_cplx * sizeof(double complex), NULL);
         offloadDeviceSynchronize();
@@ -3554,8 +3554,8 @@ static int fft_test_3d_r2c_distributed_device_low(
         offloadMemcpyAsyncHtoD(d_cplx, h_cplx,
                                (size_t)n_cplx * sizeof(double complex), NULL);
         offloadDeviceSynchronize();
-        fft_cufftmp_mpi_3d_c2r_distributed_device(nb, comm, d_cplx, d_real,
-                                                 NULL);
+        fft_gpu_mpi_3d_c2r_distributed_device(nb, comm, d_cplx, d_real,
+                                              NULL);
         offloadMemcpyAsyncDtoH(h_real, d_real,
                                (size_t)n_real * sizeof(double), NULL);
         offloadDeviceSynchronize();

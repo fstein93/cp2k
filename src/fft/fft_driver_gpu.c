@@ -9,7 +9,7 @@
 #include "../offload/offload_runtime.h"
 #include "fft_driver.h"
 #include "fft_lib.h"
-#include "fft_lib_cufftmp_mpi.h"
+#include "fft_gpu_mpi.h"
 #include "fft_redistribution.h"
 #include "fft_timer.h"
 #include "fft_utils.h"
@@ -744,7 +744,7 @@ ray_fw_c2c_2d_device_d2d(const double complex *grid_rs, bool is_complex,
                          void *fft_stream) {
   const int rs_vol = (int)product3(fft_sizes_rs);
   int l0, l0s, l1, l1s;
-  const int req = fft_cufftmp_mpi_2d_distributed_sizes(
+  const int req = fft_gpu_mpi_2d_distributed_sizes(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       &l0, &l0s, &l1, &l1s);
   fft_gpu_ensure_buffer_size(imax(rs_vol, req));
@@ -778,7 +778,7 @@ ray_fw_c2c_2d_device_d2d(const double complex *grid_rs, bool is_complex,
     din = d1;
     dout = d2;
   }
-  fft_cufftmp_mpi_2d_distributed_device(
+  fft_gpu_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, din, dout, fft_stream);
   return dout;
@@ -793,14 +793,14 @@ ray_bw_c2c_2d_device_d2d(const double complex *dev_in, bool is_complex,
 
   const int rs_vol = (int)product3(fft_sizes_rs);
   int l0, l0s, l1, l1s;
-  const int req = fft_cufftmp_mpi_2d_distributed_sizes(
+  const int req = fft_gpu_mpi_2d_distributed_sizes(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       &l0, &l0s, &l1, &l1s);
   fft_gpu_ensure_buffer_size(imax(rs_vol, req));
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
   double complex *dout = (dev_in == d1) ? d2 : d1;
-  fft_cufftmp_mpi_2d_distributed_device(
+  fft_gpu_mpi_2d_distributed_device(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, dev_in, dout, fft_stream);
   double complex *dtmp = (dout == d1) ? d2 : d1;
@@ -968,7 +968,7 @@ void fft_3d_gpu_fw_blocked_device(
             fft_sizes_rs[0], 2, FFT_STREAM);
         offloadStreamSynchronize((offloadStream_t)fft_stream);
         dout = (dt == d1) ? d2 : d1;
-        fft_cufftmp_mpi_3d_distributed_device(
+        fft_gpu_mpi_3d_distributed_device(
             true,
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], dt, dout, stream);
@@ -998,7 +998,7 @@ void fft_3d_gpu_fw_blocked_device(
           if (npts_gs_local > gs_vol)
             gs_vol = npts_gs_local;
           int l0, l0s, l1, l1s;
-          const int req = fft_cufftmp_mpi_3d_distributed_sizes(
+          const int req = fft_gpu_mpi_3d_distributed_sizes(
               (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
               sub_comm[1], &l0, &l0s, &l1, &l1s);
           fft_gpu_ensure_buffer_size(imax(imax(rs_vol, gs_vol), req));
@@ -1038,14 +1038,14 @@ void fft_3d_gpu_fw_blocked_device(
           dout = (din == d1) ? d2 : d1;
           dfin = (dout == d1) ? d2 : d1;
           if (index_to_cart != NULL) {
-            fft_cufftmp_mpi_3d_distributed_device(
+            fft_gpu_mpi_3d_distributed_device(
                 true,
                 (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
                 sub_comm[1], din, dout, stream);
             reorder_gather_index(dout, grid_gs, index_to_cart, npts_gs_local,
                                  scaling_factor, false, fft_stream);
           } else {
-            fft_cufftmp_mpi_3d_distributed_device(
+            fft_gpu_mpi_3d_distributed_device(
                 true,
                 (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
                 sub_comm[1], din, grid_gs, stream);
@@ -1441,7 +1441,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
         const int rs_vol = (int)product3(fft_sizes_rs);
         const int gs_vol = (int)product3(fft_sizes_gs);
         int l0, l0s, l1, l1s;
-        const int req_r2c = fft_cufftmp_mpi_3d_distributed_sizes_r2c(
+        const int req_r2c = fft_gpu_mpi_3d_distributed_sizes_r2c(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], &l0, &l0s, &l1, &l1s);
         fft_gpu_ensure_buffer_size(
@@ -1449,7 +1449,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
         double complex *d1 = fft_gpu_get_buffer_1();
         double complex *d2 = fft_gpu_get_buffer_2();
 
-        fft_cufftmp_mpi_3d_r2c_distributed_device(
+        fft_gpu_mpi_3d_r2c_distributed_device(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], (const double *)(const void *)grid_rs, d2, stream);
         if (index_to_cart_pos != NULL && index_to_cart_neg != NULL) {
@@ -1888,7 +1888,7 @@ void fft_3d_gpu_bw_blocked_device(
         }
         offloadStreamSynchronize((offloadStream_t)fft_stream);
         dout = (din == d1) ? d2 : d1;
-        fft_cufftmp_mpi_3d_distributed_device(
+        fft_gpu_mpi_3d_distributed_device(
             false,
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], din, dout, stream);
@@ -1921,7 +1921,7 @@ void fft_3d_gpu_bw_blocked_device(
           if (number_of_local_gpts > gs_vol)
             gs_vol = number_of_local_gpts;
           int l0, l0s, l1, l1s;
-          const int req = fft_cufftmp_mpi_3d_distributed_sizes(
+          const int req = fft_gpu_mpi_3d_distributed_sizes(
               (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
               sub_comm[1], &l0, &l0s, &l1, &l1s);
           fft_gpu_ensure_buffer_size(imax(imax(rs_vol, gs_vol), req));
@@ -1942,7 +1942,7 @@ void fft_3d_gpu_bw_blocked_device(
           }
           offloadStreamSynchronize((offloadStream_t)fft_stream);
           dout = (din == d1) ? d2 : d1;
-          fft_cufftmp_mpi_3d_distributed_device(
+          fft_gpu_mpi_3d_distributed_device(
               false,
               (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
               sub_comm[1], din, dout, stream);
@@ -2337,7 +2337,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
         const int gs_vol = (int)product3(fft_sizes_gs);
         const int npos = number_of_positive_points;
         int l0, l0s, l1, l1s;
-        const int req_c2r = fft_cufftmp_mpi_3d_distributed_sizes_r2c(
+        const int req_c2r = fft_gpu_mpi_3d_distributed_sizes_r2c(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], &l0, &l0s, &l1, &l1s);
         fft_gpu_ensure_buffer_size(
@@ -2351,7 +2351,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
             reorder_scatter_pairs_reverse((const double complex *)grid_gs, d1,
                                           (const int (*)[2])index_to_cart_pos,
                                           npos, 1.0, false, fft_stream);
-          fft_cufftmp_mpi_3d_c2r_distributed_device(
+          fft_gpu_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
               sub_comm[0], d1, (double *)grid_rs, stream);
         } else {
@@ -2361,7 +2361,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
                                       fft_sizes_gs[0],
                                       fft_sizes_gs[1] * fft_sizes_gs[2],
                                       fft_sizes_gs[0], 2, FFT_STREAM);
-          fft_cufftmp_mpi_3d_c2r_distributed_device(
+          fft_gpu_mpi_3d_c2r_distributed_device(
               (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
               sub_comm[0], d2, (double *)grid_rs, stream);
         }
@@ -2598,7 +2598,7 @@ static void ray_fw_c2c_2d_device_resident(
         (const double *)dev_in, (double *)dev_other, fft_sizes_rs[1],
         fft_sizes_rs[0], fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
         fft_sizes_rs[0], fft_sizes_rs[2], 2, FFT_STREAM);
-  fft_cufftmp_mpi_2d_distributed_device(
+  fft_gpu_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, dev_other, dev_out, fft_stream);
   fft_stop_timer(fft_timer_handle);
@@ -2625,7 +2625,7 @@ static void ray_fw_r2c_2d_device_resident(
         (const double *)dev_in, (double *)dev_other, fft_sizes_rs[1],
         npts_global[0], fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
         2 * gspace0, fft_sizes_rs[2], 1, FFT_STREAM);
-  fft_cufftmp_mpi_2d_r2c_distributed_device(
+  fft_gpu_mpi_2d_r2c_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       dev_other, dev_out, fft_stream);
   fft_stop_timer(fft_timer_handle);
@@ -2642,7 +2642,7 @@ static void ray_bw_c2c_2d_device_resident(
   const int fft_timer_handle = fft_timer_start("r_bw_c2c_2d_dev_res");
   void *fft_stream = stream;
 
-  fft_cufftmp_mpi_2d_distributed_device(
+  fft_gpu_mpi_2d_distributed_device(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, dev_in, dev_other, fft_stream);
   if (fft_sizes_rs[2] == 1)
@@ -2669,7 +2669,7 @@ static void ray_bw_c2r_2d_device_resident(
   void *fft_stream = stream;
 
   const int gspace0 = npts_global_gspace[0];
-  fft_cufftmp_mpi_2d_c2r_distributed_device(
+  fft_gpu_mpi_2d_c2r_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       dev_in, dev_other, fft_stream);
   if (fft_sizes_rs[2] == 1)
@@ -2895,7 +2895,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
       void *fft_stream = stream;
       const int rs_vol = product3(fft_sizes_rs);
       int l0, l0s, l1, l1s;
-      const int req = fft_cufftmp_mpi_2d_distributed_sizes(
+      const int req = fft_gpu_mpi_2d_distributed_sizes(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
       fft_gpu_ensure_buffer_size(imax(rs_vol, req));
@@ -2961,7 +2961,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
       void *fft_stream = stream;
       const int rs_vol = product3(fft_sizes_rs);
       int l0, l0s, l1, l1s;
-      const int req = fft_cufftmp_mpi_2d_distributed_sizes(
+      const int req = fft_gpu_mpi_2d_distributed_sizes(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
       fft_gpu_ensure_buffer_size(imax(rs_vol, req));
@@ -3301,7 +3301,7 @@ void fft_3d_gpu_fw_r2c_ray_device(
       const int rs_vol = product3(fft_sizes_rs);
       const int gspace0 = npts_global_gspace[0];
       int l0, l0s, l1, l1s;
-      const int req = fft_cufftmp_mpi_2d_distributed_sizes_r2c(
+      const int req = fft_gpu_mpi_2d_distributed_sizes_r2c(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
       long long dst_extent;
@@ -3387,7 +3387,7 @@ void fft_3d_gpu_fw_r2c_ray_device(
       const int rs_vol = product3(fft_sizes_rs);
       const int gspace0 = npts_global_gspace[0];
       int l0, l0s, l1, l1s;
-      const int req = fft_cufftmp_mpi_2d_distributed_sizes_r2c(
+      const int req = fft_gpu_mpi_2d_distributed_sizes_r2c(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
       long long dst_extent;
@@ -3749,7 +3749,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
       void *fft_stream = stream;
       const int rs_vol = product3(fft_sizes_rs);
       int l0, l0s, l1, l1s;
-      const int req = fft_cufftmp_mpi_2d_distributed_sizes(
+      const int req = fft_gpu_mpi_2d_distributed_sizes(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
       fft_gpu_ensure_buffer_size(imax(rs_vol, req));
@@ -3827,7 +3827,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
       void *fft_stream = stream;
       const int rs_vol = product3(fft_sizes_rs);
       int l0, l0s, l1, l1s;
-      const int req = fft_cufftmp_mpi_2d_distributed_sizes(
+      const int req = fft_gpu_mpi_2d_distributed_sizes(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
       fft_gpu_ensure_buffer_size(imax(rs_vol, req));
@@ -4183,7 +4183,7 @@ void fft_3d_gpu_bw_c2r_ray_device(
       const int rs_vol = product3(fft_sizes_rs);
       const int gspace0 = npts_global_gspace[0];
       int l0, l0s, l1, l1s;
-      const int req = fft_cufftmp_mpi_2d_distributed_sizes_r2c(
+      const int req = fft_gpu_mpi_2d_distributed_sizes_r2c(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
       long long src_extent;
@@ -4281,7 +4281,7 @@ void fft_3d_gpu_bw_c2r_ray_device(
       const int rs_vol = product3(fft_sizes_rs);
       const int gspace0 = npts_global_gspace[0];
       int l0, l0s, l1, l1s;
-      const int req = fft_cufftmp_mpi_2d_distributed_sizes_r2c(
+      const int req = fft_gpu_mpi_2d_distributed_sizes_r2c(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
       long long src_extent;

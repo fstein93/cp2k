@@ -8,7 +8,7 @@
 #include "../../mpiwrap/cp_mpi.h"
 #include "../../offload/offload_runtime.h"
 #include "../fft_key.h"
-#include "../fft_lib_cufftmp_mpi.h"
+#include "../fft_gpu_mpi.h"
 #include "../fft_utils.h"
 
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
@@ -183,7 +183,7 @@ int fft_gpu_init(const bool use_mpi) {
   // requested (analogous to FFTW-MPI); initialize it here so the GPU driver
   // can use its device entry points without a separate init step.
   if (use_mpi) {
-    if (fft_cufftmp_mpi_init_lib() != 0) {
+    if (fft_gpu_mpi_init_lib() != 0) {
       return 1;
     }
     cufftmp_initialized = true;
@@ -227,7 +227,7 @@ void fft_gpu_finalize(void) {
   offload_activate_chosen_device();
 #if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel)
   if (cufftmp_initialized) {
-    fft_cufftmp_mpi_finalize_lib();
+    fft_gpu_mpi_finalize_lib();
     cufftmp_initialized = false;
   }
 #endif

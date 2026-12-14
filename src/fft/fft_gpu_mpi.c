@@ -25,7 +25,7 @@
  * (last) axis.
  */
 
-#include "fft_lib_rocfftmp_mpi.h"
+#include "fft_gpu_mpi.h"
 
 #include "../base/cp_assert.h"
 #include "../mpiwrap/cp_mpi.h"
@@ -40,7 +40,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(__ROCFFTMP) && defined(__parallel)
+#if defined(__ROCFFTMP) && defined(__parallel) && !defined(__CUFFTMP)
 
 #include <hip/hip_runtime.h>
 #include <rocfft/rocfft.h>
@@ -185,21 +185,47 @@ static void rocfftmp_check_hip(const hipError_t result, const char *what) {
 }
 
 /*******************************************************************************
- * \brief Fill the input/output brick boxes for the transposed pencil layout.
+ * \brief Grow a cached device buffer to at least the given size in bytes.
+ ******************************************************************************/
+static void rocfftmp_ensure_buffer(void **buffer, size_t *buffer_bytes,
+                                   const size_t bytes) {
+  if (*buffer_bytes >= bytes)
+    return;
+  if (*buffer != NULL)
+    hipFree(*buffer);
+  rocfftmp_check_hip(hipMalloc(buffer, bytes), "hipMalloc");
+  *buffer_bytes = bytes;
+}
+
+/*******************************************************************************
+ * \brief Brick layout of a distributed transform in rocFFT ordering.
  *
  * The boxes are given in rocFFT's column-major order (fastest axis first) and
- * include the batch dimension.
+ * include the batch dimension.  "Consumed" is the buffer this transform
+ * reads, "produced" is what it writes.
  ******************************************************************************/
-static void rocfftmp_compute_boxes(
-    const int proc, const int P, const int npts_global[3],
-    const rocfftmp_type type, const bool direction, size_t in_lower[4],
-    size_t in_upper[4], size_t in_stride[4], size_t out_lower[4],
-    size_t out_upper[4], size_t out_stride[4], size_t *dim_with_batch,
-    int *rank_out, int *local0_out, int *local1_out, size_t *consumed_elems,
-    size_t *produced_elems, bool *consumed_is_output) {
+typedef struct {
+  size_t in_lower[4], in_upper[4], in_stride[4];
+  size_t out_lower[4], out_upper[4], out_stride[4];
+  size_t dim_with_batch;
+  int rank;
+  int local0, local1;
+  size_t consumed_elems;
+  size_t produced_elems;
+  bool consumed_is_output;
+} rocfftmp_layout;
+
+/*******************************************************************************
+ * \brief Fill the layout of the transposed pencil decomposition.
+ ******************************************************************************/
+static void rocfftmp_compute_layout(const int proc, const int P,
+                                    const int npts_global[3],
+                                    const rocfftmp_type type,
+                                    const bool direction,
+                                    rocfftmp_layout *layout) {
   const int rank = (npts_global[2] > 0) ? 3 : 2;
-  *rank_out = rank;
-  *dim_with_batch = (size_t)rank + 1;
+  layout->rank = rank;
+  layout->dim_with_batch = (size_t)rank + 1;
 
   int local0_start, local0, local1_start, local1;
   block_dist(npts_global[0], P, proc, &local0_start, &local0);
@@ -218,42 +244,42 @@ static void rocfftmp_compute_boxes(
     out_elems = (size_t)n0 * local1 * (size_t)seg;
 
     /* Input brick: distributed along CP2K axis 0 (rocFFT dim 2). */
-    in_lower[0] = 0;
-    in_lower[1] = 0;
-    in_lower[2] = (size_t)local0_start;
-    in_lower[3] = 0;
-    in_upper[0] = (size_t)n2;
-    in_upper[1] = (size_t)n1;
-    in_upper[2] = (size_t)(local0_start + local0);
-    in_upper[3] = 1;
-    in_stride[0] = 1;
-    in_stride[1] = (size_t)n2;
-    in_stride[2] = (size_t)n1 * (size_t)n2;
-    in_stride[3] = in_elems;
+    layout->in_lower[0] = 0;
+    layout->in_lower[1] = 0;
+    layout->in_lower[2] = (size_t)local0_start;
+    layout->in_lower[3] = 0;
+    layout->in_upper[0] = (size_t)n2;
+    layout->in_upper[1] = (size_t)n1;
+    layout->in_upper[2] = (size_t)(local0_start + local0);
+    layout->in_upper[3] = 1;
+    layout->in_stride[0] = 1;
+    layout->in_stride[1] = (size_t)n2;
+    layout->in_stride[2] = (size_t)n1 * (size_t)n2;
+    layout->in_stride[3] = in_elems;
 
     /* Output brick: distributed along CP2K axis 1 (rocFFT dim 1). */
-    out_lower[0] = 0;
-    out_lower[1] = (size_t)local1_start;
-    out_lower[2] = 0;
-    out_lower[3] = 0;
-    out_upper[0] = (size_t)seg;
-    out_upper[1] = (size_t)(local1_start + local1);
-    out_upper[2] = (size_t)n0;
-    out_upper[3] = 1;
+    layout->out_lower[0] = 0;
+    layout->out_lower[1] = (size_t)local1_start;
+    layout->out_lower[2] = 0;
+    layout->out_lower[3] = 0;
+    layout->out_upper[0] = (size_t)seg;
+    layout->out_upper[1] = (size_t)(local1_start + local1);
+    layout->out_upper[2] = (size_t)n0;
+    layout->out_upper[3] = 1;
     if (type == ROCFFTMP_C2C) {
       /* Store the distributed axis (CP2K axis 1) contiguously:
        * layout [n0][seg][local1].  rocFFT otherwise chooses a final
        * Stockham kernel with a huge stride along the non-contiguous axis,
        * which is very slow on large grids. */
-      out_stride[0] = (size_t)local1;
-      out_stride[1] = 1;
-      out_stride[2] = (size_t)seg * (size_t)local1;
+      layout->out_stride[0] = (size_t)local1;
+      layout->out_stride[1] = 1;
+      layout->out_stride[2] = (size_t)seg * (size_t)local1;
     } else {
-      out_stride[0] = 1;
-      out_stride[1] = (size_t)seg;
-      out_stride[2] = (size_t)seg * (size_t)local1;
+      layout->out_stride[0] = 1;
+      layout->out_stride[1] = (size_t)seg;
+      layout->out_stride[2] = (size_t)seg * (size_t)local1;
     }
-    out_stride[3] = out_elems;
+    layout->out_stride[3] = out_elems;
   } else {
     const int n0 = npts_global[0];
     const int n1 = npts_global[1];
@@ -264,52 +290,52 @@ static void rocfftmp_compute_boxes(
     out_elems = (size_t)n0 * local1;
 
     /* Input brick: distributed along CP2K axis 0 (rocFFT dim 1). */
-    in_lower[0] = 0;
-    in_lower[1] = (size_t)local0_start;
-    in_lower[2] = 0;
-    in_upper[0] = (size_t)n1;
-    in_upper[1] = (size_t)(local0_start + local0);
-    in_upper[2] = 1;
-    in_stride[0] = 1;
-    in_stride[1] = (size_t)n1;
-    in_stride[2] = in_elems;
+    layout->in_lower[0] = 0;
+    layout->in_lower[1] = (size_t)local0_start;
+    layout->in_lower[2] = 0;
+    layout->in_upper[0] = (size_t)n1;
+    layout->in_upper[1] = (size_t)(local0_start + local0);
+    layout->in_upper[2] = 1;
+    layout->in_stride[0] = 1;
+    layout->in_stride[1] = (size_t)n1;
+    layout->in_stride[2] = in_elems;
 
     /* Output brick: distributed along CP2K axis 1 (rocFFT dim 0). */
-    out_lower[0] = (size_t)local1_start;
-    out_lower[1] = 0;
-    out_lower[2] = 0;
-    out_upper[0] = (size_t)(local1_start + local1);
-    out_upper[1] = (size_t)n0;
-    out_upper[2] = 1;
-    out_stride[0] = 1;
-    out_stride[1] = (size_t)local1;
-    out_stride[2] = out_elems;
+    layout->out_lower[0] = (size_t)local1_start;
+    layout->out_lower[1] = 0;
+    layout->out_lower[2] = 0;
+    layout->out_upper[0] = (size_t)(local1_start + local1);
+    layout->out_upper[1] = (size_t)n0;
+    layout->out_upper[2] = 1;
+    layout->out_stride[0] = 1;
+    layout->out_stride[1] = (size_t)local1;
+    layout->out_stride[2] = out_elems;
   }
 
   (void)direction;
-  *local0_out = local0;
-  *local1_out = local1;
+  layout->local0 = local0;
+  layout->local1 = local1;
 
   /* "consumed" is the buffer this transform reads, "produced" is what it
    * writes.  For R2C the input is real, for C2R the input is complex. */
   if (type == ROCFFTMP_C2C) {
     if (direction) {
-      *consumed_elems = in_elems;
-      *produced_elems = out_elems;
-      *consumed_is_output = false;
+      layout->consumed_elems = in_elems;
+      layout->produced_elems = out_elems;
+      layout->consumed_is_output = false;
     } else {
-      *consumed_elems = out_elems;
-      *produced_elems = in_elems;
-      *consumed_is_output = true;
+      layout->consumed_elems = out_elems;
+      layout->produced_elems = in_elems;
+      layout->consumed_is_output = true;
     }
   } else if (type == ROCFFTMP_R2C) {
-    *consumed_elems = in_elems;  /* real */
-    *produced_elems = out_elems; /* complex */
-    *consumed_is_output = false;
+    layout->consumed_elems = in_elems;  /* real */
+    layout->produced_elems = out_elems; /* complex */
+    layout->consumed_is_output = false;
   } else {
-    *consumed_elems = out_elems; /* complex */
-    *produced_elems = in_elems;  /* real */
-    *consumed_is_output = true;
+    layout->consumed_elems = out_elems; /* complex */
+    layout->produced_elems = in_elems;  /* real */
+    layout->consumed_is_output = true;
   }
 }
 
@@ -413,14 +439,14 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
   if (!active)
     return e;
 
-  size_t in_lower[4], in_upper[4], in_stride[4];
-  size_t out_lower[4], out_upper[4], out_stride[4];
-  size_t dim_with_batch = 0;
-  rocfftmp_compute_boxes(proc, P_eff, npts_global, type, direction, in_lower,
-                         in_upper, in_stride, out_lower, out_upper,
-                         out_stride, &dim_with_batch, &e->rank, &e->l0,
-                         &e->l1, &e->consumed_elems, &e->produced_elems,
-                         &e->consumed_is_output);
+  rocfftmp_layout layout;
+  rocfftmp_compute_layout(proc, P_eff, npts_global, type, direction, &layout);
+  e->rank = layout.rank;
+  e->l0 = layout.local0;
+  e->l1 = layout.local1;
+  e->consumed_elems = layout.consumed_elems;
+  e->produced_elems = layout.produced_elems;
+  e->consumed_is_output = layout.consumed_is_output;
   e->fast_c2c_layout = (e->rank == 3 && type == ROCFFTMP_C2C);
   e->n0 = npts_global[0];
   e->n1 = npts_global[1];
@@ -481,22 +507,28 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
 
   /* Whichever layout this transform consumes is the input field; the other
    * one is the output field. */
-  const size_t *cons_lower = e->consumed_is_output ? out_lower : in_lower;
-  const size_t *cons_upper = e->consumed_is_output ? out_upper : in_upper;
-  const size_t *cons_stride = e->consumed_is_output ? out_stride : in_stride;
-  const size_t *prod_lower = e->consumed_is_output ? in_lower : out_lower;
-  const size_t *prod_upper = e->consumed_is_output ? in_upper : out_upper;
-  const size_t *prod_stride = e->consumed_is_output ? in_stride : out_stride;
+  const size_t *cons_lower =
+      e->consumed_is_output ? layout.out_lower : layout.in_lower;
+  const size_t *cons_upper =
+      e->consumed_is_output ? layout.out_upper : layout.in_upper;
+  const size_t *cons_stride =
+      e->consumed_is_output ? layout.out_stride : layout.in_stride;
+  const size_t *prod_lower =
+      e->consumed_is_output ? layout.in_lower : layout.out_lower;
+  const size_t *prod_upper =
+      e->consumed_is_output ? layout.in_upper : layout.out_upper;
+  const size_t *prod_stride =
+      e->consumed_is_output ? layout.in_stride : layout.out_stride;
 
   rocfft_field infield = NULL, outfield = NULL;
   rocfft_brick inbrick = NULL, outbrick = NULL;
   rocfftmp_check(rocfft_field_create(&infield), "rocfft_field_create");
   rocfftmp_check(rocfft_field_create(&outfield), "rocfft_field_create");
   rocfftmp_check(rocfft_brick_create(&inbrick, cons_lower, cons_upper,
-                                     cons_stride, dim_with_batch, dev),
+                                     cons_stride, layout.dim_with_batch, dev),
                  "rocfft_brick_create");
   rocfftmp_check(rocfft_brick_create(&outbrick, prod_lower, prod_upper,
-                                     prod_stride, dim_with_batch, dev),
+                                     prod_stride, layout.dim_with_batch, dev),
                  "rocfft_brick_create");
   rocfftmp_check(rocfft_field_add_brick(infield, inbrick),
                  "rocfft_field_add_brick");
@@ -649,18 +681,8 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
       e->consumed_elems * ((type == ROCFFTMP_R2C) ? 1u : 2u) * sizeof(double);
   const size_t out_bytes =
       e->produced_elems * ((type == ROCFFTMP_C2R) ? 1u : 2u) * sizeof(double);
-  if (e->dev_in_bytes < in_bytes) {
-    if (e->dev_in != NULL)
-      hipFree(e->dev_in);
-    rocfftmp_check_hip(hipMalloc(&e->dev_in, in_bytes), "hipMalloc");
-    e->dev_in_bytes = in_bytes;
-  }
-  if (e->dev_out_bytes < out_bytes) {
-    if (e->dev_out != NULL)
-      hipFree(e->dev_out);
-    rocfftmp_check_hip(hipMalloc(&e->dev_out, out_bytes), "hipMalloc");
-    e->dev_out_bytes = out_bytes;
-  }
+  rocfftmp_ensure_buffer(&e->dev_in, &e->dev_in_bytes, in_bytes);
+  rocfftmp_ensure_buffer(&e->dev_out, &e->dev_out_bytes, out_bytes);
 
   for (int b = 0; b < number_of_ffts; b++) {
     if (consumed_dim1) {
@@ -761,7 +783,7 @@ static int rocfftmp_sizes_impl(const int rank, const int npts_global[3],
  * \brief Initialize the rocFFT distributed FFT backend.
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_init_lib(void) {
+int fft_gpu_mpi_init_lib(void) {
   int devices = 0;
   if (hipGetDeviceCount(&devices) != hipSuccess || devices < 1)
     return 1;
@@ -776,7 +798,7 @@ int fft_rocfftmp_mpi_init_lib(void) {
 /*******************************************************************************
  * \brief Finalize the rocFFT distributed FFT backend and release all plans.
  ******************************************************************************/
-void fft_rocfftmp_mpi_finalize_lib(void) {
+void fft_gpu_mpi_finalize_lib(void) {
   for (int i = 0; i < ROCFFTMP_CACHE_SIZE; i++) {
     if (plan_cache[i].used)
       rocfftmp_free_entry(&plan_cache[i]);
@@ -794,7 +816,7 @@ void fft_rocfftmp_mpi_finalize_lib(void) {
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_2d_distributed(
+void fft_gpu_mpi_register_2d_distributed(
     const bool direction, const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, double complex *restrict grid_in,
     double complex *restrict grid_out) {
@@ -813,7 +835,7 @@ void fft_rocfftmp_mpi_register_2d_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_2d_r2c_distributed(
+void fft_gpu_mpi_register_2d_r2c_distributed(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, double *restrict grid_in,
     double complex *restrict grid_out) {
@@ -832,7 +854,7 @@ void fft_rocfftmp_mpi_register_2d_r2c_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_2d_c2r_distributed(
+void fft_gpu_mpi_register_2d_c2r_distributed(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, double complex *restrict grid_in,
     double *restrict grid_out) {
@@ -851,7 +873,7 @@ void fft_rocfftmp_mpi_register_2d_c2r_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_3d_distributed(
+void fft_gpu_mpi_register_3d_distributed(
     const bool direction, const int npts_global[3], const cp_mpi_comm_t comm,
     double complex *restrict grid_in, double complex *restrict grid_out) {
   (void)grid_in;
@@ -866,7 +888,7 @@ void fft_rocfftmp_mpi_register_3d_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_3d_r2c_distributed(
+void fft_gpu_mpi_register_3d_r2c_distributed(
     const int npts_global[3], const cp_mpi_comm_t comm,
     double *restrict grid_in, double complex *restrict grid_out) {
   (void)grid_in;
@@ -881,7 +903,7 @@ void fft_rocfftmp_mpi_register_3d_r2c_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_3d_c2r_distributed(
+void fft_gpu_mpi_register_3d_c2r_distributed(
     const int npts_global[3], const cp_mpi_comm_t comm,
     double complex *restrict grid_in, double *restrict grid_out) {
   (void)grid_in;
@@ -898,12 +920,12 @@ void fft_rocfftmp_mpi_register_3d_c2r_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_distributed(const bool direction,
-                                     const int npts_global[2],
-                                     const int number_of_ffts,
-                                     const cp_mpi_comm_t comm,
-                                     double complex *restrict grid_in,
-                                     double complex *restrict grid_out) {
+void fft_gpu_mpi_2d_distributed(const bool direction,
+                                const int npts_global[2],
+                                const int number_of_ffts,
+                                const cp_mpi_comm_t comm,
+                                double complex *restrict grid_in,
+                                double complex *restrict grid_out) {
   rocfftmp_execute(2, (const int[3]){npts_global[0], npts_global[1], 0},
                    ROCFFTMP_C2C, direction, number_of_ffts, comm, grid_in,
                    grid_out);
@@ -917,11 +939,11 @@ void fft_rocfftmp_mpi_2d_distributed(const bool direction,
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_r2c_distributed(const int npts_global[2],
-                                         const int number_of_ffts,
-                                         const cp_mpi_comm_t comm,
-                                         double *restrict grid_in,
-                                         double complex *restrict grid_out) {
+void fft_gpu_mpi_2d_r2c_distributed(const int npts_global[2],
+                                    const int number_of_ffts,
+                                    const cp_mpi_comm_t comm,
+                                    double *restrict grid_in,
+                                    double complex *restrict grid_out) {
   rocfftmp_execute(2, (const int[3]){npts_global[0], npts_global[1], 0},
                    ROCFFTMP_R2C, true, number_of_ffts, comm, grid_in,
                    grid_out);
@@ -935,11 +957,11 @@ void fft_rocfftmp_mpi_2d_r2c_distributed(const int npts_global[2],
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_c2r_distributed(const int npts_global[2],
-                                         const int number_of_ffts,
-                                         const cp_mpi_comm_t comm,
-                                         double complex *restrict grid_in,
-                                         double *restrict grid_out) {
+void fft_gpu_mpi_2d_c2r_distributed(const int npts_global[2],
+                                    const int number_of_ffts,
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double *restrict grid_out) {
   rocfftmp_execute(2, (const int[3]){npts_global[0], npts_global[1], 0},
                    ROCFFTMP_C2R, false, number_of_ffts, comm, grid_in,
                    grid_out);
@@ -996,6 +1018,176 @@ static void build_map_dim1(int *map, const int n0, const int l1,
 }
 
 /*******************************************************************************
+ * \brief Ensure the 2D device index maps are built and uploaded.
+ ******************************************************************************/
+static void rocfftmp_ensure_maps(rocfftmp_plan_entry *e,
+                                 const int number_of_ffts,
+                                 const bool consumed_dim1,
+                                 const bool produced_dim1,
+                                 const size_t in_elems,
+                                 const size_t out_elems,
+                                 const size_t max_elems) {
+  if (e->dev_map_elems < max_elems) {
+    if (e->dev_map != NULL)
+      hipFree(e->dev_map);
+    rocfftmp_check_hip(hipMalloc((void **)&e->dev_map,
+                                 2 * max_elems * sizeof(int)),
+                       "hipMalloc");
+    e->dev_map_elems = max_elems;
+    e->maps_uploaded = false;
+  }
+  int *dev_map_in = e->dev_map;
+  int *dev_map_out = e->dev_map + max_elems;
+  if (!e->maps_uploaded || e->map_number_of_ffts != number_of_ffts) {
+    /* The per-batch maps only differ by a constant offset, so build them once
+     * (batch 0) and add the batch index inside the gather/scatter kernels. */
+    int *map = (int *)malloc(max_elems * sizeof(int));
+    cp_assert(map != NULL);
+    if (consumed_dim1) {
+      build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
+                     number_of_ffts, false);
+    } else {
+      build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
+                     number_of_ffts, false);
+    }
+    rocfftmp_check_hip(hipMemcpy(dev_map_in, map, in_elems * sizeof(int),
+                                 hipMemcpyHostToDevice),
+                       "hipMemcpy (map in)");
+
+    if (produced_dim1) {
+      build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
+                     number_of_ffts, false);
+    } else {
+      build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
+                     number_of_ffts, false);
+    }
+    rocfftmp_check_hip(hipMemcpy(dev_map_out, map, out_elems * sizeof(int),
+                                 hipMemcpyHostToDevice),
+                       "hipMemcpy (map out)");
+    free(map);
+    e->map_number_of_ffts = number_of_ffts;
+    e->maps_uploaded = true;
+  }
+}
+
+/*******************************************************************************
+ * \brief Copy the consumed device buffer into rocFFT's brick layout.
+ ******************************************************************************/
+static void rocfftmp_pack_device_input(rocfftmp_plan_entry *e,
+                                       const int npts_global[3],
+                                       const bool dim3,
+                                       const bool consumed_dim1,
+                                       const bool consumed_direct,
+                                       const int consumed_ed,
+                                       const int *dev_map_in,
+                                       const size_t in_elems,
+                                       const int batch,
+                                       const void *dev_in,
+                                       const hipStream_t s) {
+  if (dim3) {
+    if (consumed_direct) {
+      /* already in the layout rocFFT expects */
+    } else if (consumed_dim1) {
+      cp_assert(consumed_ed == 2);
+      if (e->fast_c2c_layout) {
+        /* Host layout [l1][n0][seg] -> rocFFT layout [n0][seg][l1]. */
+        const int64_t ac = (int64_t)e->n0 * (int64_t)e->seg_out;
+        fft_gpu_launch_transpose_2d((const double *)dev_in,
+                                    (double *)e->dev_in, (int)ac, e->l1, ac,
+                                    e->l1, 2, s);
+      } else {
+        fft_gpu_launch_packed_block_transpose(
+            (const double *)dev_in, (double *)e->dev_in, e->n0, e->l1,
+            e->seg_out, e->host_last_out, e->seg_out, 0, s);
+      }
+    } else if (e->type == ROCFFTMP_R2C) {
+      /* The distributed-FFT driver hands us the real-space grid in CP2K
+       * (x,y,z) order with the distributed axis (z) last, whereas rocFFT
+       * expects the transposed (z,y,x) brick with x contiguous.  The C2C
+       * path is already transposed by the caller, but the real forward
+       * transform is not, so permute the axes here just like cuFFTMp. */
+      const int nx = npts_global[2];
+      const int ny = npts_global[1];
+      fft_gpu_launch_transpose_xyz2zyx(
+          (const double *)dev_in, (double *)e->dev_in, nx, ny, e->l0, ny,
+          e->l0, ny, nx, 1, s);
+    } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
+      const size_t esize = (size_t)consumed_ed * sizeof(double);
+      rocfftmp_check_hip(
+          hipMemcpy2DAsync(e->dev_in, (size_t)e->seg_in * esize, dev_in,
+                           (size_t)e->host_last_in * esize,
+                           (size_t)e->seg_in * esize,
+                           (size_t)e->l0 * (size_t)e->n1,
+                           hipMemcpyDeviceToDevice, s),
+          "hipMemcpy2DAsync (in)");
+    }
+  } else {
+    fft_gpu_launch_gather_index_ed((const double *)dev_in,
+                                   (double *)e->dev_in, dev_map_in,
+                                   (int)in_elems, 1.0, false, consumed_ed,
+                                   batch, s);
+  }
+}
+
+/*******************************************************************************
+ * \brief Copy the produced buffer from rocFFT's brick layout back to
+ *        the caller's device buffer.
+ ******************************************************************************/
+static void rocfftmp_unpack_device_output(rocfftmp_plan_entry *e,
+                                          const int npts_global[3],
+                                          const bool dim3,
+                                          const bool produced_dim1,
+                                          const bool produced_direct,
+                                          const int produced_ed,
+                                          const int *dev_map_out,
+                                          const size_t out_elems,
+                                          const int batch,
+                                          void *dev_out,
+                                          const hipStream_t s) {
+  if (dim3) {
+    if (produced_direct) {
+      /* rocFFT wrote directly into the caller's buffer */
+    } else if (produced_dim1) {
+      cp_assert(produced_ed == 2);
+      if (e->fast_c2c_layout) {
+        /* rocFFT layout [n0][seg][l1] -> host layout [l1][n0][seg]. */
+        const int64_t ac = (int64_t)e->n0 * (int64_t)e->seg_out;
+        fft_gpu_launch_transpose_2d((const double *)e->dev_out,
+                                    (double *)dev_out, e->l1, (int)ac,
+                                    e->l1, ac, 2, s);
+      } else {
+        fft_gpu_launch_packed_block_transpose(
+            (const double *)e->dev_out, (double *)dev_out, e->n0, e->l1,
+            e->seg_out, e->seg_out, e->host_last_out, 1, s);
+      }
+    } else if (e->type == ROCFFTMP_C2R) {
+      /* Inverse of the real forward input permutation: rocFFT produces the
+       * transposed (z,y,x) brick with x contiguous, while the driver
+       * expects CP2K (x,y,z) order with the distributed z axis last. */
+      const int nx = npts_global[2];
+      const int ny = npts_global[1];
+      fft_gpu_launch_transpose_xyz2zyx(
+          (const double *)e->dev_out, (double *)dev_out, e->l0, ny, nx, ny,
+          nx, ny, e->l0, 1, s);
+    } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
+      const size_t esize = (size_t)produced_ed * sizeof(double);
+      rocfftmp_check_hip(
+          hipMemcpy2DAsync(dev_out, (size_t)e->host_last_in * esize,
+                           e->dev_out, (size_t)e->seg_in * esize,
+                           (size_t)e->seg_in * esize,
+                           (size_t)e->l0 * (size_t)e->n1,
+                           hipMemcpyDeviceToDevice, s),
+          "hipMemcpy2DAsync (out)");
+    }
+  } else {
+    fft_gpu_launch_scatter_index_ed((const double *)e->dev_out,
+                                    (double *)dev_out, dev_map_out,
+                                    (int)out_elems, 1.0, false, produced_ed,
+                                    batch, s);
+  }
+}
+
+/*******************************************************************************
  * \brief Execute a (possibly batched, possibly R2C/C2R) distributed FFT
  *        directly on device buffers.
  ******************************************************************************/
@@ -1026,18 +1218,8 @@ static void rocfftmp_execute_device(const int rank, const int npts_global[3],
   const size_t out_elems = e->produced_elems;
   const size_t max_elems = in_elems > out_elems ? in_elems : out_elems;
 
-  if (e->dev_in_bytes < in_bytes) {
-    if (e->dev_in != NULL)
-      hipFree(e->dev_in);
-    rocfftmp_check_hip(hipMalloc(&e->dev_in, in_bytes), "hipMalloc");
-    e->dev_in_bytes = in_bytes;
-  }
-  if (e->dev_out_bytes < out_bytes) {
-    if (e->dev_out != NULL)
-      hipFree(e->dev_out);
-    rocfftmp_check_hip(hipMalloc(&e->dev_out, out_bytes), "hipMalloc");
-    e->dev_out_bytes = out_bytes;
-  }
+  rocfftmp_ensure_buffer(&e->dev_in, &e->dev_in_bytes, in_bytes);
+  rocfftmp_ensure_buffer(&e->dev_out, &e->dev_out_bytes, out_bytes);
   const bool consumed_dim1 = e->consumed_is_output;
   const bool produced_dim1 = !e->consumed_is_output;
   const bool dim3 = (e->rank == 3);
@@ -1054,47 +1236,10 @@ static void rocfftmp_execute_device(const int rank, const int npts_global[3],
   int *dev_map_out = e->dev_map + max_elems;
 
   if (!dim3) {
-    if (e->dev_map_elems < max_elems) {
-      if (e->dev_map != NULL)
-        hipFree(e->dev_map);
-      rocfftmp_check_hip(hipMalloc((void **)&e->dev_map,
-                                   2 * max_elems * sizeof(int)),
-                         "hipMalloc");
-      e->dev_map_elems = max_elems;
-      e->maps_uploaded = false;
-    }
+    rocfftmp_ensure_maps(e, number_of_ffts, consumed_dim1, produced_dim1,
+                         in_elems, out_elems, max_elems);
     dev_map_in = e->dev_map;
     dev_map_out = e->dev_map + max_elems;
-    if (!e->maps_uploaded || e->map_number_of_ffts != number_of_ffts) {
-      /* The per-batch maps only differ by a constant offset, so build them once
-       * (batch 0) and add the batch index inside the gather/scatter kernels. */
-      int *map = (int *)malloc(max_elems * sizeof(int));
-      cp_assert(map != NULL);
-      if (consumed_dim1) {
-        build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
-                       number_of_ffts, dim3);
-      } else {
-        build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
-                       number_of_ffts, dim3);
-      }
-      rocfftmp_check_hip(hipMemcpy(dev_map_in, map, in_elems * sizeof(int),
-                                   hipMemcpyHostToDevice),
-                         "hipMemcpy (map in)");
-
-      if (produced_dim1) {
-        build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
-                       number_of_ffts, dim3);
-      } else {
-        build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
-                       number_of_ffts, dim3);
-      }
-      rocfftmp_check_hip(hipMemcpy(dev_map_out, map, out_elems * sizeof(int),
-                                   hipMemcpyHostToDevice),
-                         "hipMemcpy (map out)");
-      free(map);
-      e->map_number_of_ffts = number_of_ffts;
-      e->maps_uploaded = true;
-    }
   }
 
   rocfftmp_check(
@@ -1102,96 +1247,18 @@ static void rocfftmp_execute_device(const int rank, const int npts_global[3],
       "rocfft_execution_info_set_stream");
 
   for (int b = 0; b < number_of_ffts; b++) {
-    if (dim3) {
-      if (consumed_direct) {
-        /* already in the layout rocFFT expects */
-      } else if (consumed_dim1) {
-        cp_assert(consumed_ed == 2);
-        if (e->fast_c2c_layout) {
-          /* Host layout [l1][n0][seg] -> rocFFT layout [n0][seg][l1]. */
-          const int64_t ac = (int64_t)e->n0 * (int64_t)e->seg_out;
-          fft_gpu_launch_transpose_2d((const double *)dev_in,
-                                      (double *)e->dev_in, (int)ac, e->l1, ac,
-                                      e->l1, 2, s);
-        } else {
-          fft_gpu_launch_packed_block_transpose(
-              (const double *)dev_in, (double *)e->dev_in, e->n0, e->l1,
-              e->seg_out, e->host_last_out, e->seg_out, 0, s);
-        }
-      } else if (e->type == ROCFFTMP_R2C) {
-        /* The distributed-FFT driver hands us the real-space grid in CP2K
-         * (x,y,z) order with the distributed axis (z) last, whereas rocFFT
-         * expects the transposed (z,y,x) brick with x contiguous.  The C2C
-         * path is already transposed by the caller, but the real forward
-         * transform is not, so permute the axes here just like cuFFTMp. */
-        const int nx = npts_global[2];
-        const int ny = npts_global[1];
-        fft_gpu_launch_transpose_xyz2zyx(
-            (const double *)dev_in, (double *)e->dev_in, nx, ny, e->l0, ny,
-            e->l0, ny, nx, 1, s);
-      } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
-        const size_t esize = (size_t)consumed_ed * sizeof(double);
-        rocfftmp_check_hip(
-            hipMemcpy2DAsync(e->dev_in, (size_t)e->seg_in * esize, dev_in,
-                             (size_t)e->host_last_in * esize,
-                             (size_t)e->seg_in * esize,
-                             (size_t)e->l0 * (size_t)e->n1,
-                             hipMemcpyDeviceToDevice, s),
-            "hipMemcpy2DAsync (in)");
-      }
-    } else {
-      fft_gpu_launch_gather_index_ed((const double *)dev_in,
-                                     (double *)e->dev_in, dev_map_in,
-                                     (int)in_elems, 1.0, false, consumed_ed, b,
-                                     s);
-    }
+    rocfftmp_pack_device_input(e, npts_global, dim3, consumed_dim1,
+                               consumed_direct, consumed_ed, dev_map_in,
+                               in_elems, b, dev_in, s);
 
     void *inbuf[1] = {consumed_direct ? (void *)dev_in : e->dev_in};
     void *outbuf[1] = {produced_direct ? dev_out : e->dev_out};
     rocfftmp_check(rocfft_execute(e->plan, inbuf, outbuf, e->exec_info),
                    "rocfft_execute");
 
-    if (dim3) {
-      if (produced_direct) {
-        /* rocFFT wrote directly into the caller's buffer */
-      } else if (produced_dim1) {
-        cp_assert(produced_ed == 2);
-        if (e->fast_c2c_layout) {
-          /* rocFFT layout [n0][seg][l1] -> host layout [l1][n0][seg]. */
-          const int64_t ac = (int64_t)e->n0 * (int64_t)e->seg_out;
-          fft_gpu_launch_transpose_2d((const double *)e->dev_out,
-                                      (double *)dev_out, e->l1, (int)ac,
-                                      e->l1, ac, 2, s);
-        } else {
-          fft_gpu_launch_packed_block_transpose(
-              (const double *)e->dev_out, (double *)dev_out, e->n0, e->l1,
-              e->seg_out, e->seg_out, e->host_last_out, 1, s);
-        }
-      } else if (e->type == ROCFFTMP_C2R) {
-        /* Inverse of the real forward input permutation: rocFFT produces the
-         * transposed (z,y,x) brick with x contiguous, while the driver
-         * expects CP2K (x,y,z) order with the distributed z axis last. */
-        const int nx = npts_global[2];
-        const int ny = npts_global[1];
-        fft_gpu_launch_transpose_xyz2zyx(
-            (const double *)e->dev_out, (double *)dev_out, e->l0, ny, nx, ny,
-            nx, ny, e->l0, 1, s);
-      } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
-        const size_t esize = (size_t)produced_ed * sizeof(double);
-        rocfftmp_check_hip(
-            hipMemcpy2DAsync(dev_out, (size_t)e->host_last_in * esize,
-                             e->dev_out, (size_t)e->seg_in * esize,
-                             (size_t)e->seg_in * esize,
-                             (size_t)e->l0 * (size_t)e->n1,
-                             hipMemcpyDeviceToDevice, s),
-            "hipMemcpy2DAsync (out)");
-      }
-    } else {
-      fft_gpu_launch_scatter_index_ed((const double *)e->dev_out,
-                                      (double *)dev_out, dev_map_out,
-                                      (int)out_elems, 1.0, false, produced_ed,
-                                      b, s);
-    }
+    rocfftmp_unpack_device_output(e, npts_global, dim3, produced_dim1,
+                                  produced_direct, produced_ed, dev_map_out,
+                                  out_elems, b, dev_out, s);
   }
 }
 
@@ -1204,11 +1271,11 @@ static void rocfftmp_execute_device(const int rank, const int npts_global[3],
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_distributed_device(const bool direction,
-                                            const int npts_global[3],
-                                            const cp_mpi_comm_t comm,
-                                            const void *dev_in, void *dev_out,
-                                            void *stream) {
+void fft_gpu_mpi_3d_distributed_device(const bool direction,
+                                       const int npts_global[3],
+                                       const cp_mpi_comm_t comm,
+                                       const void *dev_in, void *dev_out,
+                                       void *stream) {
   rocfftmp_execute_device(3, npts_global, ROCFFTMP_C2C, direction, 1, comm,
                           dev_in, dev_out, stream);
 }
@@ -1221,7 +1288,7 @@ void fft_rocfftmp_mpi_3d_distributed_device(const bool direction,
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_r2c_distributed_device(
+void fft_gpu_mpi_3d_r2c_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
     void *dev_out, void *stream) {
   rocfftmp_execute_device(3, npts_global, ROCFFTMP_R2C, true, 1, comm, dev_in,
@@ -1236,7 +1303,7 @@ void fft_rocfftmp_mpi_3d_r2c_distributed_device(
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_c2r_distributed_device(
+void fft_gpu_mpi_3d_c2r_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
     void *dev_out, void *stream) {
   rocfftmp_execute_device(3, npts_global, ROCFFTMP_C2R, false, 1, comm, dev_in,
@@ -1253,12 +1320,12 @@ void fft_rocfftmp_mpi_3d_c2r_distributed_device(
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_distributed_device(const bool direction,
-                                            const int npts_global[2],
-                                            const int number_of_ffts,
-                                            const cp_mpi_comm_t comm,
-                                            const void *dev_in, void *dev_out,
-                                            void *stream) {
+void fft_gpu_mpi_2d_distributed_device(const bool direction,
+                                       const int npts_global[2],
+                                       const int number_of_ffts,
+                                       const cp_mpi_comm_t comm,
+                                       const void *dev_in, void *dev_out,
+                                       void *stream) {
   rocfftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                           ROCFFTMP_C2C, direction, number_of_ffts, comm, dev_in,
                           dev_out, stream);
@@ -1273,7 +1340,7 @@ void fft_rocfftmp_mpi_2d_distributed_device(const bool direction,
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_r2c_distributed_device(
+void fft_gpu_mpi_2d_r2c_distributed_device(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
     void *stream) {
@@ -1291,7 +1358,7 @@ void fft_rocfftmp_mpi_2d_r2c_distributed_device(
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_c2r_distributed_device(
+void fft_gpu_mpi_2d_c2r_distributed_device(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
     void *stream) {
@@ -1308,11 +1375,11 @@ void fft_rocfftmp_mpi_2d_c2r_distributed_device(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_distributed(const bool direction,
-                                     const int npts_global[3],
-                                     const cp_mpi_comm_t comm,
-                                     double complex *restrict grid_in,
-                                     double complex *restrict grid_out) {
+void fft_gpu_mpi_3d_distributed(const bool direction,
+                                const int npts_global[3],
+                                const cp_mpi_comm_t comm,
+                                double complex *restrict grid_in,
+                                double complex *restrict grid_out) {
   rocfftmp_execute(3, npts_global, ROCFFTMP_C2C, direction, 1, comm, grid_in,
                    grid_out);
 }
@@ -1324,10 +1391,10 @@ void fft_rocfftmp_mpi_3d_distributed(const bool direction,
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_r2c_distributed(const int npts_global[3],
-                                         const cp_mpi_comm_t comm,
-                                         double *restrict grid_in,
-                                         double complex *restrict grid_out) {
+void fft_gpu_mpi_3d_r2c_distributed(const int npts_global[3],
+                                    const cp_mpi_comm_t comm,
+                                    double *restrict grid_in,
+                                    double complex *restrict grid_out) {
   rocfftmp_execute(3, npts_global, ROCFFTMP_R2C, true, 1, comm, grid_in,
                    grid_out);
 }
@@ -1339,10 +1406,10 @@ void fft_rocfftmp_mpi_3d_r2c_distributed(const int npts_global[3],
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_c2r_distributed(const int npts_global[3],
-                                         const cp_mpi_comm_t comm,
-                                         double complex *restrict grid_in,
-                                         double *restrict grid_out) {
+void fft_gpu_mpi_3d_c2r_distributed(const int npts_global[3],
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double *restrict grid_out) {
   rocfftmp_execute(3, npts_global, ROCFFTMP_C2R, false, 1, comm, grid_in,
                    grid_out);
 }
@@ -1358,7 +1425,7 @@ void fft_rocfftmp_mpi_3d_c2r_distributed(const int npts_global[3],
  * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_2d_distributed_sizes(
+int fft_gpu_mpi_2d_distributed_sizes(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, int *local_n0, int *local_n0_start,
     int *local_n1, int *local_n1_start) {
@@ -1378,7 +1445,7 @@ int fft_rocfftmp_mpi_2d_distributed_sizes(
  * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_2d_distributed_sizes_r2c(
+int fft_gpu_mpi_2d_distributed_sizes_r2c(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, int *local_n0, int *local_n0_start,
     int *local_n1, int *local_n1_start) {
@@ -1397,10 +1464,10 @@ int fft_rocfftmp_mpi_2d_distributed_sizes_r2c(
  * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_3d_distributed_sizes(const int npts_global[3],
-                                          const cp_mpi_comm_t comm,
-                                          int *local_n0, int *local_n0_start,
-                                          int *local_n1, int *local_n1_start) {
+int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
+                                     const cp_mpi_comm_t comm,
+                                     int *local_n0, int *local_n0_start,
+                                     int *local_n1, int *local_n1_start) {
   return rocfftmp_sizes_impl(3, npts_global, 1, false, comm, local_n0,
                              local_n0_start, local_n1, local_n1_start);
 }
@@ -1415,28 +1482,30 @@ int fft_rocfftmp_mpi_3d_distributed_sizes(const int npts_global[3],
  * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_3d_distributed_sizes_r2c(
+int fft_gpu_mpi_3d_distributed_sizes_r2c(
     const int npts_global[3], const cp_mpi_comm_t comm, int *local_n0,
     int *local_n0_start, int *local_n1, int *local_n1_start) {
   return rocfftmp_sizes_impl(3, npts_global, 1, true, comm, local_n0,
                              local_n0_start, local_n1, local_n1_start);
 }
 
-#else /* !(__ROCFFTMP && __parallel) */
+#elif defined(__ROCFFTMP) && !defined(__CUFFTMP)
 
-/* Stubs so that the shared driver can reference the rocFFT dispatch targets in
- * builds that do not enable the rocFFT backend.  They are never called in that
- * case. */
+/* Stubs so that the shared driver can reference the distributed GPU FFT
+ * dispatch targets in rocFFT-MPI builds without MPI parallelism.  They are
+ * never called in that case.  (In cuFFTMp builds the cuFFTMp backend provides
+ * the implementation, and in builds without either backend it provides the
+ * stubs, so neither must be compiled here.) */
 
 /*******************************************************************************
  * \brief Initialize the rocFFT distributed FFT backend.
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_init_lib(void) { return 1; }
+int fft_gpu_mpi_init_lib(void) { return 1; }
 /*******************************************************************************
  * \brief Finalize the rocFFT distributed FFT backend and release all plans.
  ******************************************************************************/
-void fft_rocfftmp_mpi_finalize_lib(void) {}
+void fft_gpu_mpi_finalize_lib(void) {}
 
 /*******************************************************************************
  * \brief Register a distributed 2D C2C FFT.
@@ -1447,7 +1516,7 @@ void fft_rocfftmp_mpi_finalize_lib(void) {}
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_2d_distributed(
+void fft_gpu_mpi_register_2d_distributed(
     const bool direction, const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, double complex *restrict grid_in,
     double complex *restrict grid_out) {
@@ -1468,7 +1537,7 @@ void fft_rocfftmp_mpi_register_2d_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_2d_r2c_distributed(
+void fft_gpu_mpi_register_2d_r2c_distributed(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, double *restrict grid_in,
     double complex *restrict grid_out) {
@@ -1488,7 +1557,7 @@ void fft_rocfftmp_mpi_register_2d_r2c_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_2d_c2r_distributed(
+void fft_gpu_mpi_register_2d_c2r_distributed(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, double complex *restrict grid_in,
     double *restrict grid_out) {
@@ -1508,7 +1577,7 @@ void fft_rocfftmp_mpi_register_2d_c2r_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_3d_distributed(
+void fft_gpu_mpi_register_3d_distributed(
     const bool direction, const int npts_global[3], const cp_mpi_comm_t comm,
     double complex *restrict grid_in, double complex *restrict grid_out) {
   (void)direction;
@@ -1526,7 +1595,7 @@ void fft_rocfftmp_mpi_register_3d_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_3d_r2c_distributed(
+void fft_gpu_mpi_register_3d_r2c_distributed(
     const int npts_global[3], const cp_mpi_comm_t comm,
     double *restrict grid_in, double complex *restrict grid_out) {
   (void)npts_global;
@@ -1543,7 +1612,7 @@ void fft_rocfftmp_mpi_register_3d_r2c_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_register_3d_c2r_distributed(
+void fft_gpu_mpi_register_3d_c2r_distributed(
     const int npts_global[3], const cp_mpi_comm_t comm,
     double complex *restrict grid_in, double *restrict grid_out) {
   (void)npts_global;
@@ -1562,12 +1631,12 @@ void fft_rocfftmp_mpi_register_3d_c2r_distributed(
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_distributed(const bool direction,
-                                     const int npts_global[2],
-                                     const int number_of_ffts,
-                                     const cp_mpi_comm_t comm,
-                                     double complex *restrict grid_in,
-                                     double complex *restrict grid_out) {
+void fft_gpu_mpi_2d_distributed(const bool direction,
+                                const int npts_global[2],
+                                const int number_of_ffts,
+                                const cp_mpi_comm_t comm,
+                                double complex *restrict grid_in,
+                                double complex *restrict grid_out) {
   (void)direction;
   (void)npts_global;
   (void)number_of_ffts;
@@ -1585,11 +1654,11 @@ void fft_rocfftmp_mpi_2d_distributed(const bool direction,
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_r2c_distributed(const int npts_global[2],
-                                         const int number_of_ffts,
-                                         const cp_mpi_comm_t comm,
-                                         double *restrict grid_in,
-                                         double complex *restrict grid_out) {
+void fft_gpu_mpi_2d_r2c_distributed(const int npts_global[2],
+                                    const int number_of_ffts,
+                                    const cp_mpi_comm_t comm,
+                                    double *restrict grid_in,
+                                    double complex *restrict grid_out) {
   (void)npts_global;
   (void)number_of_ffts;
   (void)comm;
@@ -1606,11 +1675,11 @@ void fft_rocfftmp_mpi_2d_r2c_distributed(const int npts_global[2],
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_c2r_distributed(const int npts_global[2],
-                                         const int number_of_ffts,
-                                         const cp_mpi_comm_t comm,
-                                         double complex *restrict grid_in,
-                                         double *restrict grid_out) {
+void fft_gpu_mpi_2d_c2r_distributed(const int npts_global[2],
+                                    const int number_of_ffts,
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double *restrict grid_out) {
   (void)npts_global;
   (void)number_of_ffts;
   (void)comm;
@@ -1627,11 +1696,11 @@ void fft_rocfftmp_mpi_2d_c2r_distributed(const int npts_global[2],
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_distributed(const bool direction,
-                                     const int npts_global[3],
-                                     const cp_mpi_comm_t comm,
-                                     double complex *restrict grid_in,
-                                     double complex *restrict grid_out) {
+void fft_gpu_mpi_3d_distributed(const bool direction,
+                                const int npts_global[3],
+                                const cp_mpi_comm_t comm,
+                                double complex *restrict grid_in,
+                                double complex *restrict grid_out) {
   (void)direction;
   (void)npts_global;
   (void)comm;
@@ -1647,10 +1716,10 @@ void fft_rocfftmp_mpi_3d_distributed(const bool direction,
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_r2c_distributed(const int npts_global[3],
-                                         const cp_mpi_comm_t comm,
-                                         double *restrict grid_in,
-                                         double complex *restrict grid_out) {
+void fft_gpu_mpi_3d_r2c_distributed(const int npts_global[3],
+                                    const cp_mpi_comm_t comm,
+                                    double *restrict grid_in,
+                                    double complex *restrict grid_out) {
   (void)npts_global;
   (void)comm;
   (void)grid_in;
@@ -1665,10 +1734,10 @@ void fft_rocfftmp_mpi_3d_r2c_distributed(const int npts_global[3],
  * \param grid_in
  * \param grid_out
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_c2r_distributed(const int npts_global[3],
-                                         const cp_mpi_comm_t comm,
-                                         double complex *restrict grid_in,
-                                         double *restrict grid_out) {
+void fft_gpu_mpi_3d_c2r_distributed(const int npts_global[3],
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double *restrict grid_out) {
   (void)npts_global;
   (void)comm;
   (void)grid_in;
@@ -1685,11 +1754,11 @@ void fft_rocfftmp_mpi_3d_c2r_distributed(const int npts_global[3],
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_distributed_device(const bool direction,
-                                            const int npts_global[3],
-                                            const cp_mpi_comm_t comm,
-                                            const void *dev_in, void *dev_out,
-                                            void *stream) {
+void fft_gpu_mpi_3d_distributed_device(const bool direction,
+                                       const int npts_global[3],
+                                       const cp_mpi_comm_t comm,
+                                       const void *dev_in, void *dev_out,
+                                       void *stream) {
   (void)direction;
   (void)npts_global;
   (void)comm;
@@ -1707,7 +1776,7 @@ void fft_rocfftmp_mpi_3d_distributed_device(const bool direction,
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_r2c_distributed_device(
+void fft_gpu_mpi_3d_r2c_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
     void *dev_out, void *stream) {
   (void)npts_global;
@@ -1726,7 +1795,7 @@ void fft_rocfftmp_mpi_3d_r2c_distributed_device(
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_3d_c2r_distributed_device(
+void fft_gpu_mpi_3d_c2r_distributed_device(
     const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
     void *dev_out, void *stream) {
   (void)npts_global;
@@ -1747,12 +1816,12 @@ void fft_rocfftmp_mpi_3d_c2r_distributed_device(
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_distributed_device(const bool direction,
-                                            const int npts_global[2],
-                                            const int number_of_ffts,
-                                            const cp_mpi_comm_t comm,
-                                            const void *dev_in, void *dev_out,
-                                            void *stream) {
+void fft_gpu_mpi_2d_distributed_device(const bool direction,
+                                       const int npts_global[2],
+                                       const int number_of_ffts,
+                                       const cp_mpi_comm_t comm,
+                                       const void *dev_in, void *dev_out,
+                                       void *stream) {
   (void)direction;
   (void)npts_global;
   (void)number_of_ffts;
@@ -1772,7 +1841,7 @@ void fft_rocfftmp_mpi_2d_distributed_device(const bool direction,
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_r2c_distributed_device(
+void fft_gpu_mpi_2d_r2c_distributed_device(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
     void *stream) {
@@ -1794,7 +1863,7 @@ void fft_rocfftmp_mpi_2d_r2c_distributed_device(
  * \param dev_out
  * \param stream
  ******************************************************************************/
-void fft_rocfftmp_mpi_2d_c2r_distributed_device(
+void fft_gpu_mpi_2d_c2r_distributed_device(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
     void *stream) {
@@ -1818,7 +1887,7 @@ void fft_rocfftmp_mpi_2d_c2r_distributed_device(
  * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_2d_distributed_sizes(
+int fft_gpu_mpi_2d_distributed_sizes(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, int *local_n0, int *local_n0_start,
     int *local_n1, int *local_n1_start) {
@@ -1844,11 +1913,11 @@ int fft_rocfftmp_mpi_2d_distributed_sizes(
  * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_2d_distributed_sizes_r2c(
+int fft_gpu_mpi_2d_distributed_sizes_r2c(
     const int npts_global[2], const int number_of_ffts,
     const cp_mpi_comm_t comm, int *local_n0, int *local_n0_start,
     int *local_n1, int *local_n1_start) {
-  return fft_rocfftmp_mpi_2d_distributed_sizes(
+  return fft_gpu_mpi_2d_distributed_sizes(
       npts_global, number_of_ffts, comm, local_n0, local_n0_start, local_n1,
       local_n1_start);
 }
@@ -1863,10 +1932,10 @@ int fft_rocfftmp_mpi_2d_distributed_sizes_r2c(
  * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_3d_distributed_sizes(const int npts_global[3],
-                                          const cp_mpi_comm_t comm,
-                                          int *local_n0, int *local_n0_start,
-                                          int *local_n1, int *local_n1_start) {
+int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
+                                     const cp_mpi_comm_t comm,
+                                     int *local_n0, int *local_n0_start,
+                                     int *local_n1, int *local_n1_start) {
   (void)npts_global;
   (void)comm;
   (void)local_n0;
@@ -1887,13 +1956,13 @@ int fft_rocfftmp_mpi_3d_distributed_sizes(const int npts_global[3],
  * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
-int fft_rocfftmp_mpi_3d_distributed_sizes_r2c(
+int fft_gpu_mpi_3d_distributed_sizes_r2c(
     const int npts_global[3], const cp_mpi_comm_t comm, int *local_n0,
     int *local_n0_start, int *local_n1, int *local_n1_start) {
-  return fft_rocfftmp_mpi_3d_distributed_sizes(
+  return fft_gpu_mpi_3d_distributed_sizes(
       npts_global, comm, local_n0, local_n0_start, local_n1, local_n1_start);
 }
 
-#endif /* __ROCFFTMP && __parallel */
+#endif /* __ROCFFTMP && !__CUFFTMP */
 
 /* EOF */
