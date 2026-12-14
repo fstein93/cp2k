@@ -2143,6 +2143,7 @@ void fft_fftw_register_3d_local(const bool direction, const int fft_size[3],
     }
   }
 #else
+  (void)direction;
   (void)fft_size;
   (void)number_of_ffts;
   (void)transpose_in;
@@ -2386,6 +2387,7 @@ void fft_fftw_register_2d_distributed(const bool direction,
     plan = fft_fftw_create_distributed_2d_plan(key, grid_in, grid_out);
   cp_assert(plan != NULL);
 #else
+  (void)direction;
   (void)npts_global;
   (void)number_of_ffts;
   (void)comm;
@@ -2484,6 +2486,7 @@ void fft_fftw_register_3d_distributed(const bool direction,
     plan = fft_fftw_create_distributed_3d_plan(key, grid_in, grid_out);
   cp_assert(plan != NULL);
 #else
+  (void)direction;
   (void)npts_global;
   (void)comm;
   (void)grid_in;
@@ -3235,6 +3238,7 @@ void fft_fftw_3d_local(const bool direction, const int fft_size[3],
     fftw_execute_dft(*plan, grid_in, grid_out);
   }
 #else
+  (void)direction;
   (void)fft_size;
   (void)number_of_ffts;
   (void)transpose_in;

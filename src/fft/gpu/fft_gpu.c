@@ -1844,6 +1844,7 @@ void fft_gpu_1d_local_device(const bool dir, const int n, const int m,
   (void)leading_dimension_out;
   (void)zin;
   (void)zout;
+  (void)stream;
 #endif
 }
 
@@ -1872,6 +1873,7 @@ void fft_gpu_1d_r2c_local_device(
   (void)leading_dimension_out;
   (void)zin;
   (void)zout;
+  (void)stream;
 #endif
 }
 
@@ -1900,6 +1902,7 @@ void fft_gpu_1d_c2r_local_device(
   (void)leading_dimension_out;
   (void)zin;
   (void)zout;
+  (void)stream;
 #endif
 }
 
@@ -1927,6 +1930,7 @@ void fft_gpu_2d_local_device(const bool dir, const int n[2], const int m,
   (void)transpose_out;
   (void)zin;
   (void)zout;
+  (void)stream;
 #endif
 }
 
@@ -1955,6 +1959,7 @@ void fft_gpu_3d_local_device(const bool dir, const int *npts,
   (void)transpose_out;
   (void)zin;
   (void)zout;
+  (void)stream;
 #endif
 }
 

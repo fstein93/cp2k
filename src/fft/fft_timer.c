@@ -82,8 +82,11 @@ int get_routine_handle(const char *routine_name) {
   if (number_of_timed_routines == buffer_size_timed_routines) {
     // If the buffer is full, double its size
     buffer_size_timed_routines *= 2;
-    timed_routines = realloc(timed_routines, buffer_size_timed_routines *
-                                                 sizeof(fft_timed_routine));
+    fft_timed_routine *new_timed_routines =
+        realloc(timed_routines,
+                buffer_size_timed_routines * sizeof(fft_timed_routine));
+    cp_assert(new_timed_routines != NULL);
+    timed_routines = new_timed_routines;
   }
   // Copy the data
   timed_routines[number_of_timed_routines].routine_name =
@@ -143,6 +146,7 @@ void update_routine(const int handle, const double total_time,
  ******************************************************************************/
 void push_on_stack(const int handle) {
   struct fft_stack_type *new_stack = malloc(sizeof(struct fft_stack_type));
+  cp_assert(new_stack != NULL);
   new_stack->handle = handle;
   new_stack->next = stack;
   new_stack->time_of_called_routines = 0.0;
@@ -200,6 +204,7 @@ void fft_init_timer() {
   cp_assert(omp_get_num_threads() == 1);
   if (!timers_initialized) {
     timed_routines = calloc(16, sizeof(fft_timed_routine));
+    cp_assert(timed_routines != NULL);
     buffer_size_timed_routines = 16;
     timers_initialized = true;
   }
@@ -372,7 +377,9 @@ void fft_finalize_timer() {
       free(timed_routines[routine].routine_name);
     }
     free(timed_routines);
+    timed_routines = NULL;
     number_of_timed_routines = 0;
+    buffer_size_timed_routines = 0;
     timers_initialized = false;
   }
 }

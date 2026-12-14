@@ -1661,9 +1661,13 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
           continue;
         if (nlocal == capacity) {
           capacity *= 2;
-          index_to_g = realloc(index_to_g, (size_t)capacity * sizeof(int[3]));
-          gsquared = realloc(gsquared, (size_t)capacity * sizeof(double));
-          cp_assert(index_to_g != NULL && gsquared != NULL);
+          int (*new_index_to_g)[3] =
+              realloc(index_to_g, (size_t)capacity * sizeof(int[3]));
+          double *new_gsquared =
+              realloc(gsquared, (size_t)capacity * sizeof(double));
+          cp_assert(new_index_to_g != NULL && new_gsquared != NULL);
+          index_to_g = new_index_to_g;
+          gsquared = new_gsquared;
         }
         index_to_g[nlocal][0] = c0;
         index_to_g[nlocal][1] = c1;
@@ -1818,21 +1822,19 @@ static int grid_generate_g_space(fft_grid_layout *g) {
         if (g->use_halfspace && g->props.z0_halfplane && s0 == 0 &&
             ((s1 == 0 && s2 > 0) || s1 > 0))
           continue;
-        double gsq = 0.0;
-        if (g->spherical && g->cutoff > 0.0) {
-          gsq = squared_length_of_g_vector((const int[3]){s0, s1, s2},
-                                           g->cell_info.dhmat);
-          if (0.5 * gsq > g->cutoff)
-            continue;
-        } else {
-          gsq = squared_length_of_g_vector((const int[3]){s0, s1, s2},
-                                           g->cell_info.dhmat);
-        }
+        const double gsq = squared_length_of_g_vector(
+            (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
+        if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
+          continue;
         if (nlocal == capacity) {
           capacity *= 2;
-          index_to_g = realloc(index_to_g, (size_t)capacity * sizeof(int[3]));
-          gsquared = realloc(gsquared, (size_t)capacity * sizeof(double));
-          cp_assert(index_to_g != NULL && gsquared != NULL);
+          int (*new_index_to_g)[3] =
+              realloc(index_to_g, (size_t)capacity * sizeof(int[3]));
+          double *new_gsquared =
+              realloc(gsquared, (size_t)capacity * sizeof(double));
+          cp_assert(new_index_to_g != NULL && new_gsquared != NULL);
+          index_to_g = new_index_to_g;
+          gsquared = new_gsquared;
         }
         index_to_g[nlocal][0] = c0;
         index_to_g[nlocal][1] = c1;
@@ -2127,20 +2129,14 @@ static void grid_create_fft_grid_layout_internal(
       }
     }
     cp_assert(proc_coord_2 >= 0 && "Lower bound in y-direction not found");
-    // Trivial mapping not successful, so we need a new communicator
-    if (all_bounds[6 * my_process + 4] !=
-            starts_first_dimension[proc_coord_1] ||
-        all_bounds[6 * my_process + 2] !=
-            starts_second_dimension[proc_coord_2]) {
-      // We need to create a new communicator with the correct order without
-      cp_assert(false && "Nontrivial mapping NYI");
-
-      my_fft_grid->comm =
-          cp_mpi_cart_create(comm, 2, my_fft_grid->proc_grid, periodic, true);
-    } else {
-      my_fft_grid->comm =
-          cp_mpi_cart_create(comm, 2, my_fft_grid->proc_grid, periodic, true);
-    }
+    // The trivial mapping is currently required.
+    cp_assert(all_bounds[6 * my_process + 4] ==
+                      starts_first_dimension[proc_coord_1] &&
+                  all_bounds[6 * my_process + 2] ==
+                      starts_second_dimension[proc_coord_2] &&
+                  "Nontrivial mapping NYI");
+    my_fft_grid->comm =
+        cp_mpi_cart_create(comm, 2, my_fft_grid->proc_grid, periodic, true);
 
     free(starts_first_dimension);
     free(starts_second_dimension);
