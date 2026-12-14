@@ -33,52 +33,64 @@ void fft_gpu_mpi_block_dist(const int n, const int P, const int proc,
                             const bool even_distribution);
 
 /*******************************************************************************
+ * \brief Arguments of fft_gpu_mpi_pack_dim0(): staging/host buffers (ro,
+ *        host), local/global extents (l0, n1), innermost extents in the
+ *        staging and host layouts (seg, host_last), number of batched
+ *        transforms (H), 3D flag (dim3), element size in bytes (esize),
+ *        batch index (b), and copy direction (to_ro: host -> staging if
+ *        true, staging -> host otherwise).
+ ******************************************************************************/
+typedef struct {
+  char *ro;
+  const char *host;
+  int l0, n1;
+  int seg, host_last;
+  int H;
+  bool dim3;
+  size_t esize;
+  int b;
+  bool to_ro;
+} fft_gpu_mpi_pack_dim0_params;
+
+/*******************************************************************************
  * \brief Copy one batch between the host (FFTW transposed layout) and the
  *        contiguous row-major layout expected by the distributed backend
  *        (dim 0 distributed).
- * \param ro Staging buffer in the contiguous layout.
- * \param host Buffer in the FFTW transposed layout.
- * \param l0 Local extent along the distributed axis 0.
- * \param n1 Global extent along axis 1.
- * \param seg Innermost extent in the staging layout.
- * \param host_last Innermost extent in the host layout.
- * \param H Number of batched transforms.
- * \param dim3 Whether this is a 3D transform.
- * \param esize Size of one element in bytes.
- * \param b Batch index.
- * \param to_ro Copy direction: host -> staging if true, staging -> host
- *        otherwise.
+ * \param params Pack parameters.
  ******************************************************************************/
-void fft_gpu_mpi_pack_dim0(char *restrict ro, const char *restrict host,
-                           const int l0, const int n1, const int seg,
-                           const int host_last, const int H, const bool dim3,
-                           const size_t esize, const int b, const bool to_ro);
+void fft_gpu_mpi_pack_dim0(const fft_gpu_mpi_pack_dim0_params *params);
+
+/*******************************************************************************
+ * \brief Arguments of fft_gpu_mpi_pack_dim1(): staging/host buffers (ro,
+ *        host), global/local extents (n0, l1), innermost extents in the
+ *        staging and host layouts (seg, host_last), number of batched
+ *        transforms (H), 3D flag (dim3), fast-layout flag (fast_layout: use
+ *        [n0][seg][l1] staging ordering with the distributed axis
+ *        contiguous instead of [n0][l1][seg], used by the rocFFTMp 3D C2C
+ *        fast layout), element size in bytes (esize), batch index (b), and
+ *        copy direction (to_ro: host -> staging if true, staging -> host
+ *        otherwise).
+ ******************************************************************************/
+typedef struct {
+  char *ro;
+  const char *host;
+  int n0, l1;
+  int seg, host_last;
+  int H;
+  bool dim3;
+  bool fast_layout;
+  size_t esize;
+  int b;
+  bool to_ro;
+} fft_gpu_mpi_pack_dim1_params;
 
 /*******************************************************************************
  * \brief Copy one batch between the host (FFTW transposed layout) and the
  *        contiguous row-major layout expected by the distributed backend
  *        (dim 1 distributed).
- * \param ro Staging buffer in the contiguous layout.
- * \param host Buffer in the FFTW transposed layout.
- * \param n0 Global extent along axis 0.
- * \param l1 Local extent along the distributed axis 1.
- * \param seg Innermost extent in the staging layout.
- * \param host_last Innermost extent in the host layout.
- * \param H Number of batched transforms.
- * \param dim3 Whether this is a 3D transform.
- * \param fast_layout If true, the staging buffer of a 3D transform uses
- *        [n0][seg][l1] ordering with the distributed axis contiguous instead
- *        of [n0][l1][seg] (used by the rocFFTMp 3D C2C fast layout).
- * \param esize Size of one element in bytes.
- * \param b Batch index.
- * \param to_ro Copy direction: host -> staging if true, staging -> host
- *        otherwise.
+ * \param params Pack parameters.
  ******************************************************************************/
-void fft_gpu_mpi_pack_dim1(char *restrict ro, const char *restrict host,
-                           const int n0, const int l1, const int seg,
-                           const int host_last, const int H, const bool dim3,
-                           const bool fast_layout, const size_t esize,
-                           const int b, const bool to_ro);
+void fft_gpu_mpi_pack_dim1(const fft_gpu_mpi_pack_dim1_params *params);
 
 /*******************************************************************************
  * \brief Build the device gather/scatter index map for dim 0 distributed

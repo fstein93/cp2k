@@ -77,6 +77,40 @@ static inline void reorder_scatter_pairs_reverse(
                                scale, conj, true, FFT_STREAM);
 }
 
+/*******************************************************************************
+ * \brief Return the other of two ping-pong device buffers.
+ ******************************************************************************/
+static inline double complex *pingpong_other_buffer(
+    const double complex *buffer, double complex *d1, double complex *d2) {
+  return (buffer == d1) ? d2 : d1;
+}
+
+/*******************************************************************************
+ * \brief Transpose a 2D block, using the blocked kernel unless the block
+ *        extent along the third axis is 1.
+ ******************************************************************************/
+static inline void transpose_2d_or_block(const double *src, double *dst,
+                                         const int number_of_columns,
+                                         const int number_of_rows,
+                                         const int block_size,
+                                         const long long total_columns_src,
+                                         const long long total_columns_dst,
+                                         const int element_doubles,
+                                         void *fft_stream) {
+  if (block_size == 1) {
+    fft_gpu_launch_transpose_2d(src, dst, number_of_columns, number_of_rows,
+                                total_columns_src, total_columns_dst,
+                                element_doubles, FFT_STREAM);
+  } else {
+    fft_gpu_launch_transpose_2d_block(src, dst, number_of_columns,
+                                      number_of_rows, block_size,
+                                      total_columns_src, block_size,
+                                      total_columns_dst, block_size,
+                                      element_doubles, FFT_STREAM);
+  }
+}
+
+
 // Fused scatter of up to three index-pair sections in one kernel launch.
 /*******************************************************************************
  * \brief Reorder scatter pairs multi.
@@ -710,29 +744,17 @@ ray_fw_c2c_2d_device_d2d(const double complex *grid_rs, bool is_complex,
   double complex *d2 = fft_gpu_get_buffer_2();
   double complex *din, *dout;
   if (is_complex) {
-    if (fft_sizes_rs[2] == 1)
-      fft_gpu_launch_transpose_2d(
-          (const double *)grid_rs, (double *)d2, fft_sizes_rs[1],
-          fft_sizes_rs[0], fft_sizes_rs[1], fft_sizes_rs[0], 2, FFT_STREAM);
-    else
-      fft_gpu_launch_transpose_2d_block(
-          (const double *)grid_rs, (double *)d2, fft_sizes_rs[1],
-          fft_sizes_rs[0], fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
-          fft_sizes_rs[0], fft_sizes_rs[2], 2, FFT_STREAM);
+    transpose_2d_or_block((const double *)grid_rs, (double *)d2,
+                          fft_sizes_rs[1], fft_sizes_rs[0], fft_sizes_rs[2],
+                          fft_sizes_rs[1], fft_sizes_rs[0], 2, fft_stream);
     din = d2;
     dout = d1;
   } else {
     fft_gpu_launch_real_to_complex((const double *)grid_rs, (double *)d2,
                                    rs_vol, FFT_STREAM);
-    if (fft_sizes_rs[2] == 1)
-      fft_gpu_launch_transpose_2d(
-          (const double *)d2, (double *)d1, fft_sizes_rs[1], fft_sizes_rs[0],
-          fft_sizes_rs[1], fft_sizes_rs[0], 2, FFT_STREAM);
-    else
-      fft_gpu_launch_transpose_2d_block(
-          (const double *)d2, (double *)d1, fft_sizes_rs[1], fft_sizes_rs[0],
-          fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0],
-          fft_sizes_rs[2], 2, FFT_STREAM);
+    transpose_2d_or_block((const double *)d2, (double *)d1, fft_sizes_rs[1],
+                          fft_sizes_rs[0], fft_sizes_rs[2], fft_sizes_rs[1],
+                          fft_sizes_rs[0], 2, fft_stream);
     din = d1;
     dout = d2;
   }
@@ -757,31 +779,19 @@ ray_bw_c2c_2d_device_d2d(const double complex *dev_in, bool is_complex,
   fft_gpu_ensure_buffer_size(imax(rs_vol, req));
   double complex *d1 = fft_gpu_get_buffer_1();
   double complex *d2 = fft_gpu_get_buffer_2();
-  double complex *dout = (dev_in == d1) ? d2 : d1;
+  double complex *dout = pingpong_other_buffer(dev_in, d1, d2);
   fft_gpu_mpi_2d_distributed_device(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, dev_in, dout, fft_stream);
-  double complex *dtmp = (dout == d1) ? d2 : d1;
+  double complex *dtmp = pingpong_other_buffer(dout, d1, d2);
   if (is_complex) {
-    if (fft_sizes_rs[2] == 1)
-      fft_gpu_launch_transpose_2d(
-          (const double *)dout, (double *)grid_rs, fft_sizes_rs[0],
-          fft_sizes_rs[1], fft_sizes_rs[0], fft_sizes_rs[1], 2, FFT_STREAM);
-    else
-      fft_gpu_launch_transpose_2d_block(
-          (const double *)dout, (double *)grid_rs, fft_sizes_rs[0],
-          fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
-          fft_sizes_rs[1], fft_sizes_rs[2], 2, FFT_STREAM);
+    transpose_2d_or_block((const double *)dout, (double *)grid_rs,
+                          fft_sizes_rs[0], fft_sizes_rs[1], fft_sizes_rs[2],
+                          fft_sizes_rs[0], fft_sizes_rs[1], 2, fft_stream);
   } else {
-    if (fft_sizes_rs[2] == 1)
-      fft_gpu_launch_transpose_2d(
-          (const double *)dout, (double *)dtmp, fft_sizes_rs[0],
-          fft_sizes_rs[1], fft_sizes_rs[0], fft_sizes_rs[1], 2, FFT_STREAM);
-    else
-      fft_gpu_launch_transpose_2d_block(
-          (const double *)dout, (double *)dtmp, fft_sizes_rs[0],
-          fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
-          fft_sizes_rs[1], fft_sizes_rs[2], 2, FFT_STREAM);
+    transpose_2d_or_block((const double *)dout, (double *)dtmp,
+                          fft_sizes_rs[0], fft_sizes_rs[1], fft_sizes_rs[2],
+                          fft_sizes_rs[0], fft_sizes_rs[1], 2, fft_stream);
     fft_gpu_launch_complex_to_real((const double *)dtmp, (double *)grid_rs,
                                    rs_vol, FFT_STREAM);
   }
@@ -861,23 +871,23 @@ void fft_3d_gpu_fw_blocked_device(
                                         npts_global, fft_sizes_rs[2],
                                         sub_comm[1], fft_stream);
       }
-      double complex *dpk = (dout == d1) ? d2 : d1;
+      double complex *dpk = pingpong_other_buffer(dout, d1, d2);
       collect_z_and_distribute_y_blocked_transpose_pack_device(
           dout, dpk, redistribution, proc2local_y_gs, fft_stream);
       offloadStreamSynchronize((offloadStream_t)fft_stream);
 
-      double complex *dc = (dpk == d1) ? d2 : d1;
+      double complex *dc = pingpong_other_buffer(dpk, d1, d2);
       collect_z_and_distribute_y_blocked_comm_device(dpk, dc, redistribution,
                                                      sub_comm[0], stream);
 
-      double complex *dfft = (dc == d1) ? d2 : d1;
+      double complex *dfft = pingpong_other_buffer(dc, d1, d2);
 
       if (index_to_cart != NULL) {
         fft_gpu_1d_local_device(true, npts_global[2],
                                 fft_sizes_gs[0] * fft_sizes_gs[1], true, false,
                                 fft_sizes_gs[0] * fft_sizes_gs[1],
                                 npts_global[2], dc, dfft, stream);
-        double complex *dg = (dfft == d1) ? d2 : d1;
+        double complex *dg = pingpong_other_buffer(dfft, d1, d2);
         reorder_gather_index(dfft, grid_gs, index_to_cart, npts_gs_local,
                              scaling_factor, false, fft_stream);
       } else {
@@ -915,12 +925,12 @@ void fft_3d_gpu_fw_blocked_device(
             fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[1],
             fft_sizes_rs[0], 2, FFT_STREAM);
         offloadStreamSynchronize((offloadStream_t)fft_stream);
-        dout = (dt == d1) ? d2 : d1;
+        dout = pingpong_other_buffer(dt, d1, d2);
         fft_gpu_mpi_3d_distributed_device(
             true,
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], dt, dout, stream);
-        dfin = (dout == d1) ? d2 : d1;
+        dfin = pingpong_other_buffer(dout, d1, d2);
         if (index_to_cart != NULL) {
           reorder_gather_index(dout, grid_gs, index_to_cart, npts_gs_local,
                                scaling_factor, false, fft_stream);
@@ -954,37 +964,23 @@ void fft_3d_gpu_fw_blocked_device(
           double complex *d2 = fft_gpu_get_buffer_2();
           double complex *din, *dout, *dfin;
           if (is_complex) {
-            if (fft_sizes_rs[2] == 1)
-              fft_gpu_launch_transpose_2d((const double *)grid_rs, (double *)d2,
-                                          fft_sizes_rs[1], fft_sizes_rs[0],
-                                          fft_sizes_rs[1], fft_sizes_rs[0], 2,
-                                          FFT_STREAM);
-            else
-              fft_gpu_launch_transpose_2d_block(
-                  (const double *)grid_rs, (double *)d2, fft_sizes_rs[1],
-                  fft_sizes_rs[0], fft_sizes_rs[2], fft_sizes_rs[1],
-                  fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2], 2,
-                  FFT_STREAM);
+            transpose_2d_or_block((const double *)grid_rs, (double *)d2,
+                                  fft_sizes_rs[1], fft_sizes_rs[0],
+                                  fft_sizes_rs[2], fft_sizes_rs[1],
+                                  fft_sizes_rs[0], 2, fft_stream);
             din = d2;
           } else {
             fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                            (double *)d2, rs_vol, FFT_STREAM);
-            if (fft_sizes_rs[2] == 1)
-              fft_gpu_launch_transpose_2d((const double *)d2, (double *)d1,
-                                          fft_sizes_rs[1], fft_sizes_rs[0],
-                                          fft_sizes_rs[1], fft_sizes_rs[0], 2,
-                                          FFT_STREAM);
-            else
-              fft_gpu_launch_transpose_2d_block(
-                  (const double *)d2, (double *)d1, fft_sizes_rs[1],
-                  fft_sizes_rs[0], fft_sizes_rs[2], fft_sizes_rs[1],
-                  fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2], 2,
-                  FFT_STREAM);
+            transpose_2d_or_block((const double *)d2, (double *)d1,
+                                  fft_sizes_rs[1], fft_sizes_rs[0],
+                                  fft_sizes_rs[2], fft_sizes_rs[1],
+                                  fft_sizes_rs[0], 2, fft_stream);
             din = d1;
           }
           offloadStreamSynchronize((offloadStream_t)fft_stream);
-          dout = (din == d1) ? d2 : d1;
-          dfin = (dout == d1) ? d2 : d1;
+          dout = pingpong_other_buffer(din, d1, d2);
+          dfin = pingpong_other_buffer(dout, d1, d2);
           if (index_to_cart != NULL) {
             fft_gpu_mpi_3d_distributed_device(
                 true,
@@ -1825,12 +1821,12 @@ void fft_3d_gpu_bw_blocked_device(
           din = d2;
         }
         offloadStreamSynchronize((offloadStream_t)fft_stream);
-        dout = (din == d1) ? d2 : d1;
+        dout = pingpong_other_buffer(din, d1, d2);
         fft_gpu_mpi_3d_distributed_device(
             false,
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], din, dout, stream);
-        dtmp = (dout == d1) ? d2 : d1;
+        dtmp = pingpong_other_buffer(dout, d1, d2);
         if (is_complex) {
           fft_gpu_launch_transpose_xyz2zyx(
               (const double *)dout, (double *)grid_rs, fft_sizes_rs[2],
@@ -1879,36 +1875,22 @@ void fft_3d_gpu_bw_blocked_device(
             din = (double complex *)grid_gs;
           }
           offloadStreamSynchronize((offloadStream_t)fft_stream);
-          dout = (din == d1) ? d2 : d1;
+          dout = pingpong_other_buffer(din, d1, d2);
           fft_gpu_mpi_3d_distributed_device(
               false,
               (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
               sub_comm[1], din, dout, stream);
-          dtmp = (dout == d1) ? d2 : d1;
+          dtmp = pingpong_other_buffer(dout, d1, d2);
           if (is_complex) {
-            if (fft_sizes_rs[2] == 1)
-              fft_gpu_launch_transpose_2d((const double *)dout,
-                                          (double *)grid_rs, fft_sizes_rs[0],
-                                          fft_sizes_rs[1], fft_sizes_rs[0],
-                                          fft_sizes_rs[1], 2, FFT_STREAM);
-            else
-              fft_gpu_launch_transpose_2d_block(
-                  (const double *)dout, (double *)grid_rs, fft_sizes_rs[0],
-                  fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0],
-                  fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2], 2,
-                  FFT_STREAM);
+            transpose_2d_or_block((const double *)dout, (double *)grid_rs,
+                                  fft_sizes_rs[0], fft_sizes_rs[1],
+                                  fft_sizes_rs[2], fft_sizes_rs[0],
+                                  fft_sizes_rs[1], 2, fft_stream);
           } else {
-            if (fft_sizes_rs[2] == 1)
-              fft_gpu_launch_transpose_2d((const double *)dout, (double *)dtmp,
-                                          fft_sizes_rs[0], fft_sizes_rs[1],
-                                          fft_sizes_rs[0], fft_sizes_rs[1], 2,
-                                          FFT_STREAM);
-            else
-              fft_gpu_launch_transpose_2d_block(
-                  (const double *)dout, (double *)dtmp, fft_sizes_rs[0],
-                  fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0],
-                  fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2], 2,
-                  FFT_STREAM);
+            transpose_2d_or_block((const double *)dout, (double *)dtmp,
+                                  fft_sizes_rs[0], fft_sizes_rs[1],
+                                  fft_sizes_rs[2], fft_sizes_rs[0],
+                                  fft_sizes_rs[1], 2, fft_stream);
             fft_gpu_launch_complex_to_real(
                 (const double *)dtmp, (double *)grid_rs, rs_vol, FFT_STREAM);
           }
@@ -2528,15 +2510,9 @@ static void ray_fw_c2c_2d_device_resident(
   const int fft_timer_handle = fft_timer_start("r_fw_c2c_2d_dev_res");
   void *fft_stream = stream;
 
-  if (fft_sizes_rs[2] == 1)
-    fft_gpu_launch_transpose_2d(
-        (const double *)dev_in, (double *)dev_other, fft_sizes_rs[1],
-        fft_sizes_rs[0], fft_sizes_rs[1], fft_sizes_rs[0], 2, FFT_STREAM);
-  else
-    fft_gpu_launch_transpose_2d_block(
-        (const double *)dev_in, (double *)dev_other, fft_sizes_rs[1],
-        fft_sizes_rs[0], fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
-        fft_sizes_rs[0], fft_sizes_rs[2], 2, FFT_STREAM);
+  transpose_2d_or_block((const double *)dev_in, (double *)dev_other,
+                        fft_sizes_rs[1], fft_sizes_rs[0], fft_sizes_rs[2],
+                        fft_sizes_rs[1], fft_sizes_rs[0], 2, fft_stream);
   fft_gpu_mpi_2d_distributed_device(
       true, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, dev_other, dev_out, fft_stream);
@@ -2556,15 +2532,9 @@ static void ray_fw_r2c_2d_device_resident(
   void *fft_stream = stream;
 
   const int gspace0 = npts_global_gspace[0];
-  if (fft_sizes_rs[2] == 1)
-    fft_gpu_launch_transpose_2d((const double *)dev_in, (double *)dev_other,
-                                fft_sizes_rs[1], npts_global[0],
-                                fft_sizes_rs[1], 2 * gspace0, 1, FFT_STREAM);
-  else
-    fft_gpu_launch_transpose_2d_block(
-        (const double *)dev_in, (double *)dev_other, fft_sizes_rs[1],
-        npts_global[0], fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[2],
-        2 * gspace0, fft_sizes_rs[2], 1, FFT_STREAM);
+  transpose_2d_or_block((const double *)dev_in, (double *)dev_other,
+                        fft_sizes_rs[1], npts_global[0], fft_sizes_rs[2],
+                        fft_sizes_rs[1], 2 * gspace0, 1, fft_stream);
   fft_gpu_mpi_2d_r2c_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       dev_other, dev_out, fft_stream);
@@ -2586,15 +2556,9 @@ static void ray_bw_c2c_2d_device_resident(
   fft_gpu_mpi_2d_distributed_device(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
       sub_comm, dev_in, dev_other, fft_stream);
-  if (fft_sizes_rs[2] == 1)
-    fft_gpu_launch_transpose_2d(
-        (const double *)dev_other, (double *)dev_out, fft_sizes_rs[0],
-        fft_sizes_rs[1], fft_sizes_rs[0], fft_sizes_rs[1], 2, FFT_STREAM);
-  else
-    fft_gpu_launch_transpose_2d_block(
-        (const double *)dev_other, (double *)dev_out, fft_sizes_rs[0],
-        fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[0], fft_sizes_rs[2],
-        fft_sizes_rs[1], fft_sizes_rs[2], 2, FFT_STREAM);
+  transpose_2d_or_block((const double *)dev_other, (double *)dev_out,
+                        fft_sizes_rs[0], fft_sizes_rs[1], fft_sizes_rs[2],
+                        fft_sizes_rs[0], fft_sizes_rs[1], 2, fft_stream);
   fft_stop_timer(fft_timer_handle);
 }
 
@@ -2614,15 +2578,9 @@ static void ray_bw_c2r_2d_device_resident(
   fft_gpu_mpi_2d_c2r_distributed_device(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       dev_in, dev_other, fft_stream);
-  if (fft_sizes_rs[2] == 1)
-    fft_gpu_launch_transpose_2d((const double *)dev_other, (double *)dev_out,
-                                npts_global[0], fft_sizes_rs[1], 2 * gspace0,
-                                fft_sizes_rs[1], 1, FFT_STREAM);
-  else
-    fft_gpu_launch_transpose_2d_block(
-        (const double *)dev_other, (double *)dev_out, npts_global[0],
-        fft_sizes_rs[1], fft_sizes_rs[2], 2 * gspace0, fft_sizes_rs[2],
-        fft_sizes_rs[1], fft_sizes_rs[2], 1, FFT_STREAM);
+  transpose_2d_or_block((const double *)dev_other, (double *)dev_out,
+                        npts_global[0], fft_sizes_rs[1], fft_sizes_rs[2],
+                        2 * gspace0, fft_sizes_rs[1], 1, fft_stream);
   fft_stop_timer(fft_timer_handle);
 }
 

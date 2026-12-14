@@ -67,47 +67,6 @@ extern void nvshmemx_host_finalize(void *device_ctx,
 
 typedef enum { CUFFTMP_C2C, CUFFTMP_R2C, CUFFTMP_C2R } cufftmp_type;
 
-typedef struct {
-  bool used;
-  int rank;
-  int npts_global[3];
-  cufftmp_type type;
-  bool direction;
-  int comm_f;
-  cp_mpi_comm_t comm;
-  cufftHandle plan;
-  cufftType fft_type;
-  /* Sizes of the consumed (input) and produced (output) local buffers for a
-   * single transform, and which descriptor format is consumed. */
-  size_t consumed_elems;
-  size_t produced_elems;
-  bool consumed_is_output;
-  /* Layout information needed to pack/unpack the FFTW-style host layout. */
-  int n0, n1, l0, l1;
-  int seg_in, seg_out;
-  int host_last_in, host_last_out;
-  bool is_r2c;
-  /* Reusable staging buffer and device descriptor (step 2). */
-  char *ro;
-  size_t ro_size;
-  int *dev_map;
-  size_t dev_map_elems;
-} cufftmp_plan_entry;
-
-static cufftmp_plan_entry plan_cache[CUFFTMP_CACHE_SIZE];
-static int cache_oldest = 0;
-static bool nvshmem_finalize_pending = false;
-
-/*******************************************************************************
- * \brief Check cuFFT(Mp) return codes.
- ******************************************************************************/
-static void cufftmp_check(const cufftResult result, const char *what) {
-  if (result != CUFFT_SUCCESS) {
-    fft_log_printf("cuFFTMp error %d in %s\n", (int)result, what);
-    cp_assert(0 && "cuFFTMp call failed.");
-  }
-}
-
 /*******************************************************************************
  * \brief Box layout of a distributed transform for cuFFTMp.
  *
@@ -120,10 +79,49 @@ typedef struct {
   long long lower_out[3], upper_out[3], strides_out[3];
   int rank;
   int local0, local1;
+  int n0, n1;
+  int seg_in, seg_out;
+  int host_last_in, host_last_out;
+  bool is_r2c;
   size_t consumed_elems;
   size_t produced_elems;
   bool consumed_is_output;
 } cufftmp_layout;
+
+typedef struct {
+  bool used;
+  int rank;
+  int npts_global[3];
+  cufftmp_type type;
+  bool direction;
+  int comm_f;
+  cp_mpi_comm_t comm;
+  cufftHandle plan;
+  cufftType fft_type;
+  /* Box layout of this transform (see cufftmp_layout). */
+  cufftmp_layout layout;
+  /* Reusable staging buffer and device descriptor (step 2). */
+  char *ro;
+  size_t ro_size;
+  int *dev_map;
+  size_t dev_map_elems;
+} cufftmp_plan_entry;
+
+static cufftmp_plan_entry plan_cache[CUFFTMP_CACHE_SIZE];
+static int cache_oldest = 0;
+/* Most recently used entry, checked first in cufftmp_get_plan(). */
+static cufftmp_plan_entry *plan_cache_last = NULL;
+static bool nvshmem_finalize_pending = false;
+
+/*******************************************************************************
+ * \brief Check cuFFT(Mp) return codes.
+ ******************************************************************************/
+static void cufftmp_check(const cufftResult result, const char *what) {
+  if (result != CUFFT_SUCCESS) {
+    fft_log_printf("cuFFTMp error %d in %s\n", (int)result, what);
+    cp_assert(0 && "cuFFTMp call failed.");
+  }
+}
 
 /*******************************************************************************
  * \brief Fill the layout of the transposed pencil decomposition.
@@ -205,6 +203,24 @@ static void cufftmp_compute_layout(const int proc, const int P,
   layout->local0 = local0;
   layout->local1 = local1;
 
+  layout->n0 = npts_global[0];
+  layout->n1 = npts_global[1];
+  layout->is_r2c = (type != CUFFTMP_C2C);
+  if (layout->rank == 3) {
+    const int n2 = npts_global[2];
+    const int n2c = n2 / 2 + 1;
+    layout->seg_in = n2;
+    layout->seg_out = layout->is_r2c ? n2c : n2;
+    layout->host_last_in = layout->is_r2c ? 2 * n2c : n2;
+    layout->host_last_out = layout->seg_out;
+  } else {
+    layout->seg_in = 1;
+    layout->seg_out = 1;
+    layout->host_last_in =
+        layout->is_r2c ? 2 * (npts_global[1] / 2 + 1) : npts_global[1];
+    layout->host_last_out = 1;
+  }
+
   /* "consumed" is the buffer this transform reads, "produced" is what it
    * writes.  For R2C the input is real, for C2R the input is complex. */
   if (type == CUFFTMP_C2C) {
@@ -229,6 +245,24 @@ static void cufftmp_compute_layout(const int proc, const int P,
 }
 
 /*******************************************************************************
+ * \brief Whether a plan cache entry matches the given transform.
+ ******************************************************************************/
+static bool cufftmp_plan_matches(const cufftmp_plan_entry *e, const int rank,
+                                 const int npts_global[3],
+                                 const cufftmp_type type, const bool direction,
+                                 const int comm_f) {
+  if (!e->used || e->rank != rank || e->type != type || e->comm_f != comm_f)
+    return false;
+  if (type == CUFFTMP_C2C && e->direction != direction)
+    return false;
+  for (int d = 0; d < rank; d++) {
+    if (e->npts_global[d] != npts_global[d])
+      return false;
+  }
+  return true;
+}
+
+/*******************************************************************************
  * \brief Find or create the cuFFTMp plan for the given transform.
  ******************************************************************************/
 static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
@@ -240,21 +274,18 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
   const int proc = cp_mpi_comm_rank(comm);
   const int comm_f = cp_mpi_comm_c2f(comm);
 
+  if (plan_cache_last != NULL &&
+      cufftmp_plan_matches(plan_cache_last, rank, npts_global, type, direction,
+                           comm_f)) {
+    return plan_cache_last;
+  }
+
   for (int i = 0; i < CUFFTMP_CACHE_SIZE; i++) {
     cufftmp_plan_entry *e = &plan_cache[i];
-    if (!e->used)
-      continue;
-    if (e->rank != rank || e->type != type || e->comm_f != comm_f)
-      continue;
-    if (type == CUFFTMP_C2C && e->direction != direction)
-      continue;
-    bool same = true;
-    for (int d = 0; d < rank; d++) {
-      if (e->npts_global[d] != npts_global[d])
-        same = false;
-    }
-    if (same)
+    if (cufftmp_plan_matches(e, rank, npts_global, type, direction, comm_f)) {
+      plan_cache_last = e;
       return e;
+    }
   }
 
   cufftmp_plan_entry *e = &plan_cache[cache_oldest];
@@ -266,6 +297,8 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
       cudaFree(e->dev_map);
     cufftDestroy(e->plan);
   }
+  if (plan_cache_last == e)
+    plan_cache_last = NULL;
   memset(e, 0, sizeof(*e));
   e->used = true;
   e->rank = rank;
@@ -276,30 +309,8 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
   e->comm_f = comm_f;
   e->comm = comm;
 
-  cufftmp_layout layout;
-  cufftmp_compute_layout(proc, P, npts_global, type, direction, &layout);
-  e->rank = layout.rank;
-  e->l0 = layout.local0;
-  e->l1 = layout.local1;
-  e->consumed_elems = layout.consumed_elems;
-  e->produced_elems = layout.produced_elems;
-  e->consumed_is_output = layout.consumed_is_output;
-  e->n0 = npts_global[0];
-  e->n1 = npts_global[1];
-  e->is_r2c = (type != CUFFTMP_C2C);
-  if (e->rank == 3) {
-    const int n2 = npts_global[2];
-    const int n2c = n2 / 2 + 1;
-    e->seg_in = n2;
-    e->seg_out = e->is_r2c ? n2c : n2;
-    e->host_last_in = e->is_r2c ? 2 * n2c : n2;
-    e->host_last_out = e->seg_out;
-  } else {
-    e->seg_in = 1;
-    e->seg_out = 1;
-    e->host_last_in = e->is_r2c ? 2 * (npts_global[1] / 2 + 1) : npts_global[1];
-    e->host_last_out = 1;
-  }
+  cufftmp_compute_layout(proc, P, npts_global, type, direction, &e->layout);
+  e->rank = e->layout.rank;
 
   switch (type) {
   case CUFFTMP_C2C:
@@ -318,10 +329,11 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
   cufftmp_check(cufftCreate(&e->plan), "cufftCreate");
   cufftmp_check(cufftMpAttachComm(e->plan, CUFFT_COMM_MPI, (void *)&e->comm),
                 "cufftMpAttachComm");
-  cufftmp_check(cufftXtSetDistribution(e->plan, e->rank, layout.lower_in,
-                                       layout.upper_in, layout.lower_out,
-                                       layout.upper_out, layout.strides_in,
-                                       layout.strides_out),
+  cufftmp_check(cufftXtSetDistribution(e->plan, e->rank, e->layout.lower_in,
+                                       e->layout.upper_in, e->layout.lower_out,
+                                       e->layout.upper_out,
+                                       e->layout.strides_in,
+                                       e->layout.strides_out),
                 "cufftXtSetDistribution");
   size_t workspace = 0;
   if (e->rank == 3) {
@@ -333,6 +345,7 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
                                   e->fft_type, &workspace),
                   "cufftMakePlan2d");
   }
+  plan_cache_last = e;
   return e;
 }
 
@@ -351,7 +364,7 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
       cufftmp_get_plan(rank, npts_global, type, direction, comm);
 
   const cufftXtSubFormat consumed_format =
-      e->consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
+      e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
                             : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
   const int fft_direction = direction ? CUFFT_FORWARD : CUFFT_INVERSE;
 
@@ -360,26 +373,31 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
   const size_t produced_esize =
       (type == CUFFTMP_C2R) ? sizeof(double) : sizeof(double complex);
 
-  const bool consumed_dim1 = e->consumed_is_output;
-  const bool produced_dim1 = !e->consumed_is_output;
+  const bool consumed_dim1 = e->layout.consumed_is_output;
+  const bool produced_dim1 = !e->layout.consumed_is_output;
   const bool dim3 = (e->rank == 3);
 
-  const size_t max_elems = (e->consumed_elems > e->produced_elems)
-                               ? e->consumed_elems
-                               : e->produced_elems;
+  const size_t max_elems = (e->layout.consumed_elems > e->layout.produced_elems)
+                               ? e->layout.consumed_elems
+                               : e->layout.produced_elems;
   const size_t ro_bytes = max_elems * sizeof(double complex);
   fft_gpu_mpi_ensure_host_buffer(&e->ro, &e->ro_size, ro_bytes);
   char *ro = e->ro;
 
   for (int b = 0; b < number_of_ffts; b++) {
     if (consumed_dim1) {
-      fft_gpu_mpi_pack_dim1(ro, (const char *)grid_in, e->n0, e->l1,
-                            e->seg_out, e->host_last_out, number_of_ffts,
-                            dim3, false, consumed_esize, b, true);
+      fft_gpu_mpi_pack_dim1(&(const fft_gpu_mpi_pack_dim1_params){
+          .ro = ro, .host = (const char *)grid_in, .n0 = e->layout.n0,
+          .l1 = e->layout.local1, .seg = e->layout.seg_out,
+          .host_last = e->layout.host_last_out, .H = number_of_ffts,
+          .dim3 = dim3, .fast_layout = false, .esize = consumed_esize, .b = b,
+          .to_ro = true});
     } else {
-      fft_gpu_mpi_pack_dim0(ro, (const char *)grid_in, e->l0, e->n1,
-                            e->seg_in, e->host_last_in, number_of_ffts, dim3,
-                            consumed_esize, b, true);
+      fft_gpu_mpi_pack_dim0(&(const fft_gpu_mpi_pack_dim0_params){
+          .ro = ro, .host = (const char *)grid_in, .l0 = e->layout.local0,
+          .n1 = e->layout.n1, .seg = e->layout.seg_in,
+          .host_last = e->layout.host_last_in, .H = number_of_ffts,
+          .dim3 = dim3, .esize = consumed_esize, .b = b, .to_ro = true});
     }
 
     cudaLibXtDesc *desc = NULL;
@@ -397,13 +415,18 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
     cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 
     if (produced_dim1) {
-      fft_gpu_mpi_pack_dim1(ro, (char *)grid_out, e->n0, e->l1, e->seg_out,
-                            e->host_last_out, number_of_ffts, dim3, false,
-                            produced_esize, b, false);
+      fft_gpu_mpi_pack_dim1(&(const fft_gpu_mpi_pack_dim1_params){
+          .ro = ro, .host = (char *)grid_out, .n0 = e->layout.n0,
+          .l1 = e->layout.local1, .seg = e->layout.seg_out,
+          .host_last = e->layout.host_last_out, .H = number_of_ffts,
+          .dim3 = dim3, .fast_layout = false, .esize = produced_esize, .b = b,
+          .to_ro = false});
     } else {
-      fft_gpu_mpi_pack_dim0(ro, (char *)grid_out, e->l0, e->n1, e->seg_in,
-                            e->host_last_in, number_of_ffts, dim3,
-                            produced_esize, b, false);
+      fft_gpu_mpi_pack_dim0(&(const fft_gpu_mpi_pack_dim0_params){
+          .ro = ro, .host = (char *)grid_out, .l0 = e->layout.local0,
+          .n1 = e->layout.n1, .seg = e->layout.seg_in,
+          .host_last = e->layout.host_last_in, .H = number_of_ffts,
+          .dim3 = dim3, .esize = produced_esize, .b = b, .to_ro = false});
     }
   }
 }
@@ -456,6 +479,7 @@ int fft_gpu_mpi_init_lib(void) {
     offload_activate_chosen_device();
   memset(plan_cache, 0, sizeof(plan_cache));
   cache_oldest = 0;
+  plan_cache_last = NULL;
   nvshmem_finalize_pending = true;
   return 0;
 }
@@ -475,6 +499,7 @@ void fft_gpu_mpi_finalize_lib(void) {
     }
   }
   cache_oldest = 0;
+  plan_cache_last = NULL;
   if (nvshmem_finalize_pending && nvshmemx_host_finalize != NULL) {
     /* cuFFTMp itself uses the NULL/NULL form for its own cleanup paths.
      * NVSHMEM ignores the call if initialization has already been finalized. */
@@ -614,22 +639,22 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
   cufftmp_plan_entry *e =
       cufftmp_get_plan(rank, npts_global, type, direction, comm);
   const cufftXtSubFormat consumed_format =
-      e->consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
+      e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
                             : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
   const int fft_direction = direction ? CUFFT_FORWARD : CUFFT_INVERSE;
 
   const int consumed_ed = (type == CUFFTMP_R2C) ? 1 : 2;
   const int produced_ed = (type == CUFFTMP_C2R) ? 1 : 2;
   const size_t in_bytes =
-      e->consumed_elems * (size_t)consumed_ed * sizeof(double);
+      e->layout.consumed_elems * (size_t)consumed_ed * sizeof(double);
   const size_t out_bytes =
-      e->produced_elems * (size_t)produced_ed * sizeof(double);
-  const size_t in_elems = e->consumed_elems;
-  const size_t out_elems = e->produced_elems;
+      e->layout.produced_elems * (size_t)produced_ed * sizeof(double);
+  const size_t in_elems = e->layout.consumed_elems;
+  const size_t out_elems = e->layout.produced_elems;
   const size_t max_elems = in_elems > out_elems ? in_elems : out_elems;
 
-  const bool consumed_dim1 = e->consumed_is_output;
-  const bool produced_dim1 = !e->consumed_is_output;
+  const bool consumed_dim1 = e->layout.consumed_is_output;
+  const bool produced_dim1 = !e->layout.consumed_is_output;
   const bool dim3 = (e->rank == 3);
   int *dev_map_in = NULL;
   int *dev_map_out = NULL;
@@ -650,21 +675,21 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
     /* The per-batch maps only differ by a constant offset, so build them once
      * (batch 0) and add the batch index inside the gather/scatter kernels. */
     if (consumed_dim1) {
-      fft_gpu_mpi_build_map_dim1(map, e->n0, e->l1, e->seg_out,
-                                 e->host_last_out, 0, number_of_ffts, dim3);
+      fft_gpu_mpi_build_map_dim1(map, e->layout.n0, e->layout.local1,
+          e->layout.seg_out, e->layout.host_last_out, 0, number_of_ffts, dim3);
     } else {
-      fft_gpu_mpi_build_map_dim0(map, e->l0, e->n1, e->seg_in,
-                                 e->host_last_in, 0, number_of_ffts, dim3);
+      fft_gpu_mpi_build_map_dim0(map, e->layout.local0, e->layout.n1,
+          e->layout.seg_in, e->layout.host_last_in, 0, number_of_ffts, dim3);
     }
     cp_assert(cudaMemcpy(dev_map_in, map, in_elems * sizeof(int),
                          cudaMemcpyHostToDevice) == cudaSuccess);
 
     if (produced_dim1) {
-      fft_gpu_mpi_build_map_dim1(map, e->n0, e->l1, e->seg_out,
-                                 e->host_last_out, 0, number_of_ffts, dim3);
+      fft_gpu_mpi_build_map_dim1(map, e->layout.n0, e->layout.local1,
+          e->layout.seg_out, e->layout.host_last_out, 0, number_of_ffts, dim3);
     } else {
-      fft_gpu_mpi_build_map_dim0(map, e->l0, e->n1, e->seg_in,
-                                 e->host_last_in, 0, number_of_ffts, dim3);
+      fft_gpu_mpi_build_map_dim0(map, e->layout.local0, e->layout.n1,
+          e->layout.seg_in, e->layout.host_last_in, 0, number_of_ffts, dim3);
     }
     cp_assert(cudaMemcpy(dev_map_out, map, out_elems * sizeof(int),
                          cudaMemcpyHostToDevice) == cudaSuccess);
@@ -691,16 +716,18 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
       if (dim3) {
         if (consumed_dim1) {
           cp_assert(consumed_ed == 2);
-          fft_gpu_launch_packed_block_transpose(
-              (const double *)dev_in, (double *)desc_data, e->n0, e->l1,
-              e->seg_out, e->host_last_out, e->seg_out, 0, s);
-        } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
+          fft_gpu_launch_packed_block_transpose((const double *)dev_in,
+              (double *)desc_data, e->layout.n0, e->layout.local1,
+              e->layout.seg_out, e->layout.host_last_out, e->layout.seg_out, 0,
+              s);
+        } else if (e->layout.seg_in > 0 && e->layout.local0 > 0 &&
+                   e->layout.n1 > 0) {
           const size_t esize = (size_t)consumed_ed * sizeof(double);
           cp_assert(cudaMemcpy2DAsync(
-                        desc_data, (size_t)e->seg_in * esize, dev_in,
-                        (size_t)e->host_last_in * esize,
-                        (size_t)e->seg_in * esize,
-                        (size_t)e->l0 * (size_t)e->n1,
+                        desc_data, (size_t)e->layout.seg_in * esize, dev_in,
+                        (size_t)e->layout.host_last_in * esize,
+                        (size_t)e->layout.seg_in * esize,
+                        (size_t)e->layout.local0 * (size_t)e->layout.n1,
                         cudaMemcpyDeviceToDevice, s) == cudaSuccess);
         }
       } else {
@@ -719,16 +746,19 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
       if (dim3) {
         if (produced_dim1) {
           cp_assert(produced_ed == 2);
-          fft_gpu_launch_packed_block_transpose(
-              (const double *)desc_data, (double *)dev_out, e->n0, e->l1,
-              e->seg_out, e->seg_out, e->host_last_out, 1, s);
-        } else if (e->seg_in > 0 && e->l0 > 0 && e->n1 > 0) {
+          fft_gpu_launch_packed_block_transpose((const double *)desc_data,
+              (double *)dev_out, e->layout.n0, e->layout.local1,
+              e->layout.seg_out, e->layout.seg_out, e->layout.host_last_out, 1,
+              s);
+        } else if (e->layout.seg_in > 0 && e->layout.local0 > 0 &&
+                   e->layout.n1 > 0) {
           const size_t esize = (size_t)produced_ed * sizeof(double);
           cp_assert(cudaMemcpy2DAsync(
-                        dev_out, (size_t)e->host_last_in * esize, desc_data,
-                        (size_t)e->seg_in * esize, (size_t)e->seg_in * esize,
-                        (size_t)e->l0 * (size_t)e->n1, cudaMemcpyDeviceToDevice,
-                        s) == cudaSuccess);
+                        dev_out, (size_t)e->layout.host_last_in * esize,
+                        desc_data, (size_t)e->layout.seg_in * esize,
+                        (size_t)e->layout.seg_in * esize,
+                        (size_t)e->layout.local0 * (size_t)e->layout.n1,
+                        cudaMemcpyDeviceToDevice, s) == cudaSuccess);
         }
       } else {
         fft_gpu_launch_scatter_index_ed(
@@ -774,12 +804,12 @@ void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
       cufftmp_get_plan(3, npts_global, CUFFTMP_R2C, true, comm);
   const int nx = npts_global[2];
   const int ny = npts_global[1];
-  const int nz = e->l0;
+  const int nz = e->layout.local0;
   const cufftXtSubFormat consumed_format =
-      e->consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
+      e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
                             : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
-  const size_t in_bytes = e->consumed_elems * sizeof(double);
-  const size_t out_bytes = e->produced_elems * 2 * sizeof(double);
+  const size_t in_bytes = e->layout.consumed_elems * sizeof(double);
+  const size_t out_bytes = e->layout.produced_elems * 2 * sizeof(double);
 
   cudaLibXtDesc *desc = NULL;
   cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
@@ -801,10 +831,12 @@ void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
   if (!exec_on_stream)
     cp_assert(cudaDeviceSynchronize() == cudaSuccess);
 
-  cp_assert(e->produced_elems == (size_t)e->n0 * e->l1 * e->seg_out);
+  cp_assert(e->layout.produced_elems ==
+            (size_t)e->layout.n0 * e->layout.local1 * e->layout.seg_out);
   fft_gpu_launch_packed_block_transpose(
-      (const double *)desc->descriptor->data[0], (double *)dev_out, e->n0,
-      e->l1, e->seg_out, e->seg_out, e->host_last_out, 1, s);
+      (const double *)desc->descriptor->data[0], (double *)dev_out,
+      e->layout.n0, e->layout.local1, e->layout.seg_out, e->layout.seg_out,
+      e->layout.host_last_out, 1, s);
   cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtFree(desc), "cufftXtFree");
@@ -824,12 +856,12 @@ void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
       cufftmp_get_plan(3, npts_global, CUFFTMP_C2R, false, comm);
   const int nx = npts_global[2];
   const int ny = npts_global[1];
-  const int nz = e->l0;
+  const int nz = e->layout.local0;
   const cufftXtSubFormat consumed_format =
-      e->consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
+      e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
                             : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
-  const size_t in_bytes = e->consumed_elems * 2 * sizeof(double);
-  const size_t out_bytes = e->produced_elems * sizeof(double);
+  const size_t in_bytes = e->layout.consumed_elems * 2 * sizeof(double);
+  const size_t out_bytes = e->layout.produced_elems * sizeof(double);
 
   cudaLibXtDesc *desc = NULL;
   cufftmp_check(cufftXtMalloc(e->plan, &desc, consumed_format),
@@ -839,9 +871,9 @@ void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
 
   const bool exec_on_stream = (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
   /* Pack the native g-space layout into the distributed output format. */
-  fft_gpu_launch_packed_block_transpose(
-      (const double *)dev_in, (double *)desc->descriptor->data[0], e->n0, e->l1,
-      e->seg_out, e->host_last_out, e->seg_out, 0, s);
+  fft_gpu_launch_packed_block_transpose((const double *)dev_in,
+      (double *)desc->descriptor->data[0], e->layout.n0, e->layout.local1,
+      e->layout.seg_out, e->layout.host_last_out, e->layout.seg_out, 0, s);
   if (!exec_on_stream)
     cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 

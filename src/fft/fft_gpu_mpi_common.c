@@ -51,29 +51,33 @@ void fft_gpu_mpi_block_dist(const int n, const int P, const int proc,
  *        contiguous row-major layout expected by the distributed backend
  *        (dim 0 distributed).
  ******************************************************************************/
-void fft_gpu_mpi_pack_dim0(char *restrict ro, const char *restrict host,
-                           const int l0, const int n1, const int seg,
-                           const int host_last, const int H, const bool dim3,
-                           const size_t esize, const int b,
-                           const bool to_ro) {
-  for (int i0 = 0; i0 < l0; i0++) {
-    for (int i1 = 0; i1 < n1; i1++) {
-      if (dim3) {
-        for (int k = 0; k < seg; k++) {
-          const size_t roff = ((size_t)i0 * n1 + i1) * seg + k;
-          const size_t hoff = ((size_t)i0 * n1 + i1) * host_last + k;
-          if (to_ro)
-            memcpy(ro + roff * esize, host + hoff * esize, esize);
+void fft_gpu_mpi_pack_dim0(const fft_gpu_mpi_pack_dim0_params *params) {
+
+  for (int i0 = 0; i0 < params->l0; i0++) {
+    for (int i1 = 0; i1 < params->n1; i1++) {
+      if (params->dim3) {
+        for (int k = 0; k < params->seg; k++) {
+          const size_t roff = ((size_t)i0 * params->n1 + i1) * params->seg + k;
+          const size_t hoff =
+              ((size_t)i0 * params->n1 + i1) * params->host_last + k;
+          if (params->to_ro)
+            memcpy(params->ro + roff * params->esize,
+                   params->host + hoff * params->esize, params->esize);
           else
-            memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
+            memcpy((char *)params->host + hoff * params->esize,
+                   params->ro + roff * params->esize, params->esize);
         }
       } else {
-        const size_t roff = (size_t)i0 * n1 + i1;
-        const size_t hoff = (size_t)b + ((size_t)i0 * host_last + i1) * H;
-        if (to_ro)
-          memcpy(ro + roff * esize, host + hoff * esize, esize);
+        const size_t roff = (size_t)i0 * params->n1 + i1;
+        const size_t hoff =
+            (size_t)params->b +
+            ((size_t)i0 * params->host_last + i1) * params->H;
+        if (params->to_ro)
+          memcpy(params->ro + roff * params->esize,
+                 params->host + hoff * params->esize, params->esize);
         else
-          memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
+          memcpy((char *)params->host + hoff * params->esize,
+                 params->ro + roff * params->esize, params->esize);
       }
     }
   }
@@ -84,31 +88,38 @@ void fft_gpu_mpi_pack_dim0(char *restrict ro, const char *restrict host,
  *        contiguous row-major layout expected by the distributed backend
  *        (dim 1 distributed).
  ******************************************************************************/
-void fft_gpu_mpi_pack_dim1(char *restrict ro, const char *restrict host,
-                           const int n0, const int l1, const int seg,
-                           const int host_last, const int H, const bool dim3,
-                           const bool fast_layout, const size_t esize,
-                           const int b, const bool to_ro) {
-  for (int i0 = 0; i0 < n0; i0++) {
-    for (int i1 = 0; i1 < l1; i1++) {
-      if (dim3) {
-        for (int k = 0; k < seg; k++) {
-          const size_t roff =
-              fast_layout ? ((size_t)i0 * seg + k) * l1 + i1
-                          : ((size_t)i0 * l1 + i1) * seg + k;
-          const size_t hoff = ((size_t)i1 * n0 + i0) * host_last + k;
-          if (to_ro)
-            memcpy(ro + roff * esize, host + hoff * esize, esize);
+void fft_gpu_mpi_pack_dim1(const fft_gpu_mpi_pack_dim1_params *params) {
+
+  for (int i0 = 0; i0 < params->n0; i0++) {
+    for (int i1 = 0; i1 < params->l1; i1++) {
+      if (params->dim3) {
+        for (int k = 0; k < params->seg; k++) {
+          size_t roff;
+          if (params->fast_layout) {
+            roff = ((size_t)i0 * params->seg + k) * params->l1 + i1;
+          } else {
+            roff = ((size_t)i0 * params->l1 + i1) * params->seg + k;
+          }
+          const size_t hoff =
+              ((size_t)i1 * params->n0 + i0) * params->host_last + k;
+          if (params->to_ro)
+            memcpy(params->ro + roff * params->esize,
+                   params->host + hoff * params->esize, params->esize);
           else
-            memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
+            memcpy((char *)params->host + hoff * params->esize,
+                   params->ro + roff * params->esize, params->esize);
         }
       } else {
-        const size_t roff = (size_t)i0 * l1 + i1;
-        const size_t hoff = (size_t)b + ((size_t)i1 * n0 + i0) * H;
-        if (to_ro)
-          memcpy(ro + roff * esize, host + hoff * esize, esize);
+        const size_t roff = (size_t)i0 * params->l1 + i1;
+        const size_t hoff =
+            (size_t)params->b +
+            ((size_t)i1 * params->n0 + i0) * params->H;
+        if (params->to_ro)
+          memcpy(params->ro + roff * params->esize,
+                 params->host + hoff * params->esize, params->esize);
         else
-          memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
+          memcpy((char *)params->host + hoff * params->esize,
+                 params->ro + roff * params->esize, params->esize);
       }
     }
   }
