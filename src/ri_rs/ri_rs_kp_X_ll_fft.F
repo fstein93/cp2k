@@ -13,7 +13,7 @@
 ! **************************************************************************************************
 MODULE ri_rs_kp_X_ll_fft
    USE cp_log_handling,                 ONLY: cp_logger_get_default_io_unit
-   USE fft_tools,                       ONLY: BWFFT,&
+   USE fft_api,                         ONLY: BWFFT,&
                                               fft_allocate,&
                                               fft_deallocate
    USE kinds,                           ONLY: dp,&
