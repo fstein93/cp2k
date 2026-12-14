@@ -428,14 +428,14 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
   my_fft_grid->proc2local_y_gs =
       calloc(2 * my_fft_grid->proc_grid[0], sizeof(int));
 
-  bool cufftmp_layout_ok = true;
+  bool gpu_mpi_layout_ok = true;
   if (fft_lib_use_gpu_driver() && fft_lib_use_mpi()) {
-    cufftmp_layout_ok = fft_gpu_cufftmp_supported(
+    gpu_mpi_layout_ok = fft_gpu_mpi_supported(
         my_fft_grid->npts_global, cp_mpi_comm_size(my_fft_grid->comm));
   }
 
   my_fft_grid->props.use_mpi_backend =
-      fft_lib_use_mpi() && cufftmp_layout_ok &&
+      fft_lib_use_mpi() && gpu_mpi_layout_ok &&
       cp_mpi_comm_size(my_fft_grid->comm) > 1 && !external_local_bounds;
 
   // With distributed FFT libraries, we thereby determine a buffer size which is

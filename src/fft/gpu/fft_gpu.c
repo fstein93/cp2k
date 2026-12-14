@@ -139,16 +139,17 @@ static gpu_thread_data *ensure_thread_data(void) {
 }
 #endif
 
-static bool cufftmp_initialized = false;
+static bool gpu_mpi_initialized = false;
 
 /*******************************************************************************
- * \brief Fft gpu cufftmp supported.
+ * \brief Whether the current grid size is supported by the distributed GPU
+ *        FFT backend.
  * \param npts_global
  * \param P
  * \return Return value.
  ******************************************************************************/
-bool fft_gpu_cufftmp_supported(const int npts_global[3], int P) {
-#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel)
+bool fft_gpu_mpi_supported(const int npts_global[3], int P) {
+#if FFT_GPU_MPI_BACKEND && defined(__parallel)
   for (int d = 0; d < 3; d++) {
     if (npts_global[d] > 0 && P > npts_global[d])
       return false;
@@ -164,10 +165,11 @@ bool fft_gpu_cufftmp_supported(const int npts_global[3], int P) {
 }
 
 /*******************************************************************************
- * \brief Fft gpu cufftmp is initialized.
+ * \brief Whether the distributed GPU FFT backend is initialized by the GPU
+ *        backend.
  * \return Return value.
  ******************************************************************************/
-bool fft_gpu_cufftmp_is_initialized(void) { return cufftmp_initialized; }
+bool fft_gpu_mpi_is_initialized(void) { return gpu_mpi_initialized; }
 
 /*******************************************************************************
  * \brief Initializes the fft_gpu library.
@@ -178,7 +180,7 @@ int fft_gpu_init(const bool use_mpi) {
   if (is_initialized) {
     return 0;
   }
-#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel)
+#if FFT_GPU_MPI_BACKEND && defined(__parallel)
   // cuFFTMp/rocFFTMp is the distributed FFT backend when an MPI backend is
   // requested (analogous to FFTW-MPI); initialize it here so the GPU driver
   // can use its device entry points without a separate init step.
@@ -186,7 +188,7 @@ int fft_gpu_init(const bool use_mpi) {
     if (fft_gpu_mpi_init_lib() != 0) {
       return 1;
     }
-    cufftmp_initialized = true;
+    gpu_mpi_initialized = true;
   }
 #else
   (void)use_mpi;
@@ -225,10 +227,10 @@ void fft_gpu_finalize(void) {
     return;
   }
   offload_activate_chosen_device();
-#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel)
-  if (cufftmp_initialized) {
+#if FFT_GPU_MPI_BACKEND && defined(__parallel)
+  if (gpu_mpi_initialized) {
     fft_gpu_mpi_finalize_lib();
-    cufftmp_initialized = false;
+    gpu_mpi_initialized = false;
   }
 #endif
   for (int i = 0; i < plan_count; i++) {

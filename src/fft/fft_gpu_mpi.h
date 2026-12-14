@@ -12,6 +12,15 @@
 #include <complex.h>
 #include <stdbool.h>
 
+/* Whether a distributed GPU FFT backend (cuFFTMp or rocFFTMp) is compiled
+ * in.  The shared FFT drivers use this macro instead of testing the backend
+ * macros directly. */
+#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#define FFT_GPU_MPI_BACKEND 1
+#else
+#define FFT_GPU_MPI_BACKEND 0
+#endif
+
 /*******************************************************************************
  * \brief Initialize the distributed GPU FFT backend.
  * \author CP2K developers

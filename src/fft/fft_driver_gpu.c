@@ -857,7 +857,7 @@ void fft_3d_gpu_fw_blocked_device(
     cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   }
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm)) &&
+      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm)) &&
       (proc_grid[0] > 1 || proc_grid[1] > 1)) {
     const int handle = fft_timer_start("3d_fw_b");
     const int handle2 =
@@ -942,7 +942,7 @@ void fft_3d_gpu_fw_blocked_device(
       }
     } else if (proc_grid[0] > 1) {
       cp_assert(fft_sizes_rs[1] == npts_global[1]);
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if FFT_GPU_MPI_BACKEND
       {
         void *fft_stream = stream;
         const int rs_vol = (int)product3(fft_sizes_rs);
@@ -990,7 +990,7 @@ void fft_3d_gpu_fw_blocked_device(
     } else if (proc_grid[1] > 1) {
       if (fft_sizes_rs[2] > 0) {
         // Perform the first FFT
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if FFT_GPU_MPI_BACKEND
         {
           void *fft_stream = stream;
           const int rs_vol = (int)product3(fft_sizes_rs);
@@ -1349,7 +1349,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
     cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   }
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm)) &&
+      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm)) &&
       proc_grid[0] > 1) {
     const int handle = fft_timer_start("3d_fw_r2c_b");
     const int handle2 =
@@ -1435,7 +1435,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
       }
     } else if (proc_grid[0] > 1) {
       cp_assert(fft_sizes_rs[1] == npts_global[1]);
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if FFT_GPU_MPI_BACKEND
       {
         void *fft_stream = stream;
         const int rs_vol = (int)product3(fft_sizes_rs);
@@ -1796,7 +1796,7 @@ void fft_3d_gpu_bw_blocked_device(
     cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   }
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm)) &&
+      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm)) &&
       (proc_grid[0] > 1 || proc_grid[1] > 1)) {
     const int handle = fft_timer_start("3d_bw_b");
     const int handle2 =
@@ -1859,7 +1859,7 @@ void fft_3d_gpu_bw_blocked_device(
                                  fft_stream);
       }
     } else if (proc_grid[0] > 1) {
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if FFT_GPU_MPI_BACKEND
       {
         void *fft_stream = stream;
         const int rs_vol = (int)product3(fft_sizes_rs);
@@ -1912,7 +1912,7 @@ void fft_3d_gpu_bw_blocked_device(
       }
 #endif
     } else if (proc_grid[1] > 1) {
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if FFT_GPU_MPI_BACKEND
       {
         if (fft_sizes_rs[2] > 0) {
           void *fft_stream = stream;
@@ -2261,7 +2261,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
     cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   }
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm)) &&
+      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm)) &&
       proc_grid[0] > 1) {
     const int handle = fft_timer_start("3d_bw_c2r_b");
     const int handle2 =
@@ -2330,7 +2330,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
                                       fft_sizes_rs[2], sub_comm[1], stream);
       }
     } else if (proc_grid[0] > 1) {
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if FFT_GPU_MPI_BACKEND
       {
         void *fft_stream = stream;
         const int rs_vol = (int)product3(fft_sizes_rs);
@@ -2576,7 +2576,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
  * \brief Performs a forward 3D-FFT using a ray distribution.
  * \author Frederick Stein
  ******************************************************************************/
-#if defined(__CUFFTMP) || defined(__ROCFFTMP)
+#if FFT_GPU_MPI_BACKEND
 
 /*******************************************************************************
  * \brief Device-resident cuFFTMp 2D transform for the ray path (forward C2C).
@@ -2855,7 +2855,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
                               cp_mpi_comm_t comm,
                               const cp_mpi_comm_t sub_comm[2], void *stream) {
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
+      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm))) {
     const int handle = fft_timer_start("3d_fw_r");
     const int handle2 =
         fft_timer_start("3d_fw_r_%i_%i_%i_%i", npts_global[0], npts_global[1],
@@ -3260,7 +3260,7 @@ void fft_3d_gpu_fw_r2c_ray_device(
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream) {
 
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
+      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm))) {
     const int handle = fft_timer_start("3d_fw_r2c_r");
     const int handle2 =
         fft_timer_start("3d_fw_r2c_r_%i_%i_%i_%i", npts_global[0],
@@ -3720,7 +3720,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
                               cp_mpi_comm_t comm,
                               const cp_mpi_comm_t sub_comm[2], void *stream) {
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
+      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm))) {
     const int handle = fft_timer_start("3d_bw_r");
     const int handle2 =
         fft_timer_start("3d_bw_r_%i_%i_%i_%i", npts_global[0], npts_global[1],
@@ -4150,7 +4150,7 @@ void fft_3d_gpu_bw_c2r_ray_device(
     int *rays_per_process, fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream) {
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_cufftmp_supported(npts_global, cp_mpi_comm_size(comm))) {
+      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm))) {
     const int handle = fft_timer_start("3d_bw_c2r_r");
     const int handle2 =
         fft_timer_start("3d_bw_c2r_r_%i_%i_%i_%i", npts_global[0],

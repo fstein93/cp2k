@@ -23,6 +23,7 @@
  */
 
 #include "fft_gpu_mpi.h"
+#include "fft_gpu_mpi_common.h"
 
 #include "../base/cp_assert.h"
 #include "../mpiwrap/cp_mpi.h"
@@ -102,22 +103,6 @@ static int cache_oldest = 0;
 static bool nvshmem_finalize_pending = false;
 
 /*******************************************************************************
- * \brief Partition n elements over P ranks using FFTW's block distribution.
- ******************************************************************************/
-static void block_dist(const int n, const int P, const int proc, int *start,
-                       int *length) {
-  const int block = (n + P - 1) / P;
-  int s = proc * block;
-  if (s > n)
-    s = n;
-  int e = s + block;
-  if (e > n)
-    e = n;
-  *length = e - s;
-  *start = (*length == 0) ? 0 : s;
-}
-
-/*******************************************************************************
  * \brief Check cuFFT(Mp) return codes.
  ******************************************************************************/
 static void cufftmp_check(const cufftResult result, const char *what) {
@@ -128,20 +113,36 @@ static void cufftmp_check(const cufftResult result, const char *what) {
 }
 
 /*******************************************************************************
- * \brief Fill the input/output boxes for the transposed pencil layout.
+ * \brief Box layout of a distributed transform for cuFFTMp.
+ *
+ * The boxes describe the transposed pencil decomposition in cuFFTMp's
+ * row-major axis order.  "Consumed" is the buffer this transform reads,
+ * "produced" is what it writes.
  ******************************************************************************/
-static void cufftmp_compute_boxes(
-    const int proc, const int P, const int npts_global[3],
-    const cufftmp_type type, const bool direction, long long lower_in[3],
-    long long upper_in[3], long long strides_in[3], long long lower_out[3],
-    long long upper_out[3], long long strides_out[3], int *rank_out,
-    int *local0_out, int *local1_out, size_t *consumed_elems,
-    size_t *produced_elems, bool *consumed_is_output) {
+typedef struct {
+  long long lower_in[3], upper_in[3], strides_in[3];
+  long long lower_out[3], upper_out[3], strides_out[3];
+  int rank;
+  int local0, local1;
+  size_t consumed_elems;
+  size_t produced_elems;
+  bool consumed_is_output;
+} cufftmp_layout;
+
+/*******************************************************************************
+ * \brief Fill the layout of the transposed pencil decomposition.
+ ******************************************************************************/
+static void cufftmp_compute_layout(const int proc, const int P,
+                                   const int npts_global[3],
+                                   const cufftmp_type type,
+                                   const bool direction,
+                                   cufftmp_layout *layout) {
   const int rank = (npts_global[2] > 0) ? 3 : 2;
-  *rank_out = rank;
+  layout->rank = rank;
 
   int local0_start, local0, local1_start, local1;
-  block_dist(npts_global[0], P, proc, &local0_start, &local0);
+  fft_gpu_mpi_block_dist(npts_global[0], P, proc, &local0_start, &local0,
+                         false);
 
   size_t in_elems, out_elems;
 
@@ -151,83 +152,83 @@ static void cufftmp_compute_boxes(
     const int n2 = npts_global[2];
     const int n2c = n2 / 2 + 1;
 
-    block_dist(n1, P, proc, &local1_start, &local1);
+    fft_gpu_mpi_block_dist(n1, P, proc, &local1_start, &local1, false);
     in_elems = (size_t)local0 * n1 * n2;
     out_elems = (size_t)n0 * local1 *
                 ((type == CUFFTMP_C2C) ? (size_t)n2 : (size_t)n2c);
 
-    lower_in[0] = local0_start;
-    lower_in[1] = 0;
-    lower_in[2] = 0;
-    upper_in[0] = local0_start + local0;
-    upper_in[1] = n1;
-    upper_in[2] = n2;
-    strides_in[0] = (long long)n1 * n2;
-    strides_in[1] = n2;
-    strides_in[2] = 1;
+    layout->lower_in[0] = local0_start;
+    layout->lower_in[1] = 0;
+    layout->lower_in[2] = 0;
+    layout->upper_in[0] = local0_start + local0;
+    layout->upper_in[1] = n1;
+    layout->upper_in[2] = n2;
+    layout->strides_in[0] = (long long)n1 * n2;
+    layout->strides_in[1] = n2;
+    layout->strides_in[2] = 1;
 
-    lower_out[0] = 0;
-    lower_out[1] = local1_start;
-    lower_out[2] = 0;
-    upper_out[0] = n0;
-    upper_out[1] = local1_start + local1;
-    upper_out[2] = (type == CUFFTMP_C2C) ? n2 : n2c;
-    strides_out[0] = (long long)local1 * upper_out[2];
-    strides_out[1] = upper_out[2];
-    strides_out[2] = 1;
+    layout->lower_out[0] = 0;
+    layout->lower_out[1] = local1_start;
+    layout->lower_out[2] = 0;
+    layout->upper_out[0] = n0;
+    layout->upper_out[1] = local1_start + local1;
+    layout->upper_out[2] = (type == CUFFTMP_C2C) ? n2 : n2c;
+    layout->strides_out[0] = (long long)local1 * layout->upper_out[2];
+    layout->strides_out[1] = layout->upper_out[2];
+    layout->strides_out[2] = 1;
   } else {
     const int n0 = npts_global[0];
     const int n1 = npts_global[1];
     const int n1_out = (type == CUFFTMP_C2C) ? n1 : (n1 / 2 + 1);
 
-    block_dist(n1_out, P, proc, &local1_start, &local1);
+    fft_gpu_mpi_block_dist(n1_out, P, proc, &local1_start, &local1, false);
     in_elems = (size_t)local0 * n1;
     out_elems = (size_t)n0 * local1;
 
-    lower_in[0] = local0_start;
-    lower_in[1] = 0;
-    lower_in[2] = 0;
-    upper_in[0] = local0_start + local0;
-    upper_in[1] = n1;
-    upper_in[2] = 1;
-    strides_in[0] = n1;
-    strides_in[1] = 1;
-    strides_in[2] = 1;
+    layout->lower_in[0] = local0_start;
+    layout->lower_in[1] = 0;
+    layout->lower_in[2] = 0;
+    layout->upper_in[0] = local0_start + local0;
+    layout->upper_in[1] = n1;
+    layout->upper_in[2] = 1;
+    layout->strides_in[0] = n1;
+    layout->strides_in[1] = 1;
+    layout->strides_in[2] = 1;
 
-    lower_out[0] = 0;
-    lower_out[1] = local1_start;
-    lower_out[2] = 0;
-    upper_out[0] = n0;
-    upper_out[1] = local1_start + local1;
-    upper_out[2] = 1;
-    strides_out[0] = local1;
-    strides_out[1] = 1;
-    strides_out[2] = 1;
+    layout->lower_out[0] = 0;
+    layout->lower_out[1] = local1_start;
+    layout->lower_out[2] = 0;
+    layout->upper_out[0] = n0;
+    layout->upper_out[1] = local1_start + local1;
+    layout->upper_out[2] = 1;
+    layout->strides_out[0] = local1;
+    layout->strides_out[1] = 1;
+    layout->strides_out[2] = 1;
   }
 
-  *local0_out = local0;
-  *local1_out = local1;
+  layout->local0 = local0;
+  layout->local1 = local1;
 
   /* "consumed" is the buffer this transform reads, "produced" is what it
    * writes.  For R2C the input is real, for C2R the input is complex. */
   if (type == CUFFTMP_C2C) {
     if (direction) {
-      *consumed_elems = in_elems;
-      *produced_elems = out_elems;
-      *consumed_is_output = false;
+      layout->consumed_elems = in_elems;
+      layout->produced_elems = out_elems;
+      layout->consumed_is_output = false;
     } else {
-      *consumed_elems = out_elems;
-      *produced_elems = in_elems;
-      *consumed_is_output = true;
+      layout->consumed_elems = out_elems;
+      layout->produced_elems = in_elems;
+      layout->consumed_is_output = true;
     }
   } else if (type == CUFFTMP_R2C) {
-    *consumed_elems = in_elems;  /* real */
-    *produced_elems = out_elems; /* complex */
-    *consumed_is_output = false;
+    layout->consumed_elems = in_elems;  /* real */
+    layout->produced_elems = out_elems; /* complex */
+    layout->consumed_is_output = false;
   } else {
-    *consumed_elems = out_elems; /* complex */
-    *produced_elems = in_elems;  /* real */
-    *consumed_is_output = true;
+    layout->consumed_elems = out_elems; /* complex */
+    layout->produced_elems = in_elems;  /* real */
+    layout->consumed_is_output = true;
   }
 }
 
@@ -279,11 +280,20 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
   e->comm_f = comm_f;
   e->comm = comm;
 
-  cufftmp_compute_boxes(proc, P, npts_global, type, direction, e->lower_in,
-                        e->upper_in, e->strides_in, e->lower_out, e->upper_out,
-                        e->strides_out, &e->rank, &e->l0, &e->l1,
-                        &e->consumed_elems, &e->produced_elems,
-                        &e->consumed_is_output);
+  cufftmp_layout layout;
+  cufftmp_compute_layout(proc, P, npts_global, type, direction, &layout);
+  memcpy(e->lower_in, layout.lower_in, sizeof(e->lower_in));
+  memcpy(e->upper_in, layout.upper_in, sizeof(e->upper_in));
+  memcpy(e->strides_in, layout.strides_in, sizeof(e->strides_in));
+  memcpy(e->lower_out, layout.lower_out, sizeof(e->lower_out));
+  memcpy(e->upper_out, layout.upper_out, sizeof(e->upper_out));
+  memcpy(e->strides_out, layout.strides_out, sizeof(e->strides_out));
+  e->rank = layout.rank;
+  e->l0 = layout.local0;
+  e->l1 = layout.local1;
+  e->consumed_elems = layout.consumed_elems;
+  e->produced_elems = layout.produced_elems;
+  e->consumed_is_output = layout.consumed_is_output;
   e->n0 = npts_global[0];
   e->n1 = npts_global[1];
   e->is_r2c = (type != CUFFTMP_C2C);
@@ -336,68 +346,6 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
 }
 
 /*******************************************************************************
- * \brief Copy one batch between the host (FFTW transposed layout) and the
- *        contiguous row-major layout expected by cuFFTMp (dim 0 distributed).
- ******************************************************************************/
-static void pack_dim0(char *restrict ro, const char *restrict host,
-                      const int l0, const int n1, const int seg,
-                      const int host_last, const int H, const bool dim3,
-                      const size_t esize, const int b, const bool to_ro) {
-  for (int i0 = 0; i0 < l0; i0++) {
-    for (int i1 = 0; i1 < n1; i1++) {
-      if (dim3) {
-        for (int k = 0; k < seg; k++) {
-          const size_t roff = ((size_t)i0 * n1 + i1) * seg + k;
-          const size_t hoff = ((size_t)i0 * n1 + i1) * host_last + k;
-          if (to_ro)
-            memcpy(ro + roff * esize, host + hoff * esize, esize);
-          else
-            memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
-        }
-      } else {
-        const size_t roff = (size_t)i0 * n1 + i1;
-        const size_t hoff = (size_t)b + ((size_t)i0 * host_last + i1) * H;
-        if (to_ro)
-          memcpy(ro + roff * esize, host + hoff * esize, esize);
-        else
-          memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
-      }
-    }
-  }
-}
-
-/*******************************************************************************
- * \brief Copy one batch between the host (FFTW transposed layout) and the
- *        contiguous row-major layout expected by cuFFTMp (dim 1 distributed).
- ******************************************************************************/
-static void pack_dim1(char *restrict ro, const char *restrict host,
-                      const int n0, const int l1, const int seg,
-                      const int host_last, const int H, const bool dim3,
-                      const size_t esize, const int b, const bool to_ro) {
-  for (int i0 = 0; i0 < n0; i0++) {
-    for (int i1 = 0; i1 < l1; i1++) {
-      if (dim3) {
-        for (int k = 0; k < seg; k++) {
-          const size_t roff = ((size_t)i0 * l1 + i1) * seg + k;
-          const size_t hoff = ((size_t)i1 * n0 + i0) * host_last + k;
-          if (to_ro)
-            memcpy(ro + roff * esize, host + hoff * esize, esize);
-          else
-            memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
-        }
-      } else {
-        const size_t roff = (size_t)i0 * l1 + i1;
-        const size_t hoff = (size_t)b + ((size_t)i1 * n0 + i0) * H;
-        if (to_ro)
-          memcpy(ro + roff * esize, host + hoff * esize, esize);
-        else
-          memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
-      }
-    }
-  }
-}
-
-/*******************************************************************************
  * \brief Execute a (possibly batched) distributed FFT through cuFFTMp.
  ******************************************************************************/
 static void cufftmp_execute(const int rank, const int npts_global[3],
@@ -444,12 +392,13 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
 
   for (int b = 0; b < number_of_ffts; b++) {
     if (consumed_dim1) {
-      pack_dim1(ro, (const char *)grid_in, e->n0, e->l1, e->seg_out,
-                e->host_last_out, number_of_ffts, dim3, consumed_esize, b,
-                true);
+      fft_gpu_mpi_pack_dim1(ro, (const char *)grid_in, e->n0, e->l1,
+                            e->seg_out, e->host_last_out, number_of_ffts,
+                            dim3, false, consumed_esize, b, true);
     } else {
-      pack_dim0(ro, (const char *)grid_in, e->l0, e->n1, e->seg_in,
-                e->host_last_in, number_of_ffts, dim3, consumed_esize, b, true);
+      fft_gpu_mpi_pack_dim0(ro, (const char *)grid_in, e->l0, e->n1,
+                            e->seg_in, e->host_last_in, number_of_ffts, dim3,
+                            consumed_esize, b, true);
     }
 
     cudaLibXtDesc *desc = NULL;
@@ -467,12 +416,13 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
     cufftmp_check(cufftXtFree(desc), "cufftXtFree");
 
     if (produced_dim1) {
-      pack_dim1(ro, (char *)grid_out, e->n0, e->l1, e->seg_out,
-                e->host_last_out, number_of_ffts, dim3, produced_esize, b,
-                false);
+      fft_gpu_mpi_pack_dim1(ro, (char *)grid_out, e->n0, e->l1, e->seg_out,
+                            e->host_last_out, number_of_ffts, dim3, false,
+                            produced_esize, b, false);
     } else {
-      pack_dim0(ro, (char *)grid_out, e->l0, e->n1, e->seg_in, e->host_last_in,
-                number_of_ffts, dim3, produced_esize, b, false);
+      fft_gpu_mpi_pack_dim0(ro, (char *)grid_out, e->l0, e->n1, e->seg_in,
+                            e->host_last_in, number_of_ffts, dim3,
+                            produced_esize, b, false);
     }
   }
 }
@@ -489,13 +439,14 @@ static int cufftmp_sizes_impl(const int rank, const int npts_global[3],
   const int proc = cp_mpi_comm_rank(comm);
 
   int l0_start, l0, l1_start, l1;
-  block_dist(npts_global[0], P, proc, &l0_start, &l0);
+  fft_gpu_mpi_block_dist(npts_global[0], P, proc, &l0_start, &l0, false);
   if (rank == 3) {
-    block_dist(npts_global[1], P, proc, &l1_start, &l1);
+    fft_gpu_mpi_block_dist(npts_global[1], P, proc, &l1_start, &l1, false);
   } else if (r2c) {
-    block_dist(npts_global[1] / 2 + 1, P, proc, &l1_start, &l1);
+    fft_gpu_mpi_block_dist(npts_global[1] / 2 + 1, P, proc, &l1_start, &l1,
+                           false);
   } else {
-    block_dist(npts_global[1], P, proc, &l1_start, &l1);
+    fft_gpu_mpi_block_dist(npts_global[1], P, proc, &l1_start, &l1, false);
   }
 
   *local_n0 = l0;
@@ -503,30 +454,8 @@ static int cufftmp_sizes_impl(const int rank, const int npts_global[3],
   *local_n1 = l1;
   *local_n1_start = l1_start;
 
-  /* The real input of an R2C transform is padded like an FFTW in-place
-   * transform (leading dimension 2*(n/2+1)).  The returned size is in units of
-   * complex elements. */
-  size_t in_elems, out_elems;
-  if (rank == 3) {
-    const int n2c = npts_global[2] / 2 + 1;
-    if (r2c) {
-      in_elems = (size_t)l0 * npts_global[1] * n2c;
-      out_elems = (size_t)npts_global[0] * l1 * n2c;
-    } else {
-      in_elems = (size_t)l0 * npts_global[1] * npts_global[2];
-      out_elems = (size_t)npts_global[0] * l1 * npts_global[2];
-    }
-  } else {
-    if (r2c) {
-      in_elems = (size_t)l0 * (npts_global[1] / 2 + 1);
-      out_elems = (size_t)npts_global[0] * l1;
-    } else {
-      in_elems = (size_t)l0 * npts_global[1];
-      out_elems = (size_t)npts_global[0] * l1;
-    }
-  }
-  const size_t per_fft = (in_elems > out_elems) ? in_elems : out_elems;
-  return (int)((size_t)number_of_ffts * per_fft);
+  return fft_gpu_mpi_distributed_size(rank, npts_global, number_of_ffts, r2c,
+                                      l0, l1);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -732,56 +661,6 @@ void fft_gpu_mpi_2d_c2r_distributed(const int npts_global[2],
 }
 
 /*******************************************************************************
- * \brief Build map dim0.
- * \param map
- * \param l0
- * \param n1
- * \param seg
- * \param host_last
- * \param b
- * \param H
- * \param dim3
- ******************************************************************************/
-static void build_map_dim0(int *map, const int l0, const int n1, const int seg,
-                           const int host_last, const int b, const int H,
-                           const bool dim3) {
-  for (int i0 = 0; i0 < l0; i0++)
-    for (int i1 = 0; i1 < n1; i1++)
-      for (int k = 0; k < seg; k++) {
-        const size_t ridx = ((size_t)i0 * n1 + i1) * seg + k;
-        if (dim3)
-          map[ridx] = (int)(((size_t)i0 * n1 + i1) * host_last + k);
-        else
-          map[ridx] = b + (int)(((size_t)i0 * host_last + i1) * H);
-      }
-}
-
-/*******************************************************************************
- * \brief Build map dim1.
- * \param map
- * \param n0
- * \param l1
- * \param seg
- * \param host_last
- * \param b
- * \param H
- * \param dim3
- ******************************************************************************/
-static void build_map_dim1(int *map, const int n0, const int l1, const int seg,
-                           const int host_last, const int b, const int H,
-                           const bool dim3) {
-  for (int i0 = 0; i0 < n0; i0++)
-    for (int i1 = 0; i1 < l1; i1++)
-      for (int k = 0; k < seg; k++) {
-        const size_t ridx = ((size_t)i0 * l1 + i1) * seg + k;
-        if (dim3)
-          map[ridx] = (int)(((size_t)i1 * n0 + i0) * host_last + k);
-        else
-          map[ridx] = b + (int)(((size_t)i1 * n0 + i0) * H);
-      }
-}
-
-/*******************************************************************************
  * \brief Execute a (possibly batched, possibly R2C/C2R) distributed FFT
  *        directly on device buffers.
  ******************************************************************************/
@@ -835,21 +714,21 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
     /* The per-batch maps only differ by a constant offset, so build them once
      * (batch 0) and add the batch index inside the gather/scatter kernels. */
     if (consumed_dim1) {
-      build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
-                     number_of_ffts, dim3);
+      fft_gpu_mpi_build_map_dim1(map, e->n0, e->l1, e->seg_out,
+                                 e->host_last_out, 0, number_of_ffts, dim3);
     } else {
-      build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
-                     number_of_ffts, dim3);
+      fft_gpu_mpi_build_map_dim0(map, e->l0, e->n1, e->seg_in,
+                                 e->host_last_in, 0, number_of_ffts, dim3);
     }
     cp_assert(cudaMemcpy(dev_map_in, map, in_elems * sizeof(int),
                          cudaMemcpyHostToDevice) == cudaSuccess);
 
     if (produced_dim1) {
-      build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
-                     number_of_ffts, dim3);
+      fft_gpu_mpi_build_map_dim1(map, e->n0, e->l1, e->seg_out,
+                                 e->host_last_out, 0, number_of_ffts, dim3);
     } else {
-      build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
-                     number_of_ffts, dim3);
+      fft_gpu_mpi_build_map_dim0(map, e->l0, e->n1, e->seg_in,
+                                 e->host_last_in, 0, number_of_ffts, dim3);
     }
     cp_assert(cudaMemcpy(dev_map_out, map, out_elems * sizeof(int),
                          cudaMemcpyHostToDevice) == cudaSuccess);

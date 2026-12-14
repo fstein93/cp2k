@@ -21,14 +21,16 @@ int fft_gpu_init(const bool use_mpi);
 void fft_gpu_finalize(void);
 
 /*******************************************************************************
- * \brief Whether the current grid size is supported by cuFFTMp.
+ * \brief Whether the current grid size is supported by the distributed GPU
+ *        FFT backend.
  ******************************************************************************/
-bool fft_gpu_cufftmp_supported(const int npts_global[3], int P);
+bool fft_gpu_mpi_supported(const int npts_global[3], int P);
 
 /*******************************************************************************
- * \brief Whether the cuFFTMp backend is initialized by the GPU backend.
+ * \brief Whether the distributed GPU FFT backend is initialized by the GPU
+ *        backend.
  ******************************************************************************/
-bool fft_gpu_cufftmp_is_initialized(void);
+bool fft_gpu_mpi_is_initialized(void);
 
 /*******************************************************************************
  * \brief Checks size of device buffers and re-allocates them if necessary.

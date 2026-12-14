@@ -110,7 +110,7 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
 #endif
     break;
   case FFT_LIB_GPU:
-#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel) && defined(__FFTW3)
+#if FFT_GPU_MPI_BACKEND && defined(__parallel) && defined(__FFTW3)
     // cuFFTMp or rocFFT-MPI is the distributed FFT backend of the GPU
     // backend.  It is only engaged when an MPI backend is requested, analogous
     // to FFTW-MPI; its initialization is handled by fft_gpu_init() (via
@@ -205,7 +205,7 @@ bool fft_lib_use_mpi(void) {
   case FFT_LIB_FFTW:
     return fft_fftw_lib_use_mpi();
   case FFT_LIB_GPU:
-    return fft_gpu_cufftmp_is_initialized();
+    return fft_gpu_mpi_is_initialized();
   default:
     cp_assert(0 && "Unknown FFT library.");
     return false;

@@ -26,6 +26,7 @@
  */
 
 #include "fft_gpu_mpi.h"
+#include "fft_gpu_mpi_common.h"
 
 #include "../base/cp_assert.h"
 #include "../mpiwrap/cp_mpi.h"
@@ -143,27 +144,6 @@ static int rocfftmp_effective_ranks(const int rank, const int npts_global[3],
 }
 
 /*******************************************************************************
- * \brief Partition n elements over P ranks as evenly as possible.
- *
- * Unlike FFTW's ceil-block distribution, this hands the remainder to the
- * leading ranks instead of rounding every block up.  As a result no rank is
- * left without elements as long as n >= P.  rocFFT's multi-GPU all-to-all
- * requires every rank to contribute a brick to both the input and the output
- * field, so an empty pencil is not an option; using an even split keeps small
- * grids distributable.  The same routine drives both the CP2K layout (via the
- * *_distributed_sizes queries) and the rocFFT brick description, so pack,
- * unpack and plan stay consistent.
- ******************************************************************************/
-static void block_dist(const int n, const int P, const int proc, int *start,
-                       int *length) {
-  const int base = n / P;
-  const int rem = n % P;
-  const int s = proc * base + (proc < rem ? proc : rem);
-  *length = base + (proc < rem ? 1 : 0);
-  *start = (*length == 0) ? 0 : s;
-}
-
-/*******************************************************************************
  * \brief Check rocFFT return codes.
  ******************************************************************************/
 static void rocfftmp_check(const rocfft_status result, const char *what) {
@@ -228,7 +208,7 @@ static void rocfftmp_compute_layout(const int proc, const int P,
   layout->dim_with_batch = (size_t)rank + 1;
 
   int local0_start, local0, local1_start, local1;
-  block_dist(npts_global[0], P, proc, &local0_start, &local0);
+  fft_gpu_mpi_block_dist(npts_global[0], P, proc, &local0_start, &local0, true);
 
   size_t in_elems, out_elems;
 
@@ -239,7 +219,7 @@ static void rocfftmp_compute_layout(const int proc, const int P,
     const int n2c = n2 / 2 + 1;
     const int seg = (type == ROCFFTMP_C2C) ? n2 : n2c;
 
-    block_dist(n1, P, proc, &local1_start, &local1);
+    fft_gpu_mpi_block_dist(n1, P, proc, &local1_start, &local1, true);
     in_elems = (size_t)local0 * n1 * n2;
     out_elems = (size_t)n0 * local1 * (size_t)seg;
 
@@ -285,7 +265,7 @@ static void rocfftmp_compute_layout(const int proc, const int P,
     const int n1 = npts_global[1];
     const int n1_out = (type == ROCFFTMP_C2C) ? n1 : (n1 / 2 + 1);
 
-    block_dist(n1_out, P, proc, &local1_start, &local1);
+    fft_gpu_mpi_block_dist(n1_out, P, proc, &local1_start, &local1, true);
     in_elems = (size_t)local0 * n1;
     out_elems = (size_t)n0 * local1;
 
@@ -569,71 +549,6 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
 }
 
 /*******************************************************************************
- * \brief Copy one batch between the host (FFTW transposed layout) and the
- *        contiguous row-major layout expected by rocFFT (dim 0 distributed).
- ******************************************************************************/
-static void pack_dim0(char *restrict ro, const char *restrict host,
-                      const int l0, const int n1, const int seg,
-                      const int host_last, const int H, const bool dim3,
-                      const size_t esize, const int b, const bool to_ro) {
-  for (int i0 = 0; i0 < l0; i0++) {
-    for (int i1 = 0; i1 < n1; i1++) {
-      if (dim3) {
-        for (int k = 0; k < seg; k++) {
-          const size_t roff = ((size_t)i0 * n1 + i1) * seg + k;
-          const size_t hoff = ((size_t)i0 * n1 + i1) * host_last + k;
-          if (to_ro)
-            memcpy(ro + roff * esize, host + hoff * esize, esize);
-          else
-            memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
-        }
-      } else {
-        const size_t roff = (size_t)i0 * n1 + i1;
-        const size_t hoff = (size_t)b + ((size_t)i0 * host_last + i1) * H;
-        if (to_ro)
-          memcpy(ro + roff * esize, host + hoff * esize, esize);
-        else
-          memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
-      }
-    }
-  }
-}
-
-/*******************************************************************************
- * \brief Copy one batch between the host (FFTW transposed layout) and the
- *        contiguous row-major layout expected by rocFFT (dim 1 distributed).
- ******************************************************************************/
-static void pack_dim1(char *restrict ro, const char *restrict host,
-                      const int n0, const int l1, const int seg,
-                      const int host_last, const int H, const bool dim3,
-                      const bool fast_layout, const size_t esize, const int b,
-                      const bool to_ro) {
-  for (int i0 = 0; i0 < n0; i0++) {
-    for (int i1 = 0; i1 < l1; i1++) {
-      if (dim3) {
-        for (int k = 0; k < seg; k++) {
-          const size_t roff =
-              fast_layout ? ((size_t)i0 * seg + k) * l1 + i1
-                          : ((size_t)i0 * l1 + i1) * seg + k;
-          const size_t hoff = ((size_t)i1 * n0 + i0) * host_last + k;
-          if (to_ro)
-            memcpy(ro + roff * esize, host + hoff * esize, esize);
-          else
-            memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
-        }
-      } else {
-        const size_t roff = (size_t)i0 * l1 + i1;
-        const size_t hoff = (size_t)b + ((size_t)i1 * n0 + i0) * H;
-        if (to_ro)
-          memcpy(ro + roff * esize, host + hoff * esize, esize);
-        else
-          memcpy((char *)host + hoff * esize, ro + roff * esize, esize);
-      }
-    }
-  }
-}
-
-/*******************************************************************************
  * \brief Execute a (possibly batched) distributed FFT through rocFFT using
  *        host buffers.
  ******************************************************************************/
@@ -686,13 +601,13 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
 
   for (int b = 0; b < number_of_ffts; b++) {
     if (consumed_dim1) {
-      pack_dim1(ro, (const char *)grid_in, e->n0, e->l1, e->seg_out,
-                e->host_last_out, number_of_ffts, dim3, e->fast_c2c_layout,
-                consumed_esize, b, true);
+      fft_gpu_mpi_pack_dim1(ro, (const char *)grid_in, e->n0, e->l1, e->seg_out,
+                            e->host_last_out, number_of_ffts, dim3,
+                            e->fast_c2c_layout, consumed_esize, b, true);
     } else {
-      pack_dim0(ro, (const char *)grid_in, e->l0, e->n1, e->seg_in,
-                e->host_last_in, number_of_ffts, dim3, consumed_esize, b,
-                true);
+      fft_gpu_mpi_pack_dim0(ro, (const char *)grid_in, e->l0, e->n1, e->seg_in,
+                            e->host_last_in, number_of_ffts, dim3,
+                            consumed_esize, b, true);
     }
 
     rocfftmp_check_hip(hipMemcpy(e->dev_in, ro, in_bytes, hipMemcpyHostToDevice),
@@ -707,13 +622,13 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
                        "hipMemcpy (D2H)");
 
     if (produced_dim1) {
-      pack_dim1(ro, (char *)grid_out, e->n0, e->l1, e->seg_out,
-                e->host_last_out, number_of_ffts, dim3, e->fast_c2c_layout,
-                produced_esize, b, false);
+      fft_gpu_mpi_pack_dim1(ro, (char *)grid_out, e->n0, e->l1, e->seg_out,
+                            e->host_last_out, number_of_ffts, dim3,
+                            e->fast_c2c_layout, produced_esize, b, false);
     } else {
-      pack_dim0(ro, (char *)grid_out, e->l0, e->n1, e->seg_in,
-                e->host_last_in, number_of_ffts, dim3, produced_esize, b,
-                false);
+      fft_gpu_mpi_pack_dim0(ro, (char *)grid_out, e->l0, e->n1, e->seg_in,
+                            e->host_last_in, number_of_ffts, dim3,
+                            produced_esize, b, false);
     }
   }
 }
@@ -734,13 +649,14 @@ static int rocfftmp_sizes_impl(const int rank, const int npts_global[3],
 
   int l0_start = 0, l0 = 0, l1_start = 0, l1 = 0;
   if (proc < P_eff) {
-    block_dist(npts_global[0], P_eff, proc, &l0_start, &l0);
+    fft_gpu_mpi_block_dist(npts_global[0], P_eff, proc, &l0_start, &l0, true);
     if (rank == 3) {
-      block_dist(npts_global[1], P_eff, proc, &l1_start, &l1);
+      fft_gpu_mpi_block_dist(npts_global[1], P_eff, proc, &l1_start, &l1, true);
     } else if (r2c) {
-      block_dist(npts_global[1] / 2 + 1, P_eff, proc, &l1_start, &l1);
+      fft_gpu_mpi_block_dist(npts_global[1] / 2 + 1, P_eff, proc, &l1_start,
+                             &l1, true);
     } else {
-      block_dist(npts_global[1], P_eff, proc, &l1_start, &l1);
+      fft_gpu_mpi_block_dist(npts_global[1], P_eff, proc, &l1_start, &l1, true);
     }
   }
 
@@ -749,30 +665,8 @@ static int rocfftmp_sizes_impl(const int rank, const int npts_global[3],
   *local_n1 = l1;
   *local_n1_start = l1_start;
 
-  /* The real input of an R2C transform is padded like an FFTW in-place
-   * transform (leading dimension 2*(n/2+1)).  The returned size is in units of
-   * complex elements. */
-  size_t in_elems, out_elems;
-  if (rank == 3) {
-    const int n2c = npts_global[2] / 2 + 1;
-    if (r2c) {
-      in_elems = (size_t)l0 * npts_global[1] * n2c;
-      out_elems = (size_t)npts_global[0] * l1 * n2c;
-    } else {
-      in_elems = (size_t)l0 * npts_global[1] * npts_global[2];
-      out_elems = (size_t)npts_global[0] * l1 * npts_global[2];
-    }
-  } else {
-    if (r2c) {
-      in_elems = (size_t)l0 * (npts_global[1] / 2 + 1);
-      out_elems = (size_t)npts_global[0] * l1;
-    } else {
-      in_elems = (size_t)l0 * npts_global[1];
-      out_elems = (size_t)npts_global[0] * l1;
-    }
-  }
-  const size_t per_fft = (in_elems > out_elems) ? in_elems : out_elems;
-  return (int)((size_t)number_of_ffts * per_fft);
+  return fft_gpu_mpi_distributed_size(rank, npts_global, number_of_ffts, r2c,
+                                      l0, l1);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -968,56 +862,6 @@ void fft_gpu_mpi_2d_c2r_distributed(const int npts_global[2],
 }
 
 /*******************************************************************************
- * \brief Build map dim0.
- * \param map
- * \param l0
- * \param n1
- * \param seg
- * \param host_last
- * \param b
- * \param H
- * \param dim3
- ******************************************************************************/
-static void build_map_dim0(int *map, const int l0, const int n1,
-                           const int seg, const int host_last, const int b,
-                           const int H, const bool dim3) {
-  for (int i0 = 0; i0 < l0; i0++)
-    for (int i1 = 0; i1 < n1; i1++)
-      for (int k = 0; k < seg; k++) {
-        const size_t ridx = ((size_t)i0 * n1 + i1) * seg + k;
-        if (dim3)
-          map[ridx] = (int)(((size_t)i0 * n1 + i1) * host_last + k);
-        else
-          map[ridx] = b + (int)(((size_t)i0 * host_last + i1) * H);
-      }
-}
-
-/*******************************************************************************
- * \brief Build map dim1.
- * \param map
- * \param n0
- * \param l1
- * \param seg
- * \param host_last
- * \param b
- * \param H
- * \param dim3
- ******************************************************************************/
-static void build_map_dim1(int *map, const int n0, const int l1,
-                           const int seg, const int host_last, const int b,
-                           const int H, const bool dim3) {
-  for (int i0 = 0; i0 < n0; i0++)
-    for (int i1 = 0; i1 < l1; i1++)
-      for (int k = 0; k < seg; k++) {
-        const size_t ridx = ((size_t)i0 * l1 + i1) * seg + k;
-        if (dim3)
-          map[ridx] = (int)(((size_t)i1 * n0 + i0) * host_last + k);
-        else
-          map[ridx] = b + (int)(((size_t)i1 * n0 + i0) * H);
-      }
-}
-
-/*******************************************************************************
  * \brief Ensure the 2D device index maps are built and uploaded.
  ******************************************************************************/
 static void rocfftmp_ensure_maps(rocfftmp_plan_entry *e,
@@ -1044,22 +888,22 @@ static void rocfftmp_ensure_maps(rocfftmp_plan_entry *e,
     int *map = (int *)malloc(max_elems * sizeof(int));
     cp_assert(map != NULL);
     if (consumed_dim1) {
-      build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
-                     number_of_ffts, false);
+      fft_gpu_mpi_build_map_dim1(map, e->n0, e->l1, e->seg_out,
+                                 e->host_last_out, 0, number_of_ffts, false);
     } else {
-      build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
-                     number_of_ffts, false);
+      fft_gpu_mpi_build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in,
+                                 0, number_of_ffts, false);
     }
     rocfftmp_check_hip(hipMemcpy(dev_map_in, map, in_elems * sizeof(int),
                                  hipMemcpyHostToDevice),
                        "hipMemcpy (map in)");
 
     if (produced_dim1) {
-      build_map_dim1(map, e->n0, e->l1, e->seg_out, e->host_last_out, 0,
-                     number_of_ffts, false);
+      fft_gpu_mpi_build_map_dim1(map, e->n0, e->l1, e->seg_out,
+                                 e->host_last_out, 0, number_of_ffts, false);
     } else {
-      build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in, 0,
-                     number_of_ffts, false);
+      fft_gpu_mpi_build_map_dim0(map, e->l0, e->n1, e->seg_in, e->host_last_in,
+                                 0, number_of_ffts, false);
     }
     rocfftmp_check_hip(hipMemcpy(dev_map_out, map, out_elems * sizeof(int),
                                  hipMemcpyHostToDevice),
