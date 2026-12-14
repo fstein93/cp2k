@@ -111,12 +111,12 @@ if(CP2K_USE_CUDA)
     target_link_libraries(
       cp2k_cuda_libs
       INTERFACE
+        $<$<BOOL:${CP2K_USE_CUFFTMP}>:cp2k::CUFFTMP::cufftmp>
         CUDA::cufft
         CUDA::cufftw
         CUDA::cublas
         CUDA::cudart
-        CUDA::cuda_driver
-        $<$<BOOL:${CP2K_USE_CUFFTMP}>:cp2k::CUFFTMP::cufftmp>)
+        CUDA::cuda_driver)
   endif()
   if(CP2K_USE_CUSOLVER_MP)
     target_link_libraries(cp2k_cuda_libs
