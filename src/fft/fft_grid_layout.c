@@ -1636,12 +1636,7 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   const int n0 = GRID_NPTS_GSPACE(g)[0];
   const int me = cp_mpi_comm_rank(g->comm);
 
-  int capacity = 1024;
   int nlocal = 0;
-  int (*index_to_g)[3] = malloc((size_t)capacity * sizeof(int[3]));
-  double *gsquared = malloc((size_t)capacity * sizeof(double));
-  cp_assert(index_to_g != NULL && gsquared != NULL);
-
   for (int c0 = 0; c0 < n0; c0++) {
     const int s0 =
         g->use_halfspace ? c0 : convert_c_index_to_shifted_index(c0, nz);
@@ -1659,16 +1654,34 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
             (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
         if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
           continue;
-        if (nlocal == capacity) {
-          capacity *= 2;
-          int (*new_index_to_g)[3] =
-              realloc(index_to_g, (size_t)capacity * sizeof(int[3]));
-          double *new_gsquared =
-              realloc(gsquared, (size_t)capacity * sizeof(double));
-          cp_assert(new_index_to_g != NULL && new_gsquared != NULL);
-          index_to_g = new_index_to_g;
-          gsquared = new_gsquared;
-        }
+        nlocal++;
+      }
+    }
+  }
+
+  const size_t nalloc = (size_t)imax(nlocal, 1);
+  int (*index_to_g)[3] = malloc(nalloc * sizeof(int[3]));
+  double *gsquared = malloc(nalloc * sizeof(double));
+  cp_assert(index_to_g != NULL && gsquared != NULL);
+
+  nlocal = 0;
+  for (int c0 = 0; c0 < n0; c0++) {
+    const int s0 =
+        g->use_halfspace ? c0 : convert_c_index_to_shifted_index(c0, nz);
+    for (int c1 = 0; c1 < ny; c1++) {
+      const int s1 = convert_c_index_to_shifted_index(c1, ny);
+      if (g->use_halfspace &&
+          ((nz % 2 == 0 && s0 == nz / 2) || (ny % 2 == 0 && s1 == -(ny / 2))))
+        continue;
+      for (int c2 = 0; c2 < nx; c2++) {
+        const int s2 = convert_c_index_to_shifted_index(c2, nx);
+        if (g->use_halfspace && g->props.z0_halfplane && s0 == 0 &&
+            ((s1 == 0 && s2 > 0) || s1 > 0))
+          continue;
+        const double gsq = squared_length_of_g_vector(
+            (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
+        if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
+          continue;
         index_to_g[nlocal][0] = c0;
         index_to_g[nlocal][1] = c1;
         index_to_g[nlocal][2] = c2;
@@ -1681,13 +1694,8 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
   free(g->gspace.index_to_g);
   free(g->index_to_gsquared);
   g->npts_gs_local = nlocal;
-  g->gspace.index_to_g = malloc((size_t)nlocal * sizeof(int[3]));
-  g->index_to_gsquared = malloc((size_t)nlocal * sizeof(double));
-  cp_assert(g->gspace.index_to_g != NULL && g->index_to_gsquared != NULL);
-  memcpy(g->gspace.index_to_g, index_to_g, (size_t)nlocal * sizeof(int[3]));
-  memcpy(g->index_to_gsquared, gsquared, (size_t)nlocal * sizeof(double));
-  free(index_to_g);
-  free(gsquared);
+  g->gspace.index_to_g = index_to_g;
+  g->index_to_gsquared = gsquared;
 
   sort_g_vectors(g);
 
@@ -1798,12 +1806,7 @@ static int grid_generate_g_space(fft_grid_layout *g) {
   const int me = cp_mpi_comm_rank(g->comm);
   const size_t map_size = (size_t)n0 * n1;
 
-  int capacity = 1024;
   int nlocal = 0;
-  int (*index_to_g)[3] = malloc((size_t)capacity * sizeof(int[3]));
-  double *gsquared = malloc((size_t)capacity * sizeof(double));
-  cp_assert(index_to_g != NULL && gsquared != NULL);
-
   for (int c0 = 0; c0 < n0; c0++) {
     for (int c1 = 0; c1 < n1; c1++) {
       if (g->xy_to_process[(size_t)c0 * n1 + c1] != me)
@@ -1826,16 +1829,39 @@ static int grid_generate_g_space(fft_grid_layout *g) {
             (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
         if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
           continue;
-        if (nlocal == capacity) {
-          capacity *= 2;
-          int (*new_index_to_g)[3] =
-              realloc(index_to_g, (size_t)capacity * sizeof(int[3]));
-          double *new_gsquared =
-              realloc(gsquared, (size_t)capacity * sizeof(double));
-          cp_assert(new_index_to_g != NULL && new_gsquared != NULL);
-          index_to_g = new_index_to_g;
-          gsquared = new_gsquared;
-        }
+        nlocal++;
+      }
+    }
+  }
+
+  const size_t nalloc = (size_t)imax(nlocal, 1);
+  int (*index_to_g)[3] = malloc(nalloc * sizeof(int[3]));
+  double *gsquared = malloc(nalloc * sizeof(double));
+  cp_assert(index_to_g != NULL && gsquared != NULL);
+
+  nlocal = 0;
+  for (int c0 = 0; c0 < n0; c0++) {
+    for (int c1 = 0; c1 < n1; c1++) {
+      if (g->xy_to_process[(size_t)c0 * n1 + c1] != me)
+        continue;
+      const int s0 =
+          g->use_halfspace
+              ? c0
+              : convert_c_index_to_shifted_index(c0, g->npts_global[0]);
+      const int s1 = convert_c_index_to_shifted_index(c1, n1);
+      if (g->use_halfspace &&
+          ((g->npts_global[0] % 2 == 0 && s0 == g->npts_global[0] / 2) ||
+           (n1 % 2 == 0 && s1 == -(n1 / 2))))
+        continue;
+      for (int c2 = 0; c2 < n2; c2++) {
+        const int s2 = convert_c_index_to_shifted_index(c2, n2);
+        if (g->use_halfspace && g->props.z0_halfplane && s0 == 0 &&
+            ((s1 == 0 && s2 > 0) || s1 > 0))
+          continue;
+        const double gsq = squared_length_of_g_vector(
+            (const int[3]){s0, s1, s2}, g->cell_info.dhmat);
+        if (g->spherical && g->cutoff > 0.0 && 0.5 * gsq > g->cutoff)
+          continue;
         index_to_g[nlocal][0] = c0;
         index_to_g[nlocal][1] = c1;
         index_to_g[nlocal][2] = c2;
