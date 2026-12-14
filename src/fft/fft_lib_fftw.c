@@ -237,6 +237,9 @@ bool is_guru_interface_available() {
 #endif
 
 #if defined(__FFTW3)
+#define FFT_THREADED_3D_MIN_SIZE_OUT_OF_PLACE 256
+#define FFT_THREADED_3D_MIN_SIZE_IN_PLACE 128
+
 /*******************************************************************************
  * \brief Decide whether a 3D FFT should be split into threaded 1D batches.
  * \param fft_size Size of the 3D transform.
@@ -249,9 +252,13 @@ bool is_guru_interface_available() {
 static bool use_threaded_3d(const int fft_size[3], const bool transpose_in,
                             const bool transpose_out, const bool in_place) {
   return !transpose_in && !transpose_out && has_guru_interface &&
-         ((((fft_size[0] >= 256 || fft_size[1] >= 256 || fft_size[2] >= 256) &&
+         ((((fft_size[0] >= FFT_THREADED_3D_MIN_SIZE_OUT_OF_PLACE ||
+             fft_size[1] >= FFT_THREADED_3D_MIN_SIZE_OUT_OF_PLACE ||
+             fft_size[2] >= FFT_THREADED_3D_MIN_SIZE_OUT_OF_PLACE) &&
             !in_place) ||
-           ((fft_size[0] >= 128 || fft_size[1] >= 128 || fft_size[2] >= 128) &&
+           ((fft_size[0] >= FFT_THREADED_3D_MIN_SIZE_IN_PLACE ||
+             fft_size[1] >= FFT_THREADED_3D_MIN_SIZE_IN_PLACE ||
+             fft_size[2] >= FFT_THREADED_3D_MIN_SIZE_IN_PLACE) &&
             in_place)) &&
           fft_team_size() > 1) &&
          (fftw_planning_mode == FFTW_ESTIMATE);

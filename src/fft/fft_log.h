@@ -7,6 +7,8 @@
 #ifndef FFT_LOG_H
 #define FFT_LOG_H
 
+#define FFT_MAX_MESSAGE_LENGTH 4096
+
 typedef void (*fft_print_func_t)(const char *, int, int);
 
 /*******************************************************************************

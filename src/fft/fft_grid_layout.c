@@ -179,6 +179,12 @@ static inline double double_from_sort_key(const uint64_t key) {
   return v;
 }
 
+#define FFT_RADIX_WIDE_MAX_THREADS 16
+#define FFT_RADIX_WIDE_MIN_ELEMENTS (1 << 18)
+#define FFT_RADIX_WIDE_BITS 16
+#define FFT_RADIX_NARROW_BITS 11
+#define FFT_RADIX_KEY_BITS 64
+
 static void sort_pairs_radix(double_index_pair *a, double_index_pair *scratch,
                              const int n) {
   if (n <= 1)
@@ -186,10 +192,15 @@ static void sort_pairs_radix(double_index_pair *a, double_index_pair *scratch,
   const int max_threads = omp_get_max_threads();
   // Wider digits need fewer passes but larger per-thread bucket tables. Use
   // them for the common small/medium thread counts.
-  const int radix_bits = (max_threads <= 16 && n >= (1 << 18)) ? 16 : 11;
+  const int radix_bits =
+      (max_threads <= FFT_RADIX_WIDE_MAX_THREADS &&
+       n >= FFT_RADIX_WIDE_MIN_ELEMENTS)
+          ? FFT_RADIX_WIDE_BITS
+          : FFT_RADIX_NARROW_BITS;
   const int radix_size = 1 << radix_bits;
   const int radix_mask = radix_size - 1;
-  const int radix_passes = (64 + radix_bits - 1) / radix_bits;
+  const int radix_passes =
+      (FFT_RADIX_KEY_BITS + radix_bits - 1) / radix_bits;
   int *counts = calloc((size_t)max_threads * radix_size, sizeof(int));
   int *offsets = malloc((size_t)max_threads * radix_size * sizeof(int));
   cp_assert(counts != NULL && offsets != NULL);
@@ -3747,6 +3758,9 @@ void fft_3d_bw_c2r_with_layout_from_cart(const double complex *restrict grid_gs,
  * \author Frederick Stein
  ******************************************************************************/
 
+#define FFT_MAX_COMPUTED_LENGTHS 1024
+#define FFT_COMPUTED_LENGTHS_SCRATCH 2048
+
 static const int fft_small_radices[81] = {
     2,   4,   6,   8,   9,   12,  15,  16,  18,  20,   24,  25,  27,  30,
     32,  36,  40,  45,  48,  54,  60,  64,  72,  75,   80,  81,  90,  96,
@@ -3755,7 +3769,7 @@ static const int fft_small_radices[81] = {
     432, 450, 480, 486, 500, 512, 540, 576, 600, 625,  640, 648, 675, 720,
     729, 750, 768, 800, 810, 864, 900, 960, 972, 1000, 1024};
 
-static int fft_computed_lengths[1024];
+static int fft_computed_lengths[FFT_MAX_COMPUTED_LENGTHS];
 static int fft_computed_nlengths = -1;
 
 static int compare_int_asc(const void *a, const void *b) {
@@ -3776,7 +3790,7 @@ static void fft_build_computed_lengths(void) {
     return;
   const int maxn_twos = 15, maxn_threes = 3, maxn_fives = 2, maxn_sevens = 1,
             maxn_elevens = 1, maxn = 37748736;
-  int tmp[2048];
+  int tmp[FFT_COMPUTED_LENGTHS_SCRATCH];
   int count = 0;
   for (int h = 0; h <= maxn_twos; h++) {
     const int nmax = 2147483647 / (1 << h); // HUGE(0) / 2**h
@@ -3799,7 +3813,9 @@ static void fft_build_computed_lengths(void) {
     }
   }
   qsort(tmp, (size_t)count, sizeof(int), compare_int_asc);
-  const int take = count < 1024 ? count : 1024;
+  const int take = count < FFT_MAX_COMPUTED_LENGTHS
+                       ? count
+                       : FFT_MAX_COMPUTED_LENGTHS;
   for (int i = 0; i < take; i++)
     fft_computed_lengths[i] = tmp[i];
   fft_computed_nlengths = take;

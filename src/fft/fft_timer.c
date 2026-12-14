@@ -46,15 +46,18 @@ static bool timers_initialized = false;
 static int number_of_timed_routines = 0;
 static int buffer_size_timed_routines = 0;
 
+#define FFT_TIMER_INITIAL_CAPACITY 16
+
 /*******************************************************************************
  * \brief String duplication. Can be removed with migration to C23.
  * \param src Source string to duplicate.
  * \author Frederick Stein
  ******************************************************************************/
 static char *fft_strdup(const char *src) {
-  char *dst = malloc(strlen(src) + 1);
+  const size_t size = strlen(src) + 1;
+  char *dst = malloc(size);
   cp_assert(dst != NULL);
-  strcpy(dst, src);
+  memcpy(dst, src, size);
   return dst;
 }
 
@@ -201,9 +204,10 @@ static int compare_fft_timing_statistics(const void *a, const void *b) {
 void fft_init_timer(void) {
   cp_assert(omp_get_num_threads() == 1);
   if (!timers_initialized) {
-    timed_routines = calloc(16, sizeof(fft_timed_routine));
+    timed_routines = calloc(FFT_TIMER_INITIAL_CAPACITY,
+                            sizeof(fft_timed_routine));
     cp_assert(timed_routines != NULL);
-    buffer_size_timed_routines = 16;
+    buffer_size_timed_routines = FFT_TIMER_INITIAL_CAPACITY;
     timers_initialized = true;
   }
 }
@@ -231,7 +235,7 @@ static void fft_print_to_stdout(const char *msg, const int msglen,
  ******************************************************************************/
 static void fft_report_printf(fft_print_func_t print_func,
                               const int output_unit, const char *format, ...) {
-  char buffer[4096];
+  char buffer[FFT_MAX_MESSAGE_LENGTH];
   va_list args;
   va_start(args, format);
   const int length = vsnprintf(buffer, sizeof(buffer), format, args);

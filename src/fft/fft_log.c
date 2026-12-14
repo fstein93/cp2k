@@ -34,7 +34,7 @@ void fft_log_set_print_func(fft_print_func_t print_func,
 void fft_log_printf(const char *format, ...) {
   if (log_print_func == NULL)
     return;
-  char buffer[4096];
+  char buffer[FFT_MAX_MESSAGE_LENGTH];
   va_list args;
   va_start(args, format);
   const int length = vsnprintf(buffer, sizeof(buffer), format, args);
