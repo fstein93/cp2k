@@ -181,6 +181,16 @@ static void rocfftmp_check_hip(const hipError_t result, const char *what) {
 }
 
 /*******************************************************************************
+ * \brief Check MPI return codes.
+ ******************************************************************************/
+static void rocfftmp_check_mpi(const int result, const char *what) {
+  if (result != MPI_SUCCESS) {
+    fft_log_printf("MPI error %d in %s\n", result, what);
+    cp_assert(0 && "MPI call failed.");
+  }
+}
+
+/*******************************************************************************
  * \brief Grow a cached device buffer to at least the given size in bytes.
  ******************************************************************************/
 static void rocfftmp_ensure_buffer(void **buffer, size_t *buffer_bytes,
@@ -347,7 +357,7 @@ static void rocfftmp_free_entry(rocfftmp_plan_entry *e) {
     rocfft_plan_destroy(e->plan);
   if (e->comm != cp_mpi_get_comm_null())
     cp_mpi_comm_free(&e->comm);
-  MPI_Group_free(&e->group);
+  rocfftmp_check_mpi(MPI_Group_free(&e->group), "MPI_Group_free");
   if (e->ro != NULL)
     offload_host_free(e->ro);
   if (e->dev_in != NULL)
@@ -371,7 +381,8 @@ static bool rocfftmp_plan_matches(const rocfftmp_plan_entry *e,
   if (type == ROCFFTMP_C2C && e->direction != direction)
     return false;
   int group_cmp = 0;
-  MPI_Group_compare(e->group, group, &group_cmp);
+  rocfftmp_check_mpi(MPI_Group_compare(e->group, group, &group_cmp),
+                     "MPI_Group_compare");
   if (group_cmp != MPI_IDENT)
     return false;
   for (int d = 0; d < rank; d++) {
@@ -397,12 +408,12 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
    * handles are process-local and may be reused after MPI_Comm_free, which
    * would otherwise make the plan cache diverge between ranks. */
   MPI_Group cur_group = MPI_GROUP_NULL;
-  MPI_Comm_group(comm, &cur_group);
+  rocfftmp_check_mpi(MPI_Comm_group(comm, &cur_group), "MPI_Comm_group");
 
   if (plan_cache_last != NULL &&
       rocfftmp_plan_matches(plan_cache_last, rank, npts_global, type,
                             direction, cur_group)) {
-    MPI_Group_free(&cur_group);
+    rocfftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
     return plan_cache_last;
   }
 
@@ -410,7 +421,7 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
     rocfftmp_plan_entry *e = &plan_cache[i];
     if (rocfftmp_plan_matches(e, rank, npts_global, type, direction,
                               cur_group)) {
-      MPI_Group_free(&cur_group);
+      rocfftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
       plan_cache_last = e;
       return e;
     }
@@ -442,9 +453,11 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
    * the parent communicator is duplicated by all ranks. */
   cp_mpi_comm_t plan_comm = cp_mpi_get_comm_null();
   if (P_eff < P)
-    MPI_Comm_split(comm, active ? 0 : MPI_UNDEFINED, proc, &plan_comm);
+    rocfftmp_check_mpi(
+        MPI_Comm_split(comm, active ? 0 : MPI_UNDEFINED, proc, &plan_comm),
+        "MPI_Comm_split");
   else
-    MPI_Comm_dup(comm, &plan_comm);
+    rocfftmp_check_mpi(MPI_Comm_dup(comm, &plan_comm), "MPI_Comm_dup");
   e->comm = plan_comm;
 
   /* Idle ranks own no data in at least one distributed dimension.  They keep
@@ -607,6 +620,11 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
   rocfftmp_ensure_buffer(&e->dev_in, &e->dev_in_bytes, in_bytes);
   rocfftmp_ensure_buffer(&e->dev_out, &e->dev_out_bytes, out_bytes);
 
+  /* Run on the default stream; the synchronous D2H copy below orders the
+   * unpack with the transform. */
+  rocfftmp_check(rocfft_execution_info_set_stream(e->exec_info, NULL),
+                 "rocfft_execution_info_set_stream");
+
   for (int b = 0; b < number_of_ffts; b++) {
     if (consumed_dim1) {
       fft_gpu_mpi_pack_dim1(&(const fft_gpu_mpi_pack_dim1_params){
@@ -628,9 +646,8 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
                        "hipMemcpy (H2D)");
     void *inbuf[1] = {e->dev_in};
     void *outbuf[1] = {e->dev_out};
-    rocfftmp_check(rocfft_execute(e->plan, inbuf, outbuf, NULL),
+    rocfftmp_check(rocfft_execute(e->plan, inbuf, outbuf, e->exec_info),
                    "rocfft_execute");
-    rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
     rocfftmp_check_hip(hipMemcpy(ro, e->dev_out, out_bytes,
                                  hipMemcpyDeviceToHost),
                        "hipMemcpy (D2H)");
@@ -845,7 +862,7 @@ static void rocfftmp_ensure_maps(rocfftmp_plan_entry *e,
                                  const bool produced_dim1,
                                  const size_t in_elems,
                                  const size_t out_elems,
-                                 const size_t max_elems) {
+                                 const size_t max_elems, const hipStream_t s) {
   if (e->dev_map_elems < max_elems) {
     if (e->dev_map != NULL)
       hipFree(e->dev_map);
@@ -871,9 +888,10 @@ static void rocfftmp_ensure_maps(rocfftmp_plan_entry *e,
                                  e->layout.seg_in, e->layout.host_last_in, 0,
                                  number_of_ffts, false);
     }
-    rocfftmp_check_hip(hipMemcpy(dev_map_in, map, in_elems * sizeof(int),
-                                 hipMemcpyHostToDevice),
-                       "hipMemcpy (map in)");
+    rocfftmp_check_hip(hipMemcpyAsync(dev_map_in, map,
+                                     in_elems * sizeof(int),
+                                     hipMemcpyHostToDevice, s),
+                       "hipMemcpyAsync (map in)");
 
     if (produced_dim1) {
       fft_gpu_mpi_build_map_dim1(map, e->layout.n0, e->layout.local1,
@@ -884,9 +902,12 @@ static void rocfftmp_ensure_maps(rocfftmp_plan_entry *e,
                                  e->layout.seg_in, e->layout.host_last_in, 0,
                                  number_of_ffts, false);
     }
-    rocfftmp_check_hip(hipMemcpy(dev_map_out, map, out_elems * sizeof(int),
-                                 hipMemcpyHostToDevice),
-                       "hipMemcpy (map out)");
+    rocfftmp_check_hip(hipMemcpyAsync(dev_map_out, map,
+                                     out_elems * sizeof(int),
+                                     hipMemcpyHostToDevice, s),
+                       "hipMemcpyAsync (map out)");
+    /* Wait for the async copies before freeing the host map. */
+    rocfftmp_check_hip(hipStreamSynchronize(s), "hipStreamSynchronize");
     free(map);
     e->map_number_of_ffts = number_of_ffts;
     e->maps_uploaded = true;
@@ -1066,11 +1087,11 @@ static void rocfftmp_execute_device(const int rank, const int npts_global[3],
       dim3 && e->type == ROCFFTMP_C2C && !produced_dim1;
 
   int *dev_map_in = e->dev_map;
-  int *dev_map_out = e->dev_map + max_elems;
+  int *dev_map_out = e->dev_map;
 
   if (!dim3) {
     rocfftmp_ensure_maps(e, number_of_ffts, consumed_dim1, produced_dim1,
-                         in_elems, out_elems, max_elems);
+                         in_elems, out_elems, max_elems, s);
     dev_map_in = e->dev_map;
     dev_map_out = e->dev_map + max_elems;
   }
