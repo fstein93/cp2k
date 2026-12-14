@@ -79,9 +79,6 @@ static void scatter_buffer_to_pos(const double complex *restrict buffer,
 
 /*******************************************************************************
  * \brief Apply z0 mirror.
- * \param buffer
- * \param grid_gs
- * \param number_of_z0_points
  ******************************************************************************/
 static void apply_z0_mirror(double complex *restrict buffer,
                             const double complex *restrict grid_gs,

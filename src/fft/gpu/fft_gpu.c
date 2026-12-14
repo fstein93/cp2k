@@ -144,15 +144,11 @@ static bool gpu_mpi_initialized = false;
 /*******************************************************************************
  * \brief Whether the current grid size is supported by the distributed GPU
  *        FFT backend.
- * \param npts_global
- * \param P
  * \return Return value.
  ******************************************************************************/
 bool fft_gpu_mpi_supported(const int npts_global[3], int P) {
 #if FFT_GPU_MPI_BACKEND && defined(__parallel)
   for (int d = 0; d < 3; d++) {
-    if (npts_global[d] > 0 && P > npts_global[d])
-      return false;
     if (npts_global[d] > 0 && P > npts_global[d] / 2 + 1)
       return false;
   }
@@ -326,8 +322,7 @@ void ensure_memory_sizes(const size_t requested_buffer_size,
  ******************************************************************************/
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 /*******************************************************************************
- * \brief Fft gpu ensure buffer size.
- * \param size
+ * \brief Ensure the GPU driver buffer can hold at least size elements.
  ******************************************************************************/
 void fft_gpu_ensure_buffer_size(const int size) {
   cp_assert(is_initialized);
@@ -359,14 +354,13 @@ double complex *fft_gpu_get_buffer_1(void) { return driver_buffer_1; }
 double complex *fft_gpu_get_buffer_2(void) { return driver_buffer_2; }
 
 /*******************************************************************************
- * \brief Fft gpu get buffer size.
+ * \brief Return the current GPU driver buffer size.
  * \return Return value.
  ******************************************************************************/
 int fft_gpu_get_buffer_size(void) { return driver_buffer_size; }
 
 /*******************************************************************************
- * \brief Fft gpu ensure io buffer size.
- * \param size
+ * \brief Ensure the GPU IO buffers can hold at least size elements.
  ******************************************************************************/
 void fft_gpu_ensure_io_buffer_size(const int size) {
   cp_assert(is_initialized);
@@ -391,7 +385,7 @@ double complex *fft_gpu_get_io_buffer_1(void) { return io_buffer_1; }
 double complex *fft_gpu_get_io_buffer_2(void) { return io_buffer_2; }
 
 /*******************************************************************************
- * \brief Fft gpu get stream.
+ * \brief Return the GPU driver stream.
  * \return Return value.
  ******************************************************************************/
 void *fft_gpu_get_stream(void) {
@@ -411,7 +405,7 @@ double complex *fft_gpu_get_buffer_1(void) { return NULL; }
 double complex *fft_gpu_get_buffer_2(void) { return NULL; }
 
 /*******************************************************************************
- * \brief Fft gpu get buffer size.
+ * \brief Return the current GPU driver buffer size.
  * \return Return value.
  ******************************************************************************/
 int fft_gpu_get_buffer_size(void) { return 0; }
@@ -423,7 +417,7 @@ double complex *fft_gpu_get_io_buffer_1(void) { return NULL; }
 double complex *fft_gpu_get_io_buffer_2(void) { return NULL; }
 
 /*******************************************************************************
- * \brief Fft gpu get stream.
+ * \brief Return the GPU driver stream.
  * \return Return value.
  ******************************************************************************/
 void *fft_gpu_get_stream(void) { return NULL; }
@@ -439,10 +433,7 @@ void *fft_gpu_get_stream(void) { return NULL; }
  ******************************************************************************/
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 /*******************************************************************************
- * \brief Fft gpu get device map.
- * \param host_idx
- * \param n
- * \param stream
+ * \brief Return the device index map for the given host indices.
  * \return Return value.
  ******************************************************************************/
 int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream) {
@@ -527,10 +518,7 @@ void fft_gpu_map_cache_flush(void) {
 }
 #else
 /*******************************************************************************
- * \brief Fft gpu get device map.
- * \param host_idx
- * \param n
- * \param stream
+ * \brief Return the device index map for the given host indices.
  * \return Return value.
  ******************************************************************************/
 int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream) {
@@ -541,7 +529,7 @@ int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream) {
 }
 
 /*******************************************************************************
- * \brief Fft gpu map cache flush.
+ * \brief Flush the device index map cache.
  ******************************************************************************/
 void fft_gpu_map_cache_flush(void) {}
 #endif

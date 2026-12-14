@@ -403,8 +403,7 @@ int fft_start_timer(const char *routine_name) {
 }
 
 /*******************************************************************************
- * \brief Fft timer start.
- * \param format
+ * \brief Start a named FFT timer.
  * \param ...
  * \return Return value.
  ******************************************************************************/

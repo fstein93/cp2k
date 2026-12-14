@@ -403,8 +403,7 @@ void fft_lib_free_int(void *ptr) {
 }
 
 /*******************************************************************************
- * \brief Fft free complex.
- * \param buffer
+ * \brief Free a complex buffer allocated by the FFT library.
  ******************************************************************************/
 void fft_free_complex(double complex *buffer) {
   if (fft_lib_choice == FFT_LIB_FFTW) {

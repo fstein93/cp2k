@@ -130,4 +130,14 @@ int fft_gpu_mpi_distributed_size(const int rank, const int npts_global[3],
                                  const int number_of_ffts, const bool r2c,
                                  const int local0, const int local1);
 
+/*******************************************************************************
+ * \brief Ensure a reusable pinned host staging buffer has at least the
+ *        given size in bytes.
+ * \param buffer Staging buffer pointer.
+ * \param buffer_bytes Current capacity of the buffer in bytes.
+ * \param bytes Required size in bytes.
+ ******************************************************************************/
+void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
+                                    const size_t bytes);
+
 #endif /* FFT_GPU_MPI_COMMON_H */

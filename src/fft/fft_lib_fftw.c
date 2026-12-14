@@ -860,7 +860,7 @@ static void execute_threaded_3d_c2c_1d(const bool direction,
 
 #if defined(__parallel) && defined(__FFTW3_MPI)
 /*******************************************************************************
- * \brief Fft fftw test mpi backend.
+ * \brief Test whether the FFTW MPI backend is available.
  * \return Return value.
  ******************************************************************************/
 bool fft_fftw_test_mpi_backend() {

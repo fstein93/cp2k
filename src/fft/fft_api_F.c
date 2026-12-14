@@ -873,9 +873,6 @@ void fft_grid_create_extended_copy_F(fft_grid_layout **fft_grid,
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_create_local.
- * \param fft_grid
- * \param comm_F
- * \param npts
  ******************************************************************************/
 void fft_grid_create_local_F(fft_grid_layout **fft_grid, const int comm_F,
                              const int npts[3]) {
@@ -885,20 +882,6 @@ void fft_grid_create_local_F(fft_grid_layout **fft_grid, const int comm_F,
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_create_distributed.
- * \param fft_grid
- * \param comm_F
- * \param npts
- * \param dh_inv
- * \param use_halfspace
- * \param spherical
- * \param cutoff
- * \param rs_dims
- * \param external_local_bounds
- * \param blocked_policy
- * \param ref
- * \param fft_usage
- * \param cell_hmat
- * \param cell_deth
  ******************************************************************************/
 void fft_grid_create_distributed_F(
     fft_grid_layout **fft_grid, const int comm_F, const int npts[3],
@@ -946,7 +929,6 @@ int fft_grid_get_num_pe_F(const fft_grid_layout *fft_grid) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_has_z0_halfplane.
- * \param fft_grid
  * \return Return value.
  ******************************************************************************/
 int fft_grid_has_z0_halfplane_F(const fft_grid_layout *fft_grid) {
@@ -955,11 +937,6 @@ int fft_grid_has_z0_halfplane_F(const fft_grid_layout *fft_grid) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_materialize_ghatmap.
- * \param fft_grid
- * \param npts
- * \param ghatmap
- * \param ng
- * \param nmaps
  ******************************************************************************/
 void fft_grid_materialize_ghatmap_F(fft_grid_layout *fft_grid,
                                     const int npts[3], int **ghatmap, int *ng,
@@ -970,17 +947,6 @@ void fft_grid_materialize_ghatmap_F(fft_grid_layout *fft_grid,
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_info.
- * \param fft_grid
- * \param npts
- * \param npts_gspace
- * \param use_halfspace
- * \param spherical
- * \param cutoff
- * \param proc_grid
- * \param ray_distribution
- * \param npts_gs_local
- * \param have_g0
- * \param first_gne0
  ******************************************************************************/
 void fft_grid_get_info_F(const fft_grid_layout *fft_grid, int *npts,
                          int *npts_gspace, int *use_halfspace, int *spherical,
@@ -1052,11 +1018,6 @@ int fft_grid_is_ray_distributed_F(const fft_grid_layout *fft_grid) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_enable_ray_distribution.
- * \param fft_grid
- * \param xy_to_process
- * \param nlocal
- * \param index_to_g
- * \param gsquared
  * \return Return value.
  ******************************************************************************/
 int fft_grid_enable_ray_distribution_F(fft_grid_layout *fft_grid,
@@ -1070,8 +1031,6 @@ int fft_grid_enable_ray_distribution_F(fft_grid_layout *fft_grid,
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_rays_per_process.
- * \param fft_grid
- * \param rays
  * \return Return value.
  ******************************************************************************/
 int fft_grid_get_rays_per_process_F(const fft_grid_layout *fft_grid,
@@ -1096,8 +1055,6 @@ int fft_grid_get_yzp_max_F(const fft_grid_layout *fft_grid) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_yzp.
- * \param fft_grid
- * \param yzp
  ******************************************************************************/
 void fft_grid_get_yzp_F(const fft_grid_layout *fft_grid, int *yzp) {
   grid_get_yzp(fft_grid, yzp);
@@ -1105,7 +1062,6 @@ void fft_grid_get_yzp_F(const fft_grid_layout *fft_grid, int *yzp) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_npts_gs_local.
- * \param fft_grid
  * \return Return value.
  ******************************************************************************/
 int fft_grid_get_npts_gs_local_F(const fft_grid_layout *fft_grid) {
@@ -1114,7 +1070,6 @@ int fft_grid_get_npts_gs_local_F(const fft_grid_layout *fft_grid) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_npts_gs_global.
- * \param fft_grid
  * \return Return value.
  ******************************************************************************/
 int64_t fft_grid_get_npts_gs_global_F(const fft_grid_layout *fft_grid) {
@@ -1123,7 +1078,6 @@ int64_t fft_grid_get_npts_gs_global_F(const fft_grid_layout *fft_grid) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_npts_local.
- * \param fft_grid
  * \return Return value.
  ******************************************************************************/
 int64_t fft_grid_get_npts_local_F(const fft_grid_layout *fft_grid) {
@@ -1132,11 +1086,6 @@ int64_t fft_grid_get_npts_local_F(const fft_grid_layout *fft_grid) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_local_index_to_ref_grid.
- * \param fft_grid
- * \param ref
- * \param g_hat
- * \param ref_g_hat
- * \param index_to_ref_grid
  ******************************************************************************/
 void fft_grid_get_local_index_to_ref_grid_F(fft_grid_layout *fft_grid,
                                             const fft_grid_layout *ref,
@@ -1172,9 +1121,6 @@ int fft_grid_dim_radix_F(const int n, const int operation) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_dim_n_for_fft.
- * \param n
- * \param odd
- * \param out
  ******************************************************************************/
 void fft_grid_dim_n_for_fft_F(const int n[3], const bool odd, int out[3]) {
   grid_dim_n_for_fft(n, odd, out);
@@ -1182,8 +1128,6 @@ void fft_grid_dim_n_for_fft_F(const int n[3], const bool odd, int out[3]) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_dim_bounds_from_n.
- * \param npts
- * \param bounds
  ******************************************************************************/
 void fft_grid_dim_bounds_from_n_F(const int npts[3], int *bounds) {
   grid_dim_bounds_from_n(npts, bounds);
@@ -1191,8 +1135,6 @@ void fft_grid_dim_bounds_from_n_F(const int npts[3], int *bounds) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_dim_find_cutoff.
- * \param npts
- * \param h_inv
  * \return Return value.
  ******************************************************************************/
 double fft_grid_dim_find_cutoff_F(const int npts[3], const double *h_inv) {
@@ -1201,16 +1143,6 @@ double fft_grid_dim_find_cutoff_F(const int npts[3], const double *h_inv) {
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_dim_init_setup.
- * \param hmat
- * \param cutoff
- * \param spherical
- * \param odd
- * \param fft_usage
- * \param ncommensurate
- * \param icommensurate
- * \param ref_npts
- * \param n_orig
- * \param n
  ******************************************************************************/
 void fft_grid_dim_init_setup_F(const double *hmat, const double cutoff,
                                const bool spherical, const bool odd,
@@ -1223,9 +1155,6 @@ void fft_grid_dim_init_setup_F(const double *hmat, const double cutoff,
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_pos_of_x.
- * \param g
- * \param num_x
- * \param pos_of_x
  ******************************************************************************/
 void fft_grid_get_pos_of_x_F(const fft_grid_layout *g, const int num_x,
                              int *pos_of_x) {
@@ -1234,11 +1163,6 @@ void fft_grid_get_pos_of_x_F(const fft_grid_layout *g, const int num_x,
 
 /*******************************************************************************
  * \brief Fortran interface for fft_grid_get_ghatmap.
- * \param g
- * \param g_hat
- * \param npts
- * \param nmaps
- * \param ghatmap
  ******************************************************************************/
 void fft_grid_get_ghatmap_F(const fft_grid_layout *g, const int *g_hat,
                             const int npts[3], const int nmaps, int *ghatmap) {

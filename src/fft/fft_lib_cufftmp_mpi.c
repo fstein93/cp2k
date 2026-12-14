@@ -29,8 +29,6 @@
 #include "../mpiwrap/cp_mpi.h"
 #include "../offload/offload_library.h"
 #include "fft_log.h"
-#include "fft_utils.h"
-#include "gpu/fft_gpu.h"
 #include "gpu/fft_gpu_kernels.h"
 
 #include <complex.h>
@@ -79,8 +77,6 @@ typedef struct {
   cp_mpi_comm_t comm;
   cufftHandle plan;
   cufftType fft_type;
-  long long lower_in[3], upper_in[3], strides_in[3];
-  long long lower_out[3], upper_out[3], strides_out[3];
   /* Sizes of the consumed (input) and produced (output) local buffers for a
    * single transform, and which descriptor format is consumed. */
   size_t consumed_elems;
@@ -282,12 +278,6 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
 
   cufftmp_layout layout;
   cufftmp_compute_layout(proc, P, npts_global, type, direction, &layout);
-  memcpy(e->lower_in, layout.lower_in, sizeof(e->lower_in));
-  memcpy(e->upper_in, layout.upper_in, sizeof(e->upper_in));
-  memcpy(e->strides_in, layout.strides_in, sizeof(e->strides_in));
-  memcpy(e->lower_out, layout.lower_out, sizeof(e->lower_out));
-  memcpy(e->upper_out, layout.upper_out, sizeof(e->upper_out));
-  memcpy(e->strides_out, layout.strides_out, sizeof(e->strides_out));
   e->rank = layout.rank;
   e->l0 = layout.local0;
   e->l1 = layout.local1;
@@ -328,9 +318,10 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
   cufftmp_check(cufftCreate(&e->plan), "cufftCreate");
   cufftmp_check(cufftMpAttachComm(e->plan, CUFFT_COMM_MPI, (void *)&e->comm),
                 "cufftMpAttachComm");
-  cufftmp_check(cufftXtSetDistribution(e->plan, e->rank, e->lower_in,
-                                       e->upper_in, e->lower_out, e->upper_out,
-                                       e->strides_in, e->strides_out),
+  cufftmp_check(cufftXtSetDistribution(e->plan, e->rank, layout.lower_in,
+                                       layout.upper_in, layout.lower_out,
+                                       layout.upper_out, layout.strides_in,
+                                       layout.strides_out),
                 "cufftXtSetDistribution");
   size_t workspace = 0;
   if (e->rank == 3) {
@@ -377,17 +368,7 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
                                ? e->consumed_elems
                                : e->produced_elems;
   const size_t ro_bytes = max_elems * sizeof(double complex);
-  if (e->ro_size < ro_bytes) {
-    if (e->ro != NULL)
-      offload_host_free(e->ro);
-    void *pinned = NULL;
-    if (offload_get_chosen_device() >= 0)
-      offload_activate_chosen_device();
-    offload_host_malloc(&pinned, ro_bytes);
-    e->ro = (char *)pinned;
-    cp_assert(e->ro != NULL);
-    e->ro_size = ro_bytes;
-  }
+  fft_gpu_mpi_ensure_host_buffer(&e->ro, &e->ro_size, ro_bytes);
   char *ro = e->ro;
 
   for (int b = 0; b < number_of_ffts; b++) {
@@ -504,12 +485,6 @@ void fft_gpu_mpi_finalize_lib(void) {
 
 /*******************************************************************************
  * \brief Register a distributed 2D C2C FFT.
- * \param direction
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_register_2d_distributed(
     const bool direction, const int npts_global[2], const int number_of_ffts,
@@ -524,11 +499,6 @@ void fft_gpu_mpi_register_2d_distributed(
 
 /*******************************************************************************
  * \brief Register a distributed 2D R2C FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_register_2d_r2c_distributed(
     const int npts_global[2], const int number_of_ffts,
@@ -543,11 +513,6 @@ void fft_gpu_mpi_register_2d_r2c_distributed(
 
 /*******************************************************************************
  * \brief Register a distributed 2D C2R FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_register_2d_c2r_distributed(
     const int npts_global[2], const int number_of_ffts,
@@ -562,11 +527,6 @@ void fft_gpu_mpi_register_2d_c2r_distributed(
 
 /*******************************************************************************
  * \brief Register a distributed 3D C2C FFT.
- * \param direction
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_register_3d_distributed(
     const bool direction, const int npts_global[3], const cp_mpi_comm_t comm,
@@ -578,10 +538,6 @@ void fft_gpu_mpi_register_3d_distributed(
 
 /*******************************************************************************
  * \brief Register a distributed 3D R2C FFT.
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_register_3d_r2c_distributed(
     const int npts_global[3], const cp_mpi_comm_t comm,
@@ -593,10 +549,6 @@ void fft_gpu_mpi_register_3d_r2c_distributed(
 
 /*******************************************************************************
  * \brief Register a distributed 3D C2R FFT.
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_register_3d_c2r_distributed(
     const int npts_global[3], const cp_mpi_comm_t comm,
@@ -608,12 +560,6 @@ void fft_gpu_mpi_register_3d_c2r_distributed(
 
 /*******************************************************************************
  * \brief Perform a distributed 2D C2C FFT.
- * \param direction
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_2d_distributed(const bool direction,
                                 const int npts_global[2],
@@ -628,11 +574,6 @@ void fft_gpu_mpi_2d_distributed(const bool direction,
 
 /*******************************************************************************
  * \brief Perform a distributed 2D R2C FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_2d_r2c_distributed(const int npts_global[2],
                                     const int number_of_ffts,
@@ -645,11 +586,6 @@ void fft_gpu_mpi_2d_r2c_distributed(const int npts_global[2],
 
 /*******************************************************************************
  * \brief Perform a distributed 2D C2R FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_2d_c2r_distributed(const int npts_global[2],
                                     const int number_of_ffts,
@@ -809,12 +745,6 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
 
 /*******************************************************************************
  * \brief Perform a distributed 3D C2C FFT directly on device buffers.
- * \param direction
- * \param npts_global
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
  ******************************************************************************/
 void fft_gpu_mpi_3d_distributed_device(const bool direction,
                                        const int npts_global[3],
@@ -832,11 +762,6 @@ void fft_gpu_mpi_3d_distributed_device(const bool direction,
  * separate full-volume transpose. */
 /*******************************************************************************
  * \brief Perform a distributed 3D R2C FFT directly on device buffers.
- * \param npts_global
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
  ******************************************************************************/
 void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
                                            const cp_mpi_comm_t comm,
@@ -887,11 +812,6 @@ void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
 
 /*******************************************************************************
  * \brief Perform a distributed 3D C2R FFT directly on device buffers.
- * \param npts_global
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
  ******************************************************************************/
 void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
                                            const cp_mpi_comm_t comm,
@@ -942,13 +862,6 @@ void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
 
 /*******************************************************************************
  * \brief Perform a distributed 2D C2C FFT directly on device buffers.
- * \param direction
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
  ******************************************************************************/
 void fft_gpu_mpi_2d_distributed_device(
     const bool direction, const int npts_global[2], const int number_of_ffts,
@@ -960,12 +873,6 @@ void fft_gpu_mpi_2d_distributed_device(
 
 /*******************************************************************************
  * \brief Perform a distributed 2D R2C FFT directly on device buffers.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
  ******************************************************************************/
 void fft_gpu_mpi_2d_r2c_distributed_device(const int npts_global[2],
                                            const int number_of_ffts,
@@ -979,12 +886,6 @@ void fft_gpu_mpi_2d_r2c_distributed_device(const int npts_global[2],
 
 /*******************************************************************************
  * \brief Perform a distributed 2D C2R FFT directly on device buffers.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
  ******************************************************************************/
 void fft_gpu_mpi_2d_c2r_distributed_device(const int npts_global[2],
                                            const int number_of_ffts,
@@ -998,11 +899,6 @@ void fft_gpu_mpi_2d_c2r_distributed_device(const int npts_global[2],
 
 /*******************************************************************************
  * \brief Perform a distributed 3D C2C FFT.
- * \param direction
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_3d_distributed(const bool direction,
                                 const int npts_global[3],
@@ -1015,10 +911,6 @@ void fft_gpu_mpi_3d_distributed(const bool direction,
 
 /*******************************************************************************
  * \brief Perform a distributed 3D R2C FFT.
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_3d_r2c_distributed(const int npts_global[3],
                                     const cp_mpi_comm_t comm,
@@ -1030,10 +922,6 @@ void fft_gpu_mpi_3d_r2c_distributed(const int npts_global[3],
 
 /*******************************************************************************
  * \brief Perform a distributed 3D C2R FFT.
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
  ******************************************************************************/
 void fft_gpu_mpi_3d_c2r_distributed(const int npts_global[3],
                                     const cp_mpi_comm_t comm,
@@ -1045,13 +933,6 @@ void fft_gpu_mpi_3d_c2r_distributed(const int npts_global[3],
 
 /*******************************************************************************
  * \brief Return the local buffer sizes of a distributed 2D C2C FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param local_n0
- * \param local_n0_start
- * \param local_n1
- * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
 int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
@@ -1066,13 +947,6 @@ int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
 
 /*******************************************************************************
  * \brief Return the local buffer sizes of a distributed 2D R2C FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param local_n0
- * \param local_n0_start
- * \param local_n1
- * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
 int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
@@ -1088,12 +962,6 @@ int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
 
 /*******************************************************************************
  * \brief Return the local buffer sizes of a distributed 3D C2C FFT.
- * \param npts_global
- * \param comm
- * \param local_n0
- * \param local_n0_start
- * \param local_n1
- * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
 int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
@@ -1106,12 +974,6 @@ int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
 
 /*******************************************************************************
  * \brief Return the local buffer sizes of a distributed 3D R2C FFT.
- * \param npts_global
- * \param comm
- * \param local_n0
- * \param local_n0_start
- * \param local_n1
- * \param local_n1_start
  * \return Return value.
  ******************************************************************************/
 int fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
@@ -1121,488 +983,6 @@ int fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
                                          int *local_n1_start) {
   return cufftmp_sizes_impl(3, npts_global, 1, true, comm, local_n0,
                             local_n0_start, local_n1, local_n1_start);
-}
-
-#elif !defined(__ROCFFTMP)
-
-/* Stubs so that the shared driver can reference the distributed GPU FFT
- * dispatch targets in builds that do not enable a distributed GPU FFT
- * backend.  They are never called in that case.  In a rocFFT-only build the
- * rocFFT backend provides these symbols, so the stubs must not be compiled
- * there. */
-
-/*******************************************************************************
- * \brief Initialize the distributed GPU FFT backend.
- * \return Return value.
- ******************************************************************************/
-int fft_gpu_mpi_init_lib(void) { return 1; }
-/*******************************************************************************
- * \brief Finalize the distributed GPU FFT backend and release all plans.
- ******************************************************************************/
-void fft_gpu_mpi_finalize_lib(void) {}
-
-#define CUFFTMP_UNUSED(x) (void)(x)
-
-/*******************************************************************************
- * \brief Register a distributed 2D C2C FFT.
- * \param direction
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_register_2d_distributed(
-    const bool direction, const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, double complex *restrict grid_in,
-    double complex *restrict grid_out) {
-  CUFFTMP_UNUSED(direction);
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Register a distributed 2D R2C FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_register_2d_r2c_distributed(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, double *restrict grid_in,
-    double complex *restrict grid_out) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Register a distributed 2D C2R FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_register_2d_c2r_distributed(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, double complex *restrict grid_in,
-    double *restrict grid_out) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Register a distributed 3D C2C FFT.
- * \param direction
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_register_3d_distributed(
-    const bool direction, const int npts_global[3], const cp_mpi_comm_t comm,
-    double complex *restrict grid_in, double complex *restrict grid_out) {
-  CUFFTMP_UNUSED(direction);
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Register a distributed 3D R2C FFT.
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_register_3d_r2c_distributed(
-    const int npts_global[3], const cp_mpi_comm_t comm,
-    double *restrict grid_in, double complex *restrict grid_out) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Register a distributed 3D C2R FFT.
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_register_3d_c2r_distributed(
-    const int npts_global[3], const cp_mpi_comm_t comm,
-    double complex *restrict grid_in, double *restrict grid_out) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 2D C2C FFT.
- * \param direction
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_2d_distributed(const bool direction,
-                                const int npts_global[2],
-                                const int number_of_ffts,
-                                const cp_mpi_comm_t comm,
-                                double complex *restrict grid_in,
-                                double complex *restrict grid_out) {
-  CUFFTMP_UNUSED(direction);
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 2D R2C FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_2d_r2c_distributed(const int npts_global[2],
-                                    const int number_of_ffts,
-                                    const cp_mpi_comm_t comm,
-                                    double *restrict grid_in,
-                                    double complex *restrict grid_out) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 2D C2R FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_2d_c2r_distributed(const int npts_global[2],
-                                    const int number_of_ffts,
-                                    const cp_mpi_comm_t comm,
-                                    double complex *restrict grid_in,
-                                    double *restrict grid_out) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 3D C2C FFT.
- * \param direction
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_3d_distributed(const bool direction,
-                                const int npts_global[3],
-                                const cp_mpi_comm_t comm,
-                                double complex *restrict grid_in,
-                                double complex *restrict grid_out) {
-  CUFFTMP_UNUSED(direction);
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 3D R2C FFT.
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_3d_r2c_distributed(const int npts_global[3],
-                                    const cp_mpi_comm_t comm,
-                                    double *restrict grid_in,
-                                    double complex *restrict grid_out) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 3D C2C FFT directly on device buffers.
- * \param direction
- * \param npts_global
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
- ******************************************************************************/
-void fft_gpu_mpi_3d_distributed_device(const bool direction,
-                                       const int npts_global[3],
-                                       const cp_mpi_comm_t comm,
-                                       const void *dev_in, void *dev_out,
-                                       void *stream) {
-  CUFFTMP_UNUSED(direction);
-  CUFFTMP_UNUSED(stream);
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(dev_in);
-  CUFFTMP_UNUSED(dev_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 3D R2C FFT directly on device buffers.
- * \param npts_global
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
- ******************************************************************************/
-void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
-                                           const cp_mpi_comm_t comm,
-                                           const void *dev_in,
-                                           void *dev_out, void *stream) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(stream);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(dev_in);
-  CUFFTMP_UNUSED(dev_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 3D C2R FFT directly on device buffers.
- * \param npts_global
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
- ******************************************************************************/
-void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
-                                           const cp_mpi_comm_t comm,
-                                           const void *dev_in,
-                                           void *dev_out, void *stream) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(stream);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(dev_in);
-  CUFFTMP_UNUSED(dev_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 2D C2C FFT directly on device buffers.
- * \param direction
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
- ******************************************************************************/
-void fft_gpu_mpi_2d_distributed_device(
-    const bool direction, const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out, void *stream) {
-  CUFFTMP_UNUSED(direction);
-  CUFFTMP_UNUSED(stream);
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(dev_in);
-  CUFFTMP_UNUSED(dev_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 2D R2C FFT directly on device buffers.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
- ******************************************************************************/
-void fft_gpu_mpi_2d_r2c_distributed_device(const int npts_global[2],
-                                           const int number_of_ffts,
-                                           const cp_mpi_comm_t comm,
-                                           const void *dev_in,
-                                           void *dev_out, void *stream) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(stream);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(dev_in);
-  CUFFTMP_UNUSED(dev_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 2D C2R FFT directly on device buffers.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param dev_in
- * \param dev_out
- * \param stream
- ******************************************************************************/
-void fft_gpu_mpi_2d_c2r_distributed_device(const int npts_global[2],
-                                           const int number_of_ffts,
-                                           const cp_mpi_comm_t comm,
-                                           const void *dev_in,
-                                           void *dev_out, void *stream) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(stream);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(dev_in);
-  CUFFTMP_UNUSED(dev_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Perform a distributed 3D C2R FFT.
- * \param npts_global
- * \param comm
- * \param grid_in
- * \param grid_out
- ******************************************************************************/
-void fft_gpu_mpi_3d_c2r_distributed(const int npts_global[3],
-                                    const cp_mpi_comm_t comm,
-                                    double complex *restrict grid_in,
-                                    double *restrict grid_out) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(grid_in);
-  CUFFTMP_UNUSED(grid_out);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-}
-
-/*******************************************************************************
- * \brief Return the local buffer sizes of a distributed 2D C2C FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param local_n0
- * \param local_n0_start
- * \param local_n1
- * \param local_n1_start
- * \return Return value.
- ******************************************************************************/
-int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
-                                     const int number_of_ffts,
-                                     const cp_mpi_comm_t comm,
-                                     int *local_n0, int *local_n0_start,
-                                     int *local_n1, int *local_n1_start) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(number_of_ffts);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(local_n0);
-  CUFFTMP_UNUSED(local_n0_start);
-  CUFFTMP_UNUSED(local_n1);
-  CUFFTMP_UNUSED(local_n1_start);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-  return -1;
-}
-
-/*******************************************************************************
- * \brief Return the local buffer sizes of a distributed 2D R2C FFT.
- * \param npts_global
- * \param number_of_ffts
- * \param comm
- * \param local_n0
- * \param local_n0_start
- * \param local_n1
- * \param local_n1_start
- * \return Return value.
- ******************************************************************************/
-int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
-                                         const int number_of_ffts,
-                                         const cp_mpi_comm_t comm,
-                                         int *local_n0, int *local_n0_start,
-                                         int *local_n1,
-                                         int *local_n1_start) {
-  return fft_gpu_mpi_2d_distributed_sizes(npts_global, number_of_ffts, comm,
-                                          local_n0, local_n0_start,
-                                          local_n1, local_n1_start);
-}
-
-/*******************************************************************************
- * \brief Return the local buffer sizes of a distributed 3D C2C FFT.
- * \param npts_global
- * \param comm
- * \param local_n0
- * \param local_n0_start
- * \param local_n1
- * \param local_n1_start
- * \return Return value.
- ******************************************************************************/
-int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
-                                     const cp_mpi_comm_t comm,
-                                     int *local_n0, int *local_n0_start,
-                                     int *local_n1, int *local_n1_start) {
-  CUFFTMP_UNUSED(npts_global);
-  CUFFTMP_UNUSED(comm);
-  CUFFTMP_UNUSED(local_n0);
-  CUFFTMP_UNUSED(local_n0_start);
-  CUFFTMP_UNUSED(local_n1);
-  CUFFTMP_UNUSED(local_n1_start);
-  cp_assert(0 && "cuFFTMp backend not compiled in.");
-  return -1;
-}
-
-/*******************************************************************************
- * \brief Return the local buffer sizes of a distributed 3D R2C FFT.
- * \param npts_global
- * \param comm
- * \param local_n0
- * \param local_n0_start
- * \param local_n1
- * \param local_n1_start
- * \return Return value.
- ******************************************************************************/
-int fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
-                                         const cp_mpi_comm_t comm,
-                                         int *local_n0, int *local_n0_start,
-                                         int *local_n1,
-                                         int *local_n1_start) {
-  return fft_gpu_mpi_3d_distributed_sizes(
-      npts_global, comm, local_n0, local_n0_start, local_n1, local_n1_start);
 }
 
 #endif /* __CUFFTMP && __parallel */

@@ -13,6 +13,7 @@
 #include "../offload/offload_runtime.h"
 #include "fft_lib.h"
 #include "fft_gpu_mpi.h"
+#include "fft_gpu_mpi_common.h"
 
 #include "../base/cp_assert.h"
 #include <math.h>
@@ -3393,19 +3394,6 @@ static int fft_test_3d_distributed_r2c_low(const int fft_size[3],
   return errors;
 }
 
-#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT) && defined(__ROCFFTMP)
-/*******************************************************************************
- * \brief Split n elements over P ranks like the rocFFT backend does, i.e. the
- *        remainder goes to the leading ranks.
- ******************************************************************************/
-static void fft_test_block_dist(const int n, const int P, const int proc,
-                                int *start, int *length) {
-  const int base = n / P;
-  const int rem = n % P;
-  *length = base + (proc < rem ? 1 : 0);
-  *start = proc * base + (proc < rem ? proc : rem);
-}
-#endif
 
 /*******************************************************************************
  * \brief Test the device-resident distributed R2C/C2R path, which is what the
@@ -3444,8 +3432,8 @@ static int fft_test_3d_r2c_distributed_device_low(
 
   int lz = 0, lz_start = 0, ly = 0, ly_start = 0;
   if (active) {
-    fft_test_block_dist(n2, p_eff, my_process, &lz_start, &lz);
-    fft_test_block_dist(n1, p_eff, my_process, &ly_start, &ly);
+    fft_gpu_mpi_block_dist(n2, p_eff, my_process, &lz_start, &lz, true);
+    fft_gpu_mpi_block_dist(n1, p_eff, my_process, &ly_start, &ly, true);
   }
   const int seg = n0 / 2 + 1;
   const int n_real =

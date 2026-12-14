@@ -14,6 +14,10 @@
  */
 
 #include "fft_gpu_mpi_common.h"
+#include "fft_gpu_mpi.h"
+
+#include "../base/cp_assert.h"
+#include "../offload/offload_library.h"
 
 #include <string.h>
 
@@ -174,3 +178,379 @@ int fft_gpu_mpi_distributed_size(const int rank, const int npts_global[3],
   const size_t per_fft = (in_elems > out_elems) ? in_elems : out_elems;
   return (int)((size_t)number_of_ffts * per_fft);
 }
+
+/*******************************************************************************
+ * \brief Ensure a reusable pinned host staging buffer has at least the
+ *        given size in bytes.
+ ******************************************************************************/
+void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
+                                    const size_t bytes) {
+  if (*buffer_bytes >= bytes)
+    return;
+  if (*buffer != NULL)
+    offload_host_free(*buffer);
+  void *pinned = NULL;
+  if (offload_get_chosen_device() >= 0)
+    offload_activate_chosen_device();
+  offload_host_malloc(&pinned, bytes);
+  *buffer = (char *)pinned;
+  cp_assert(*buffer != NULL);
+  *buffer_bytes = bytes;
+}
+
+/* Stubs so that the shared drivers can reference the distributed GPU FFT
+ * dispatch targets in builds that do not enable a distributed GPU FFT
+ * backend (or do not enable MPI parallelism).  They are never called in
+ * that case.  Whenever a backend is compiled in, the implementations in
+ * fft_gpu_mpi.c and fft_lib_cufftmp_mpi.c provide these symbols, so the
+ * stubs must not be compiled then. */
+#if !FFT_GPU_MPI_BACKEND || !defined(__parallel)
+
+/*******************************************************************************
+ * \brief Initialize the distributed GPU FFT backend.
+ * \return Return value.
+ ******************************************************************************/
+int fft_gpu_mpi_init_lib(void) { return 1; }
+/*******************************************************************************
+ * \brief Finalize the distributed GPU FFT backend and release all plans.
+ ******************************************************************************/
+void fft_gpu_mpi_finalize_lib(void) {}
+
+/*******************************************************************************
+ * \brief Register a distributed 2D C2C FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_register_2d_distributed(
+    const bool direction, const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, double complex *restrict grid_in,
+    double complex *restrict grid_out) {
+  (void)direction;
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Register a distributed 2D R2C FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_register_2d_r2c_distributed(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, double *restrict grid_in,
+    double complex *restrict grid_out) {
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Register a distributed 2D C2R FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_register_2d_c2r_distributed(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, double complex *restrict grid_in,
+    double *restrict grid_out) {
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Register a distributed 3D C2C FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_register_3d_distributed(
+    const bool direction, const int npts_global[3], const cp_mpi_comm_t comm,
+    double complex *restrict grid_in, double complex *restrict grid_out) {
+  (void)direction;
+  (void)npts_global;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Register a distributed 3D R2C FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_register_3d_r2c_distributed(
+    const int npts_global[3], const cp_mpi_comm_t comm,
+    double *restrict grid_in, double complex *restrict grid_out) {
+  (void)npts_global;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Register a distributed 3D C2R FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_register_3d_c2r_distributed(
+    const int npts_global[3], const cp_mpi_comm_t comm,
+    double complex *restrict grid_in, double *restrict grid_out) {
+  (void)npts_global;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 2D C2C FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_2d_distributed(const bool direction,
+                                const int npts_global[2],
+                                const int number_of_ffts,
+                                const cp_mpi_comm_t comm,
+                                double complex *restrict grid_in,
+                                double complex *restrict grid_out) {
+  (void)direction;
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 2D R2C FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_2d_r2c_distributed(const int npts_global[2],
+                                    const int number_of_ffts,
+                                    const cp_mpi_comm_t comm,
+                                    double *restrict grid_in,
+                                    double complex *restrict grid_out) {
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 2D C2R FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_2d_c2r_distributed(const int npts_global[2],
+                                    const int number_of_ffts,
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double *restrict grid_out) {
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 3D C2C FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_3d_distributed(const bool direction,
+                                const int npts_global[3],
+                                const cp_mpi_comm_t comm,
+                                double complex *restrict grid_in,
+                                double complex *restrict grid_out) {
+  (void)direction;
+  (void)npts_global;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 3D R2C FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_3d_r2c_distributed(const int npts_global[3],
+                                    const cp_mpi_comm_t comm,
+                                    double *restrict grid_in,
+                                    double complex *restrict grid_out) {
+  (void)npts_global;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 3D C2R FFT.
+ ******************************************************************************/
+void fft_gpu_mpi_3d_c2r_distributed(const int npts_global[3],
+                                    const cp_mpi_comm_t comm,
+                                    double complex *restrict grid_in,
+                                    double *restrict grid_out) {
+  (void)npts_global;
+  (void)comm;
+  (void)grid_in;
+  (void)grid_out;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 3D C2C FFT directly on device buffers.
+ ******************************************************************************/
+void fft_gpu_mpi_3d_distributed_device(const bool direction,
+                                       const int npts_global[3],
+                                       const cp_mpi_comm_t comm,
+                                       const void *dev_in, void *dev_out,
+                                       void *stream) {
+  (void)direction;
+  (void)npts_global;
+  (void)comm;
+  (void)dev_in;
+  (void)dev_out;
+  (void)stream;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 3D R2C FFT directly on device buffers.
+ ******************************************************************************/
+void fft_gpu_mpi_3d_r2c_distributed_device(
+    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
+    void *dev_out, void *stream) {
+  (void)npts_global;
+  (void)comm;
+  (void)dev_in;
+  (void)dev_out;
+  (void)stream;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 3D C2R FFT directly on device buffers.
+ ******************************************************************************/
+void fft_gpu_mpi_3d_c2r_distributed_device(
+    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
+    void *dev_out, void *stream) {
+  (void)npts_global;
+  (void)comm;
+  (void)dev_in;
+  (void)dev_out;
+  (void)stream;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 2D C2C FFT directly on device buffers.
+ ******************************************************************************/
+void fft_gpu_mpi_2d_distributed_device(const bool direction,
+                                       const int npts_global[2],
+                                       const int number_of_ffts,
+                                       const cp_mpi_comm_t comm,
+                                       const void *dev_in, void *dev_out,
+                                       void *stream) {
+  (void)direction;
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)dev_in;
+  (void)dev_out;
+  (void)stream;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 2D R2C FFT directly on device buffers.
+ ******************************************************************************/
+void fft_gpu_mpi_2d_r2c_distributed_device(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
+    void *stream) {
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)dev_in;
+  (void)dev_out;
+  (void)stream;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Perform a distributed 2D C2R FFT directly on device buffers.
+ ******************************************************************************/
+void fft_gpu_mpi_2d_c2r_distributed_device(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
+    void *stream) {
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)dev_in;
+  (void)dev_out;
+  (void)stream;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+}
+
+/*******************************************************************************
+ * \brief Return the local buffer sizes of a distributed 2D C2C FFT.
+ * \return Return value.
+ ******************************************************************************/
+int fft_gpu_mpi_2d_distributed_sizes(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, int *local_n0, int *local_n0_start,
+    int *local_n1, int *local_n1_start) {
+  (void)npts_global;
+  (void)number_of_ffts;
+  (void)comm;
+  (void)local_n0;
+  (void)local_n0_start;
+  (void)local_n1;
+  (void)local_n1_start;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+  return -1;
+}
+
+/*******************************************************************************
+ * \brief Return the local buffer sizes of a distributed 2D R2C FFT.
+ * \return Return value.
+ ******************************************************************************/
+int fft_gpu_mpi_2d_distributed_sizes_r2c(
+    const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, int *local_n0, int *local_n0_start,
+    int *local_n1, int *local_n1_start) {
+  return fft_gpu_mpi_2d_distributed_sizes(
+      npts_global, number_of_ffts, comm, local_n0, local_n0_start, local_n1,
+      local_n1_start);
+}
+
+/*******************************************************************************
+ * \brief Return the local buffer sizes of a distributed 3D C2C FFT.
+ * \return Return value.
+ ******************************************************************************/
+int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
+                                     const cp_mpi_comm_t comm,
+                                     int *local_n0, int *local_n0_start,
+                                     int *local_n1, int *local_n1_start) {
+  (void)npts_global;
+  (void)comm;
+  (void)local_n0;
+  (void)local_n0_start;
+  (void)local_n1;
+  (void)local_n1_start;
+  cp_assert(0 && "Distributed GPU FFT backend not compiled in.");
+  return -1;
+}
+
+/*******************************************************************************
+ * \brief Return the local buffer sizes of a distributed 3D R2C FFT.
+ * \return Return value.
+ ******************************************************************************/
+int fft_gpu_mpi_3d_distributed_sizes_r2c(
+    const int npts_global[3], const cp_mpi_comm_t comm, int *local_n0,
+    int *local_n0_start, int *local_n1, int *local_n1_start) {
+  return fft_gpu_mpi_3d_distributed_sizes(
+      npts_global, comm, local_n0, local_n0_start, local_n1, local_n1_start);
+}
+
+#endif /* !FFT_GPU_MPI_BACKEND || !__parallel */

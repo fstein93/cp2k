@@ -28,13 +28,6 @@
 
 /*******************************************************************************
  * \brief Reorder gather index.
- * \param src
- * \param dst
- * \param idx
- * \param n
- * \param scale
- * \param conj
- * \param fft_stream
  ******************************************************************************/
 static inline void reorder_gather_index(const double complex *src,
                                         double complex *dst, const int *idx,
@@ -47,12 +40,6 @@ static inline void reorder_gather_index(const double complex *src,
 
 /*******************************************************************************
  * \brief Reorder scatter pairs.
- * \param src
- * \param dst
- * \param n
- * \param scale
- * \param conj
- * \param fft_stream
  ******************************************************************************/
 static inline void reorder_scatter_pairs(const double complex *src,
                                          double complex *dst,
@@ -67,13 +54,6 @@ static inline void reorder_scatter_pairs(const double complex *src,
 
 /*******************************************************************************
  * \brief Reorder scatter index.
- * \param src
- * \param dst
- * \param idx
- * \param n
- * \param scale
- * \param conj
- * \param fft_stream
  ******************************************************************************/
 static inline void reorder_scatter_index(const double complex *src,
                                          double complex *dst, const int *idx,
@@ -87,12 +67,6 @@ static inline void reorder_scatter_index(const double complex *src,
 
 /*******************************************************************************
  * \brief Reorder scatter pairs reverse.
- * \param src
- * \param dst
- * \param n
- * \param scale
- * \param conj
- * \param fft_stream
  ******************************************************************************/
 static inline void reorder_scatter_pairs_reverse(
     const double complex *src, double complex *dst, const int (*idx)[2],
@@ -106,17 +80,6 @@ static inline void reorder_scatter_pairs_reverse(
 // Fused scatter of up to three index-pair sections in one kernel launch.
 /*******************************************************************************
  * \brief Reorder scatter pairs multi.
- * \param src
- * \param dst
- * \param n0
- * \param conj0
- * \param n1
- * \param conj1
- * \param n2
- * \param conj2
- * \param scale
- * \param reverse
- * \param fft_stream
  ******************************************************************************/
 static inline void reorder_scatter_pairs_multi(
     const double complex *src, double complex *dst, const int (*idx0)[2],
@@ -138,7 +101,6 @@ static inline void reorder_scatter_pairs_multi(
 // extent to avoid reading past the end of grid_gs.
 /*******************************************************************************
  * \brief Gpu index pairs source extent.
- * \param n
  * \return Return value.
  ******************************************************************************/
 static inline int gpu_index_pairs_source_extent(const int (*idx)[2],
@@ -156,11 +118,6 @@ static inline int gpu_index_pairs_source_extent(const int (*idx)[2],
 
 /*******************************************************************************
  * \brief Gpu scatter index device.
- * \param src
- * \param idx
- * \param dst
- * \param n
- * \param stream
  ******************************************************************************/
 static inline void gpu_scatter_index_device(const double complex *src,
                                             const int *idx, double complex *dst,
@@ -724,7 +681,8 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
  * \brief Performs a forward 3D-FFT using a blocked distribution.
  * \author Frederick Stein
  ******************************************************************************/
-/* Device-resident (cuFFTMp) variants used by the blocked R2C/C2R branches. */
+/* Device-resident distributed GPU FFT variants used by the blocked R2C/C2R
+ * branches. */
 static void ray_fw_r2c_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
     double complex *dev_out, const int fft_sizes_rs[3],
@@ -831,17 +789,7 @@ ray_bw_c2c_2d_device_d2d(const double complex *dev_in, bool is_complex,
 }
 
 /*******************************************************************************
- * \brief Fft 3d gpu fw blocked device.
- * \param grid_rs
- * \param is_complex
- * \param grid_gs
- * \param index_to_cart
- * \param npts_gs_local
- * \param npts_global
- * \param redistribution
- * \param comm
- * \param sub_comm
- * \param stream
+ * \brief Forward blocked 3D GPU FFT on device buffers.
  ******************************************************************************/
 void fft_3d_gpu_fw_blocked_device(
     const double complex *grid_rs, bool is_complex, double complex *grid_gs,
@@ -1770,17 +1718,7 @@ void fft_3d_gpu_fw_r2c_blocked(
 }
 
 /*******************************************************************************
- * \brief Fft 3d gpu bw blocked device.
- * \param grid_gs
- * \param index_to_cart
- * \param number_of_local_gpts
- * \param grid_rs
- * \param is_complex
- * \param npts_global
- * \param redistribution
- * \param comm
- * \param sub_comm
- * \param stream
+ * \brief Backward blocked 3D GPU FFT on device buffers.
  ******************************************************************************/
 void fft_3d_gpu_bw_blocked_device(
     const double complex *grid_gs, int *index_to_cart, int number_of_local_gpts,
@@ -2579,7 +2517,8 @@ void fft_3d_gpu_bw_c2r_blocked_device(
 #if FFT_GPU_MPI_BACKEND
 
 /*******************************************************************************
- * \brief Device-resident cuFFTMp 2D transform for the ray path (forward C2C).
+ * \brief Device-resident distributed GPU 2D transform for the ray path
+ *        (forward C2C).
  ******************************************************************************/
 static void ray_fw_c2c_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
@@ -2605,7 +2544,8 @@ static void ray_fw_c2c_2d_device_resident(
 }
 
 /*******************************************************************************
- * \brief Device-resident cuFFTMp 2D transform for the ray path (forward R2C).
+ * \brief Device-resident distributed GPU 2D transform for the ray path
+ *        (forward R2C).
  ******************************************************************************/
 static void ray_fw_r2c_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
@@ -2632,7 +2572,8 @@ static void ray_fw_r2c_2d_device_resident(
 }
 
 /*******************************************************************************
- * \brief Device-resident cuFFTMp 2D transform for the ray path (backward C2C).
+ * \brief Device-resident distributed GPU 2D transform for the ray path
+ *        (backward C2C).
  ******************************************************************************/
 static void ray_bw_c2c_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
@@ -2658,7 +2599,8 @@ static void ray_bw_c2c_2d_device_resident(
 }
 
 /*******************************************************************************
- * \brief Device-resident cuFFTMp 2D transform for the ray path (backward C2R).
+ * \brief Device-resident distributed GPU 2D transform for the ray path
+ *        (backward C2R).
  ******************************************************************************/
 static void ray_bw_c2r_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
@@ -2688,14 +2630,6 @@ static void ray_bw_c2r_2d_device_resident(
 
 /*******************************************************************************
  * \brief Ray fw c2c 2d device resident.
- * \param dev_in
- * \param dev_other
- * \param dev_out
- * \param fft_sizes_rs
- * \param npts_global
- * \param number_of_ffts
- * \param sub_comm
- * \param stream
  ******************************************************************************/
 static void ray_fw_c2c_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
@@ -2713,15 +2647,6 @@ static void ray_fw_c2c_2d_device_resident(
 }
 /*******************************************************************************
  * \brief Ray fw r2c 2d device resident.
- * \param dev_in
- * \param dev_other
- * \param dev_out
- * \param fft_sizes_rs
- * \param npts_global
- * \param npts_global_gspace
- * \param number_of_ffts
- * \param sub_comm
- * \param stream
  ******************************************************************************/
 static void ray_fw_r2c_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
@@ -2740,14 +2665,6 @@ static void ray_fw_r2c_2d_device_resident(
 }
 /*******************************************************************************
  * \brief Ray bw c2c 2d device resident.
- * \param dev_in
- * \param dev_other
- * \param dev_out
- * \param fft_sizes_rs
- * \param npts_global
- * \param number_of_ffts
- * \param sub_comm
- * \param stream
  ******************************************************************************/
 static void ray_bw_c2c_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
@@ -2765,15 +2682,6 @@ static void ray_bw_c2c_2d_device_resident(
 }
 /*******************************************************************************
  * \brief Ray bw c2r 2d device resident.
- * \param dev_in
- * \param dev_other
- * \param dev_out
- * \param fft_sizes_rs
- * \param npts_global
- * \param npts_global_gspace
- * \param number_of_ffts
- * \param sub_comm
- * \param stream
  ******************************************************************************/
 static void ray_bw_c2r_2d_device_resident(
     const double complex *dev_in, double complex *dev_other,
@@ -2832,18 +2740,7 @@ void fft_3d_gpu_bw_c2r_blocked(
 }
 
 /*******************************************************************************
- * \brief Fft 3d gpu fw ray device.
- * \param grid_rs
- * \param is_complex
- * \param grid_gs
- * \param npts_gs_local
- * \param npts_global
- * \param index_to_ray
- * \param rays_per_process
- * \param redistribution
- * \param comm
- * \param sub_comm
- * \param stream
+ * \brief Forward ray-layout 3D GPU FFT on device buffers.
  ******************************************************************************/
 void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
                               double complex *grid_gs, int npts_gs_local,
@@ -4618,10 +4515,7 @@ void fft_3d_gpu_bw_c2r_ray(
  * fft_lib_use_gpu_driver() is false in such builds. Parameters are explicitly
  * marked unused to stay warning-free without compiler-specific pragmas. */
 /*******************************************************************************
- * \brief Fft register 3d gpu blocked.
- * \param npts_global
- * \param comm
- * \param sub_comm
+ * \brief Register the blocked 3D GPU FFT plans.
  ******************************************************************************/
 void fft_register_3d_gpu_blocked(const int npts_global[3],
                                  int (*proc2local_rs)[3][2],
@@ -4636,11 +4530,7 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft register 3d gpu r2c blocked.
- * \param npts_global
- * \param npts_global_gspace
- * \param comm
- * \param sub_comm
+ * \brief Register the blocked 3D GPU R2C FFT plans.
  ******************************************************************************/
 void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
                                      const int npts_global_gspace[3],
@@ -4658,11 +4548,7 @@ void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft register 3d gpu ray.
- * \param npts_global
- * \param rays_per_process
- * \param comm
- * \param sub_comm
+ * \brief Register the ray-layout 3D GPU FFT plans.
  ******************************************************************************/
 void fft_register_3d_gpu_ray(const int npts_global[3],
                              int (*proc2local_rs)[3][2],
@@ -4677,12 +4563,7 @@ void fft_register_3d_gpu_ray(const int npts_global[3],
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft register 3d gpu r2c ray.
- * \param npts_global
- * \param npts_global_gspace
- * \param rays_per_process
- * \param comm
- * \param sub_comm
+ * \brief Register the ray-layout 3D GPU R2C FFT plans.
  ******************************************************************************/
 void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
                                  const int npts_global_gspace[3],
@@ -4699,16 +4580,7 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft 3d gpu fw blocked.
- * \param grid_rs
- * \param is_complex
- * \param grid_gs
- * \param index_to_cart
- * \param npts_gs_local
- * \param npts_global
- * \param redistribution
- * \param comm
- * \param sub_comm
+ * \brief Forward blocked 3D GPU FFT.
  ******************************************************************************/
 void fft_3d_gpu_fw_blocked(
     const double complex *grid_rs, bool is_complex, double complex *grid_gs,
@@ -4733,16 +4605,7 @@ void fft_3d_gpu_fw_blocked(
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft 3d gpu fw r2c blocked.
- * \param grid_rs
- * \param grid_gs
- * \param number_of_positive_points
- * \param number_of_negative_points
- * \param npts_global
- * \param npts_global_gspace
- * \param redistribution
- * \param comm
- * \param sub_comm
+ * \brief Forward blocked 3D GPU R2C FFT.
  ******************************************************************************/
 void fft_3d_gpu_fw_r2c_blocked(
     const double *restrict grid_rs, double complex *restrict grid_gs,
@@ -4771,16 +4634,7 @@ void fft_3d_gpu_fw_r2c_blocked(
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft 3d gpu bw blocked.
- * \param grid_gs
- * \param index_to_cart
- * \param number_of_local_gpts
- * \param grid_rs
- * \param is_complex
- * \param npts_global
- * \param redistribution
- * \param comm
- * \param sub_comm
+ * \brief Backward blocked 3D GPU FFT.
  ******************************************************************************/
 void fft_3d_gpu_bw_blocked(
     const double complex *grid_gs, int *index_to_cart, int number_of_local_gpts,
@@ -4805,15 +4659,7 @@ void fft_3d_gpu_bw_blocked(
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft 3d gpu bw c2r blocked.
- * \param grid_gs
- * \param number_of_local_gpts
- * \param grid_rs
- * \param npts_global
- * \param npts_global_gspace
- * \param redistribution
- * \param comm
- * \param sub_comm
+ * \brief Backward blocked 3D GPU C2R FFT.
  ******************************************************************************/
 void fft_3d_gpu_bw_c2r_blocked(
     const double complex *restrict grid_gs, int (*index_to_cart_pos)[2],
@@ -4839,17 +4685,7 @@ void fft_3d_gpu_bw_c2r_blocked(
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft 3d gpu fw ray.
- * \param grid_rs
- * \param is_complex
- * \param grid_gs
- * \param npts_gs_local
- * \param npts_global
- * \param index_to_cart
- * \param rays_per_process
- * \param redistribution
- * \param comm
- * \param sub_comm
+ * \brief Forward ray-layout 3D GPU FFT.
  ******************************************************************************/
 void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
                        double complex *grid_gs, const int npts_gs_local,
@@ -4873,18 +4709,7 @@ void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft 3d gpu fw r2c ray.
- * \param grid_rs
- * \param grid_gs
- * \param number_of_positive_points
- * \param number_of_positive_conj
- * \param number_of_negative_points
- * \param npts_global
- * \param npts_global_gspace
- * \param rays_per_process
- * \param redistribution
- * \param comm
- * \param sub_comm
+ * \brief Forward ray-layout 3D GPU R2C FFT.
  ******************************************************************************/
 void fft_3d_gpu_fw_r2c_ray(
     const double *restrict grid_rs, double complex *restrict grid_gs,
@@ -4913,17 +4738,7 @@ void fft_3d_gpu_fw_r2c_ray(
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft 3d gpu bw ray.
- * \param grid_gs
- * \param index_to_g
- * \param number_of_local_gpts
- * \param grid_rs
- * \param is_complex
- * \param npts_global
- * \param rays_per_process
- * \param redistribution
- * \param comm
- * \param sub_comm
+ * \brief Backward ray-layout 3D GPU FFT.
  ******************************************************************************/
 void fft_3d_gpu_bw_ray(const double complex *grid_gs, int *index_to_g,
                        int number_of_local_gpts, double complex *grid_rs,
@@ -4947,18 +4762,7 @@ void fft_3d_gpu_bw_ray(const double complex *grid_gs, int *index_to_g,
   (void)sub_comm;
 }
 /*******************************************************************************
- * \brief Fft 3d gpu bw c2r ray.
- * \param grid_gs
- * \param number_of_positive_points
- * \param number_of_positive_conj
- * \param number_of_ray_z0_points
- * \param grid_rs
- * \param npts_global
- * \param npts_global_gspace
- * \param rays_per_process
- * \param redistribution
- * \param comm
- * \param sub_comm
+ * \brief Backward ray-layout 3D GPU C2R FFT.
  ******************************************************************************/
 void fft_3d_gpu_bw_c2r_ray(
     const double complex *restrict grid_gs, int (*index_to_ray_pos)[2],
