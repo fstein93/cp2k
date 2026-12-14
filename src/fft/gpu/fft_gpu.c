@@ -148,7 +148,7 @@ static bool cufftmp_initialized = false;
  * \return Return value.
  ******************************************************************************/
 bool fft_gpu_cufftmp_supported(const int npts_global[3], int P) {
-#if defined(__CUFFTMP) && defined(__parallel)
+#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel)
   for (int d = 0; d < 3; d++) {
     if (npts_global[d] > 0 && P > npts_global[d])
       return false;
@@ -178,10 +178,10 @@ int fft_gpu_init(const bool use_mpi) {
   if (is_initialized) {
     return 0;
   }
-#if defined(__CUFFTMP) && defined(__parallel)
-  // cuFFTMp is the distributed FFT backend when an MPI backend is requested
-  // (analogous to FFTW-MPI); initialize it here so the GPU driver can use
-  // its device entry points without a separate init step.
+#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel)
+  // cuFFTMp/rocFFTMp is the distributed FFT backend when an MPI backend is
+  // requested (analogous to FFTW-MPI); initialize it here so the GPU driver
+  // can use its device entry points without a separate init step.
   if (use_mpi) {
     if (fft_cufftmp_mpi_init_lib() != 0) {
       return 1;
@@ -225,7 +225,7 @@ void fft_gpu_finalize(void) {
     return;
   }
   offload_activate_chosen_device();
-#if defined(__CUFFTMP) && defined(__parallel)
+#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel)
   if (cufftmp_initialized) {
     fft_cufftmp_mpi_finalize_lib();
     cufftmp_initialized = false;

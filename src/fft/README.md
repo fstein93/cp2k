@@ -11,10 +11,11 @@ This package offers the following main features:
 - Fortran API
 
 Currently, this package has a FFTW-based (including MKL) and a GPU (CUDA or HIP) backend. Building
-with `-DCP2K_USE_CUFFTMP=ON` (CUDA and MPI required) adds cuFFTMp as the distributed FFT
-implementation of the GPU backend. Similar to FFTW-MPI, cuFFTMp is only used when an MPI backend is
-requested; local and serial transforms always run on the GPU. Without an MPI backend the distributed
-transforms are performed by the device-resident GPU driver.
+with `-DCP2K_USE_CUFFTMP=ON` (CUDA and MPI required) adds cuFFTMp, or with
+`-DCP2K_USE_ROCFFTMP=ON` (HIP and MPI required) adds rocFFT-MPI, as the distributed FFT
+implementation of the GPU backend. Similar to FFTW-MPI, the distributed GPU backend is only used
+when an MPI backend is requested; local and serial transforms always run on the GPU. Without an MPI
+backend the distributed transforms are performed by the device-resident GPU driver.
 
 ## Unit Test
 

@@ -12,6 +12,13 @@
 #include <complex.h>
 #include <stdbool.h>
 
+/* The shared distributed-FFT driver refers to the backend through the
+ * cuFFTMp identifiers.  In a rocFFT-only build the rocFFT header supplies
+ * aliases that redirect those identifiers to the rocFFT implementation. */
+#if defined(__ROCFFTMP) && !defined(__CUFFTMP)
+#include "fft_lib_rocfftmp_mpi.h"
+#endif
+
 /*******************************************************************************
  * \brief Initialize the cuFFTMp distributed FFT backend.
  * \author CP2K developers

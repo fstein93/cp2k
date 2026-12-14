@@ -9,8 +9,10 @@
 #include "fft_utils.h"
 
 #include "../mpiwrap/cp_mpi.h"
+#include "../offload/offload_library.h"
+#include "../offload/offload_runtime.h"
 #include "fft_lib.h"
-#include "fft_utils.h"
+#include "fft_lib_cufftmp_mpi.h"
 
 #include "../base/cp_assert.h"
 #include <math.h>
@@ -3391,6 +3393,216 @@ static int fft_test_3d_distributed_r2c_low(const int fft_size[3],
   return errors;
 }
 
+#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT) && defined(__ROCFFTMP)
+/*******************************************************************************
+ * \brief Split n elements over P ranks like the rocFFT backend does, i.e. the
+ *        remainder goes to the leading ranks.
+ ******************************************************************************/
+static void fft_test_block_dist(const int n, const int P, const int proc,
+                                int *start, int *length) {
+  const int base = n / P;
+  const int rem = n % P;
+  *length = base + (proc < rem ? 1 : 0);
+  *start = proc * base + (proc < rem ? proc : rem);
+}
+#endif
+
+/*******************************************************************************
+ * \brief Test the device-resident distributed R2C/C2R path, which is what the
+ *        GPU driver uses (the host low-level tests exercise a different
+ *        packing path).  Requires the GPU distributed backend to be active.
+ * \author Frederick Stein
+ ******************************************************************************/
+static int fft_test_3d_r2c_distributed_device_low(
+    const int fft_size[3], const int test_every) {
+  int errors = 0;
+#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT) && defined(__ROCFFTMP)
+  if (!fft_lib_use_mpi())
+    return 0;
+
+  const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
+  const int my_process = cp_mpi_comm_rank(comm);
+  const int nprocs = cp_mpi_comm_size(comm);
+  const double pi = acos(-1);
+
+  /* CP2K's real grid; the driver hands the backend the reversed sizes. */
+  const int n0 = fft_size[0];
+  const int n1 = fft_size[1];
+  const int n2 = fft_size[2];
+  const int nb[3] = {n2, n1, n0};
+
+  /* Mirror rocfftmp_effective_ranks: the input is split along n2, the output
+   * along n1, so at most min(nprocs, n2, n1) ranks own data. */
+  int p_eff = nprocs;
+  if (n2 < p_eff)
+    p_eff = n2;
+  if (n1 < p_eff)
+    p_eff = n1;
+  if (p_eff < 1)
+    p_eff = 1;
+  const bool active = (my_process < p_eff);
+
+  int lz = 0, lz_start = 0, ly = 0, ly_start = 0;
+  if (active) {
+    fft_test_block_dist(n2, p_eff, my_process, &lz_start, &lz);
+    fft_test_block_dist(n1, p_eff, my_process, &ly_start, &ly);
+  }
+  const int seg = n0 / 2 + 1;
+  const int n_real =
+      active ? (int)((size_t)n0 * (size_t)n1 * (size_t)lz) : 1;
+  const int n_cplx =
+      active ? (int)((size_t)ly * (size_t)n2 * (size_t)seg) : 1;
+
+  double *h_real = NULL;
+  double complex *h_cplx = NULL;
+  fft_allocate_double(n_real, &h_real);
+  fft_allocate_complex(n_cplx, &h_cplx);
+
+  offload_activate_chosen_device();
+  void *d_real = NULL;
+  void *d_cplx = NULL;
+  offloadMalloc(&d_real, (size_t)n_real * sizeof(double));
+  offloadMalloc(&d_cplx, (size_t)n_cplx * sizeof(double complex));
+
+  const double total = (double)n0 * (double)n1 * (double)n2;
+  double max_error = 0.0;
+  int number_of_tests = 0;
+
+  /* Forward R2C: a real delta transforms into analytic Fourier coefficients.
+   * The device output brick is [y_local][z][x_half] with x_half fastest. */
+  for (int mx = 0; mx < n0; mx++) {
+    for (int my = 0; my < n1; my++) {
+      for (int mz = 0; mz < n2; mz++) {
+        if (test_every > 0 && number_of_tests % test_every != 0) {
+          number_of_tests++;
+          continue;
+        }
+        number_of_tests++;
+
+        memset(h_real, 0, (size_t)n_real * sizeof(double));
+        if (active && mz >= lz_start && mz < lz_start + lz)
+          h_real[(mx * n1 + my) * lz + (mz - lz_start)] = 1.0;
+
+        offloadMemcpyAsyncHtoD(d_real, h_real,
+                               (size_t)n_real * sizeof(double), NULL);
+        offloadDeviceSynchronize();
+        fft_cufftmp_mpi_3d_r2c_distributed_device(nb, comm, d_real, d_cplx,
+                                                 NULL);
+        offloadMemcpyAsyncDtoH(h_cplx, d_cplx,
+                               (size_t)n_cplx * sizeof(double complex), NULL);
+        offloadDeviceSynchronize();
+
+        if (active) {
+          for (int yl = 0; yl < ly; yl++) {
+            const int yg = ly_start + yl;
+            for (int z = 0; z < n2; z++) {
+              for (int xh = 0; xh < seg; xh++) {
+                const double complex val =
+                    h_cplx[((size_t)yl * n2 + z) * seg + xh];
+                const double complex ref =
+                    cexp(-2.0 * I * pi *
+                         ((double)xh * mx / n0 + (double)yg * my / n1 +
+                          (double)z * mz / n2));
+                max_error = fmax(max_error, cabs(val - ref));
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  fflush(stdout);
+  cp_mpi_max_double(&max_error, 1, comm);
+
+  if (max_error > 1.0e-12) {
+    if (my_process == 0)
+      printf("The distributed device fw R2C 3D-FFT does not work correctly "
+             "(%i %i %i): %f!\n",
+             n0, n1, n2, max_error);
+    errors++;
+  }
+
+  /* Backward C2R: analytic coefficients transform into a real delta scaled by
+   * the total number of grid points (both transforms are unnormalized). */
+  max_error = 0.0;
+  number_of_tests = 0;
+  for (int mx = 0; mx < n0; mx++) {
+    for (int my = 0; my < n1; my++) {
+      for (int mz = 0; mz < n2; mz++) {
+        if (test_every > 0 && number_of_tests % test_every != 0) {
+          number_of_tests++;
+          continue;
+        }
+        number_of_tests++;
+
+        if (active) {
+          for (int yl = 0; yl < ly; yl++) {
+            const int yg = ly_start + yl;
+            for (int z = 0; z < n2; z++) {
+              for (int xh = 0; xh < seg; xh++) {
+                h_cplx[((size_t)yl * n2 + z) * seg + xh] =
+                    cexp(-2.0 * I * pi *
+                         ((double)xh * mx / n0 + (double)yg * my / n1 +
+                          (double)z * mz / n2));
+              }
+            }
+          }
+        } else {
+          memset(h_cplx, 0, (size_t)n_cplx * sizeof(double complex));
+        }
+
+        offloadMemcpyAsyncHtoD(d_cplx, h_cplx,
+                               (size_t)n_cplx * sizeof(double complex), NULL);
+        offloadDeviceSynchronize();
+        fft_cufftmp_mpi_3d_c2r_distributed_device(nb, comm, d_cplx, d_real,
+                                                 NULL);
+        offloadMemcpyAsyncDtoH(h_real, d_real,
+                               (size_t)n_real * sizeof(double), NULL);
+        offloadDeviceSynchronize();
+
+        if (active) {
+          for (int x = 0; x < n0; x++) {
+            for (int y = 0; y < n1; y++) {
+              for (int zl = 0; zl < lz; zl++) {
+                const int z = lz_start + zl;
+                const double val = h_real[((size_t)x * n1 + y) * lz + zl];
+                const double ref =
+                    (x == mx && y == my && z == mz) ? total : 0.0;
+                max_error = fmax(max_error, fabs(val - ref));
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  fflush(stdout);
+  cp_mpi_max_double(&max_error, 1, comm);
+
+  if (max_error > 1.0e-12) {
+    if (my_process == 0)
+      printf("The distributed device bw C2R 3D-FFT does not work correctly "
+             "(%i %i %i): %f!\n",
+             n0, n1, n2, max_error);
+    errors++;
+  }
+
+  offloadFree(d_real);
+  offloadFree(d_cplx);
+  fft_free_double(h_real);
+  fft_free_complex(h_cplx);
+
+  if (errors == 0 && my_process == 0)
+    printf("The distributed device 3D R2C/C2R FFT does work correctly "
+           "(%i %i %i)!\n",
+           n0, n1, n2);
+#else
+  (void)fft_size;
+  (void)test_every;
+#endif
+  return errors;
+}
+
 /*******************************************************************************
  * \brief Function to test the distributed FFT backend (2-3D, 1D not used).
  * \author Frederick Stein
@@ -3405,6 +3617,38 @@ int fft_test_distributed(void) {
       printf("Skipped testing the distributed FFT backend!\n");
     return 0;
   }
+
+  /* The device path does not depend on the FFTW planning mode, so exercise it
+   * only once per process.  The grids cover both the all-ranks-active and the
+   * idle-rank (fewer points than ranks) decompositions.  By default the test
+   * runs only on the supported one-rank-per-GPU configurations; rocFFT's MPI
+   * engine does not support several ranks sharing one device, which is the
+   * only configuration available on a single-GPU machine.  Set
+   * CP2K_FFT_DEVICE_TEST_ALL=1 to force it anyway (it then also exercises the
+   * idle-rank sub-communicator). */
+#if defined(__ROCFFTMP)
+  static bool device_tests_done = false;
+  const char *skip_device_env = getenv("CP2K_FFT_SKIP_DEVICE_TEST");
+  const bool skip_device =
+      (skip_device_env != NULL && skip_device_env[0] == '1');
+  const char *all_device_env = getenv("CP2K_FFT_DEVICE_TEST_ALL");
+  const bool force_all =
+      (all_device_env != NULL && all_device_env[0] == '1');
+  const int nprocs = cp_mpi_comm_size(cp_mpi_get_comm_world());
+  const int device_count = offload_get_device_count();
+  if (!device_tests_done && fft_lib_use_mpi() && !skip_device &&
+      (force_all || nprocs <= device_count)) {
+    device_tests_done = true;
+    errors +=
+        fft_test_3d_r2c_distributed_device_low((const int[3]){8, 8, 8}, 19);
+    errors +=
+        fft_test_3d_r2c_distributed_device_low((const int[3]){7, 5, 3}, 11);
+    errors +=
+        fft_test_3d_r2c_distributed_device_low((const int[3]){2, 4, 8}, 7);
+    errors +=
+        fft_test_3d_r2c_distributed_device_low((const int[3]){8, 4, 2}, 7);
+  }
+#endif
 
   clock_t begin = clock();
   errors += fft_test_2d_distributed_low((const int[2]){15, 9}, 51);

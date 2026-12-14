@@ -1028,11 +1028,11 @@ void fft_gpu_launch_transpose_xyz2zyx(
   const long long dst_c = local_dim_transposed_0 * local_dim_transposed_2;
   const long long dst_b = local_dim_transposed_2;
   if (element_doubles == 2) {
-    transpose_xyz2zyx_complex_kernel<<<grid, block>>>(
+    transpose_xyz2zyx_complex_kernel<<<grid, block, 0, stream>>>(
         (const double2 *)src, (double2 *)dst, npts_0, npts_2, src_r, src_c,
         src_b, dst_r, dst_c, dst_b);
   } else {
-    transpose_xyz2zyx_double_kernel<<<grid, block>>>(
+    transpose_xyz2zyx_double_kernel<<<grid, block, 0, stream>>>(
         src, dst, npts_0, npts_2, src_r, src_c, src_b, dst_r, dst_c, dst_b);
   }
 }

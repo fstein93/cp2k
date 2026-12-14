@@ -341,6 +341,9 @@ CONTAINS
 #if defined(__CUFFTMP)
       flags = TRIM(flags)//" cufftmp"
 #endif
+#if defined(__ROCFFTMP)
+      flags = TRIM(flags)//" rocfftmp"
+#endif
 #if defined(__USE_GPU_AWARE_MPI)
       flags = TRIM(flags)//" use_gpu_aware_mpi"
 #endif

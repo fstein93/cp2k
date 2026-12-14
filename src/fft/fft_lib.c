@@ -31,10 +31,11 @@ const int fft_lib_default = -1; // No backend available
 fft_lib fft_lib_choice = fft_lib_default;
 bool fft_lib_initialized = false;
 
-// The GPU backend uses cuFFTMp for the distributed transforms when an MPI
-// backend is requested (analogous to the FFTW-MPI backend).  Local and serial
-// transforms always run on the GPU.  Without an MPI backend the distributed
-// transforms are performed by the device-resident GPU driver instead.
+// The GPU backend uses cuFFTMp or rocFFT-MPI for the distributed transforms
+// when an MPI backend is requested (analogous to the FFTW-MPI backend).  Local
+// and serial transforms always run on the GPU.  Without an MPI backend the
+// distributed transforms are performed by the device-resident GPU driver
+// instead.
 
 double complex *buffer_1 = NULL;
 double complex *buffer_2 = NULL;
@@ -109,13 +110,13 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
 #endif
     break;
   case FFT_LIB_GPU:
-#if defined(__CUFFTMP) && defined(__parallel) && defined(__FFTW3)
-    // cuFFTMp is the distributed FFT backend of the GPU backend.  It is only
-    // engaged when an MPI backend is requested, analogous to FFTW-MPI; its
-    // initialization is handled by fft_gpu_init() (via fft_init_acc_lib()).
-    // The local transforms still use FFTW plans on host buffers when cuFFTMp
-    // is active, which is how the cuFFTMp wrapper distributes and gathers
-    // its data.
+#if (defined(__CUFFTMP) || defined(__ROCFFTMP)) && defined(__parallel) && defined(__FFTW3)
+    // cuFFTMp or rocFFT-MPI is the distributed FFT backend of the GPU
+    // backend.  It is only engaged when an MPI backend is requested, analogous
+    // to FFTW-MPI; its initialization is handled by fft_gpu_init() (via
+    // fft_init_acc_lib()).  The local transforms still use FFTW plans on host
+    // buffers when the distributed GPU backend is active, which is how its
+    // wrapper distributes and gathers the data.
     if (use_fft_mpi) {
       status = fft_fftw_init_lib(fftw_planning_flag, true, use_guru_interface,
                                  wisdom_file, max_plan_time);
