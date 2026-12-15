@@ -152,4 +152,73 @@ int fft_gpu_mpi_distributed_size(const int rank, const int npts_global[3],
 void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
                                     const size_t bytes);
 
+
+/*******************************************************************************
+ * \brief Capacity of the distributed GPU FFT plan caches.
+ ******************************************************************************/
+#define FFT_GPU_MPI_PLAN_CACHE_SIZE 64
+
+/*******************************************************************************
+ * \brief Test whether a plan cache entry matches the lookup context.
+ * \param entry Cache entry (backend-owned type, cast by the callback).
+ * \param ctx Lookup context (backend-owned type, cast by the callback).
+ * \return True if the entry is the one described by the context.
+ ******************************************************************************/
+typedef bool (*fft_gpu_mpi_plan_match_fn)(const void *entry, void *ctx);
+
+/*******************************************************************************
+ * \brief Release the resources owned by a plan cache entry.
+ *
+ * Called with entries that are not in use as well, so implementations must
+ * return immediately for unused entries.  The common cache memsets the
+ * entry after the callback returns.
+ * \param entry Cache entry (backend-owned type, cast by the callback).
+ * \param ctx Lookup context (may be ignored by the callback).
+ ******************************************************************************/
+typedef void (*fft_gpu_mpi_plan_destroy_fn)(void *entry, void *ctx);
+
+/*******************************************************************************
+ * \brief Round-robin plan cache shared by the distributed GPU FFT backends.
+ *
+ * The entry array and entry type are owned by the backend; this struct only
+ * carries the cache state (round-robin victim index and most-recently-used
+ * entry for the fast path) plus the backend's match/destroy callbacks.
+ * Lookup contexts are passed through `ctx`, whose lifetime must cover the
+ * lookup call.  Backend match callbacks must return false for unused
+ * entries.
+ ******************************************************************************/
+typedef struct {
+  char *entries;
+  size_t entry_size;
+  int capacity;
+  int oldest;
+  void *last;
+  fft_gpu_mpi_plan_match_fn matches;
+  fft_gpu_mpi_plan_destroy_fn destroy;
+  void *ctx;
+} fft_gpu_mpi_plan_cache;
+
+/*******************************************************************************
+ * \brief Look up a plan cache entry, evicting the oldest entry on a miss.
+ *
+ * On a hit (including the most-recently-used fast path) the matching entry
+ * is returned.  On a miss the round-robin victim is destroyed and cleared
+ * and returned with its `used` flag cleared for the caller to initialise.
+ * \param cache Plan cache to look up.
+ * \return The matching or freshly cleared entry.
+ ******************************************************************************/
+void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache);
+
+/*******************************************************************************
+ * \brief Reset a plan cache without releasing its entries.
+ * \param cache Plan cache to reset.
+ ******************************************************************************/
+void fft_gpu_mpi_plan_cache_reset(fft_gpu_mpi_plan_cache *cache);
+
+/*******************************************************************************
+ * \brief Release all entries of a plan cache and reset it.
+ * \param cache Plan cache to clear.
+ ******************************************************************************/
+void fft_gpu_mpi_plan_cache_clear(fft_gpu_mpi_plan_cache *cache);
+
 #endif /* FFT_GPU_MPI_COMMON_H */

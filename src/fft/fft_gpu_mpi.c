@@ -49,7 +49,6 @@
 #include <hip/hip_runtime.h>
 #include <rocfft/rocfft.h>
 
-#define ROCFFTMP_CACHE_SIZE 64
 
 typedef enum { ROCFFTMP_C2C, ROCFFTMP_R2C, ROCFFTMP_C2R } rocfftmp_type;
 
@@ -118,10 +117,7 @@ typedef struct {
   bool maps_uploaded;
 } rocfftmp_plan_entry;
 
-static rocfftmp_plan_entry plan_cache[ROCFFTMP_CACHE_SIZE];
-static int cache_oldest = 0;
-/* Most recently used entry, checked first in rocfftmp_get_plan(). */
-static rocfftmp_plan_entry *plan_cache_last = NULL;
+static rocfftmp_plan_entry plan_cache[FFT_GPU_MPI_PLAN_CACHE_SIZE];
 
 /* rocFFT's multi-rank all-to-all requires every rank of the plan communicator
  * to own a brick in both fields.  When a distributed dimension has fewer
@@ -351,9 +347,11 @@ static void rocfftmp_compute_layout(const int proc, const int P,
 /*******************************************************************************
  * \brief Release the resources owned by a plan cache entry.
  ******************************************************************************/
-static void rocfftmp_free_entry(rocfftmp_plan_entry *e) {
-  if (plan_cache_last == e)
-    plan_cache_last = NULL;
+static void rocfftmp_free_entry(void *entry, void *ctx) {
+  rocfftmp_plan_entry *e = (rocfftmp_plan_entry *)entry;
+  (void)ctx;
+  if (!e->used)
+    return;
   if (e->exec_info != NULL)
     rocfft_execution_info_destroy(e->exec_info);
   if (e->plan != NULL)
@@ -369,31 +367,45 @@ static void rocfftmp_free_entry(rocfftmp_plan_entry *e) {
     hipFree(e->dev_out);
   if (e->dev_map != NULL)
     hipFree(e->dev_map);
-  memset(e, 0, sizeof(*e));
 }
 
 /*******************************************************************************
  * \brief Whether a plan cache entry matches the given transform.
  ******************************************************************************/
-static bool rocfftmp_plan_matches(const rocfftmp_plan_entry *e,
-                                  const int rank, const int npts_global[3],
-                                  const rocfftmp_type type,
-                                  const bool direction, const MPI_Group group) {
-  if (!e->used || e->rank != rank || e->type != type)
+typedef struct {
+  int rank;
+  const int *npts_global;
+  rocfftmp_type type;
+  bool direction;
+  MPI_Group group;
+} rocfftmp_plan_ctx;
+
+static bool rocfftmp_plan_matches(const void *entry, void *ctx) {
+  const rocfftmp_plan_entry *e = (const rocfftmp_plan_entry *)entry;
+  const rocfftmp_plan_ctx *key = (const rocfftmp_plan_ctx *)ctx;
+  if (!e->used || e->rank != key->rank || e->type != key->type)
     return false;
-  if (type == ROCFFTMP_C2C && e->direction != direction)
+  if (key->type == ROCFFTMP_C2C && e->direction != key->direction)
     return false;
   int group_cmp = 0;
-  rocfftmp_check_mpi(MPI_Group_compare(e->group, group, &group_cmp),
+  rocfftmp_check_mpi(MPI_Group_compare(e->group, key->group, &group_cmp),
                      "MPI_Group_compare");
   if (group_cmp != MPI_IDENT)
     return false;
-  for (int d = 0; d < rank; d++) {
-    if (e->npts_global[d] != npts_global[d])
+  for (int d = 0; d < key->rank; d++) {
+    if (e->npts_global[d] != key->npts_global[d])
       return false;
   }
   return true;
 }
+
+static fft_gpu_mpi_plan_cache plan_cache_obj = {
+    .entries = (char *)plan_cache,
+    .entry_size = sizeof(rocfftmp_plan_entry),
+    .capacity = FFT_GPU_MPI_PLAN_CACHE_SIZE,
+    .matches = rocfftmp_plan_matches,
+    .destroy = rocfftmp_free_entry,
+};
 
 /*******************************************************************************
  * \brief Find or create the rocFFT plan for the given transform.
@@ -413,28 +425,15 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
   MPI_Group cur_group = MPI_GROUP_NULL;
   rocfftmp_check_mpi(MPI_Comm_group(comm, &cur_group), "MPI_Comm_group");
 
-  if (plan_cache_last != NULL &&
-      rocfftmp_plan_matches(plan_cache_last, rank, npts_global, type,
-                            direction, cur_group)) {
+  rocfftmp_plan_ctx ctx = {.rank = rank, .npts_global = npts_global,
+                           .type = type, .direction = direction,
+                           .group = cur_group};
+  plan_cache_obj.ctx = &ctx;
+  rocfftmp_plan_entry *e = fft_gpu_mpi_plan_cache_lookup(&plan_cache_obj);
+  if (e->used) {
     rocfftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
-    return plan_cache_last;
+    return e;
   }
-
-  for (int i = 0; i < ROCFFTMP_CACHE_SIZE; i++) {
-    rocfftmp_plan_entry *e = &plan_cache[i];
-    if (rocfftmp_plan_matches(e, rank, npts_global, type, direction,
-                              cur_group)) {
-      rocfftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
-      plan_cache_last = e;
-      return e;
-    }
-  }
-
-  rocfftmp_plan_entry *e = &plan_cache[cache_oldest];
-  cache_oldest = (cache_oldest + 1) % ROCFFTMP_CACHE_SIZE;
-  if (e->used)
-    rocfftmp_free_entry(e);
-  memset(e, 0, sizeof(*e));
   e->used = true;
   e->active = active;
   e->rank = rank;
@@ -466,10 +465,8 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
   /* Idle ranks own no data in at least one distributed dimension.  They keep
    * the placeholder entry so that future lookups stay in lockstep, but they
    * do not build bricks or a plan. */
-  if (!active) {
-    plan_cache_last = e;
+  if (!active)
     return e;
-  }
 
   rocfftmp_compute_layout(proc, P_eff, npts_global, type, direction,
                           &e->layout);
@@ -578,7 +575,6 @@ rocfftmp_get_plan(const int rank, const int npts_global[3],
   rocfft_field_destroy(outfield);
   rocfft_plan_description_destroy(desc);
 
-  plan_cache_last = e;
   return e;
 }
 
@@ -723,9 +719,7 @@ int fft_gpu_mpi_init_lib(void) {
   if (offload_get_chosen_device() >= 0)
     offload_activate_chosen_device();
   rocfftmp_check(rocfft_setup(), "rocfft_setup");
-  memset(plan_cache, 0, sizeof(plan_cache));
-  cache_oldest = 0;
-  plan_cache_last = NULL;
+  fft_gpu_mpi_plan_cache_reset(&plan_cache_obj);
   return 0;
 }
 
@@ -733,12 +727,8 @@ int fft_gpu_mpi_init_lib(void) {
  * \brief Finalize the rocFFT distributed FFT backend and release all plans.
  ******************************************************************************/
 void fft_gpu_mpi_finalize_lib(void) {
-  for (int i = 0; i < ROCFFTMP_CACHE_SIZE; i++) {
-    if (plan_cache[i].used)
-      rocfftmp_free_entry(&plan_cache[i]);
-  }
+  fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
   rocfft_cleanup();
-  cache_oldest = 0;
 }
 
 /*******************************************************************************

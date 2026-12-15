@@ -209,6 +209,49 @@ void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
   *buffer_bytes = bytes;
 }
 
+/*******************************************************************************
+ * \brief Look up a plan cache entry, evicting the oldest entry on a miss.
+ ******************************************************************************/
+void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache) {
+  if (cache->last != NULL && cache->matches(cache->last, cache->ctx)) {
+    return cache->last;
+  }
+  for (int i = 0; i < cache->capacity; i++) {
+    void *entry = cache->entries + (size_t)i * cache->entry_size;
+    if (cache->matches(entry, cache->ctx)) {
+      cache->last = entry;
+      return entry;
+    }
+  }
+  void *victim =
+      cache->entries + (size_t)cache->oldest * cache->entry_size;
+  cache->oldest = (cache->oldest + 1) % cache->capacity;
+  cache->destroy(victim, cache->ctx);
+  memset(victim, 0, cache->entry_size);
+  cache->last = victim;
+  return victim;
+}
+
+/*******************************************************************************
+ * \brief Reset a plan cache without releasing its entries.
+ ******************************************************************************/
+void fft_gpu_mpi_plan_cache_reset(fft_gpu_mpi_plan_cache *cache) {
+  memset(cache->entries, 0, (size_t)cache->capacity * cache->entry_size);
+  cache->oldest = 0;
+  cache->last = NULL;
+}
+
+/*******************************************************************************
+ * \brief Release all entries of a plan cache and reset it.
+ ******************************************************************************/
+void fft_gpu_mpi_plan_cache_clear(fft_gpu_mpi_plan_cache *cache) {
+  for (int i = 0; i < cache->capacity; i++) {
+    void *entry = cache->entries + (size_t)i * cache->entry_size;
+    cache->destroy(entry, cache->ctx);
+  }
+  fft_gpu_mpi_plan_cache_reset(cache);
+}
+
 /* Stubs so that the shared drivers can reference the distributed GPU FFT
  * dispatch targets in builds that do not enable a distributed GPU FFT
  * backend (or do not enable MPI parallelism).  They are never called in

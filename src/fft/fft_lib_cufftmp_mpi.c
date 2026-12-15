@@ -65,7 +65,6 @@ extern void nvshmemx_host_finalize(void *device_ctx,
                                    void *transport_device_ctx);
 #endif
 
-#define CUFFTMP_CACHE_SIZE 64
 #define CUFFTMP_BATCH_CHUNK 64
 
 typedef enum { CUFFTMP_C2C, CUFFTMP_R2C, CUFFTMP_C2R } cufftmp_type;
@@ -110,10 +109,7 @@ typedef struct {
   size_t dev_map_elems;
 } cufftmp_plan_entry;
 
-static cufftmp_plan_entry plan_cache[CUFFTMP_CACHE_SIZE];
-static int cache_oldest = 0;
-/* Most recently used entry, checked first in cufftmp_get_plan(). */
-static cufftmp_plan_entry *plan_cache_last = NULL;
+static cufftmp_plan_entry plan_cache[FFT_GPU_MPI_PLAN_CACHE_SIZE];
 static bool nvshmem_finalize_pending = false;
 
 /*******************************************************************************
@@ -248,22 +244,53 @@ static void cufftmp_compute_layout(const int proc, const int P,
 }
 
 /*******************************************************************************
+ * \brief Release the resources owned by a plan cache entry.
+ ******************************************************************************/
+static void cufftmp_free_entry(void *entry, void *ctx) {
+  cufftmp_plan_entry *e = (cufftmp_plan_entry *)entry;
+  (void)ctx;
+  if (!e->used)
+    return;
+  if (e->ro != NULL)
+    offload_host_free(e->ro);
+  if (e->dev_map != NULL)
+    cudaFree(e->dev_map);
+  cufftDestroy(e->plan);
+}
+
+/*******************************************************************************
  * \brief Whether a plan cache entry matches the given transform.
  ******************************************************************************/
-static bool cufftmp_plan_matches(const cufftmp_plan_entry *e, const int rank,
-                                 const int npts_global[3],
-                                 const cufftmp_type type, const bool direction,
-                                 const int comm_f) {
-  if (!e->used || e->rank != rank || e->type != type || e->comm_f != comm_f)
+typedef struct {
+  int rank;
+  const int *npts_global;
+  cufftmp_type type;
+  bool direction;
+  int comm_f;
+} cufftmp_plan_ctx;
+
+static bool cufftmp_plan_matches(const void *entry, void *ctx) {
+  const cufftmp_plan_entry *e = (const cufftmp_plan_entry *)entry;
+  const cufftmp_plan_ctx *key = (const cufftmp_plan_ctx *)ctx;
+  if (!e->used || e->rank != key->rank || e->type != key->type ||
+      e->comm_f != key->comm_f)
     return false;
-  if (type == CUFFTMP_C2C && e->direction != direction)
+  if (key->type == CUFFTMP_C2C && e->direction != key->direction)
     return false;
-  for (int d = 0; d < rank; d++) {
-    if (e->npts_global[d] != npts_global[d])
+  for (int d = 0; d < key->rank; d++) {
+    if (e->npts_global[d] != key->npts_global[d])
       return false;
   }
   return true;
 }
+
+static fft_gpu_mpi_plan_cache plan_cache_obj = {
+    .entries = (char *)plan_cache,
+    .entry_size = sizeof(cufftmp_plan_entry),
+    .capacity = FFT_GPU_MPI_PLAN_CACHE_SIZE,
+    .matches = cufftmp_plan_matches,
+    .destroy = cufftmp_free_entry,
+};
 
 /*******************************************************************************
  * \brief Find or create the cuFFTMp plan for the given transform.
@@ -277,32 +304,13 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
   const int proc = cp_mpi_comm_rank(comm);
   const int comm_f = cp_mpi_comm_c2f(comm);
 
-  if (plan_cache_last != NULL &&
-      cufftmp_plan_matches(plan_cache_last, rank, npts_global, type, direction,
-                           comm_f)) {
-    return plan_cache_last;
-  }
-
-  for (int i = 0; i < CUFFTMP_CACHE_SIZE; i++) {
-    cufftmp_plan_entry *e = &plan_cache[i];
-    if (cufftmp_plan_matches(e, rank, npts_global, type, direction, comm_f)) {
-      plan_cache_last = e;
-      return e;
-    }
-  }
-
-  cufftmp_plan_entry *e = &plan_cache[cache_oldest];
-  cache_oldest = (cache_oldest + 1) % CUFFTMP_CACHE_SIZE;
-  if (e->used) {
-    if (e->ro != NULL)
-      offload_host_free(e->ro);
-    if (e->dev_map != NULL)
-      cudaFree(e->dev_map);
-    cufftDestroy(e->plan);
-  }
-  if (plan_cache_last == e)
-    plan_cache_last = NULL;
-  memset(e, 0, sizeof(*e));
+  cufftmp_plan_ctx ctx = {.rank = rank, .npts_global = npts_global,
+                          .type = type, .direction = direction,
+                          .comm_f = comm_f};
+  plan_cache_obj.ctx = &ctx;
+  cufftmp_plan_entry *e = fft_gpu_mpi_plan_cache_lookup(&plan_cache_obj);
+  if (e->used)
+    return e;
   e->used = true;
   e->rank = rank;
   for (int d = 0; d < rank; d++)
@@ -348,7 +356,6 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
                                   e->fft_type, &workspace),
                   "cufftMakePlan2d");
   }
-  plan_cache_last = e;
   return e;
 }
 
@@ -480,9 +487,7 @@ int fft_gpu_mpi_init_lib(void) {
   /* cuFFTMp/NVSHMEM require an explicitly selected CUDA device. */
   if (offload_get_chosen_device() >= 0)
     offload_activate_chosen_device();
-  memset(plan_cache, 0, sizeof(plan_cache));
-  cache_oldest = 0;
-  plan_cache_last = NULL;
+  fft_gpu_mpi_plan_cache_reset(&plan_cache_obj);
   nvshmem_finalize_pending = true;
   return 0;
 }
@@ -491,18 +496,7 @@ int fft_gpu_mpi_init_lib(void) {
  * \brief Finalize the distributed GPU FFT backend and release all plans.
  ******************************************************************************/
 void fft_gpu_mpi_finalize_lib(void) {
-  for (int i = 0; i < CUFFTMP_CACHE_SIZE; i++) {
-    if (plan_cache[i].used) {
-      if (plan_cache[i].ro != NULL)
-        offload_host_free(plan_cache[i].ro);
-      if (plan_cache[i].dev_map != NULL)
-        cudaFree(plan_cache[i].dev_map);
-      cufftDestroy(plan_cache[i].plan);
-      plan_cache[i].used = false;
-    }
-  }
-  cache_oldest = 0;
-  plan_cache_last = NULL;
+  fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
   if (nvshmem_finalize_pending && nvshmemx_host_finalize != NULL) {
     /* cuFFTMp itself uses the NULL/NULL form for its own cleanup paths.
      * NVSHMEM ignores the call if initialization has already been finalized. */
