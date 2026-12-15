@@ -458,9 +458,11 @@ int main(int argc, char *argv[]) {
   }
   const int planning_mode = FFT_ESTIMATE;
   const double threshold = 0.01;
+  const char *mpi_env = getenv("CP2K_FFT_TEST_USE_MPI");
+  const bool test_use_mpi = (mpi_env == NULL || mpi_env[0] != '0');
 
   // Test with Guru and MPI backend turned on
-  run_perftests(backend, planning_mode, true, true, threshold);
+  run_perftests(backend, planning_mode, test_use_mpi, true, threshold);
 
   // Test without distributed FFTW but with Guru interface
   if (fft_lib_use_mpi()) {

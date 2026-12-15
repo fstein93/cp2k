@@ -16,6 +16,7 @@
 
 #define FFT_FORWARD 1
 #define FFT_BACKWARD -1
+#define FFT_TRANSPOSE_TILE_SIZE 32
 
 /*******************************************************************************
  * \brief Returns the number of threads used for FFT planning.
@@ -81,17 +82,42 @@ static inline void transpose_local_complex(
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "transpose_local_complex");
   const int handle = fft_start_timer(routine_name);
 
+  /* Process the transpose in small tiles that fit into the cache: within a
+   * tile, both the source and the destination are accessed mostly
+   * sequentially.  A naive element-by-element transpose jumps by a whole
+   * row stride for every element, which is extremely slow for the large
+   * strides of the distributed FFT layouts (cache and TLB thrashing). */
 #pragma omp parallel for default(none)                                         \
     shared(grid, grid_transposed, number_of_columns_grid, number_of_rows_grid, \
                total_number_of_columns_grid,                                   \
                total_number_of_columns_transposed)                             \
     collapse(2) if (omp_get_num_threads() == 1)
-  for (int column_index = 0; column_index < number_of_columns_grid;
-       column_index++) {
-    for (int row_index = 0; row_index < number_of_rows_grid; row_index++) {
-      grid_transposed[column_index * total_number_of_columns_transposed +
-                      row_index] =
-          grid[row_index * total_number_of_columns_grid + column_index];
+  for (int column_start = 0; column_start < number_of_columns_grid;
+       column_start += FFT_TRANSPOSE_TILE_SIZE) {
+    for (int row_start = 0; row_start < number_of_rows_grid;
+         row_start += FFT_TRANSPOSE_TILE_SIZE) {
+      double complex tile[FFT_TRANSPOSE_TILE_SIZE][FFT_TRANSPOSE_TILE_SIZE];
+      const int column_end =
+          imin(column_start + FFT_TRANSPOSE_TILE_SIZE, number_of_columns_grid);
+      const int row_end =
+          imin(row_start + FFT_TRANSPOSE_TILE_SIZE, number_of_rows_grid);
+      for (int row_index = row_start; row_index < row_end; row_index++) {
+        for (int column_index = column_start; column_index < column_end;
+             column_index++) {
+          tile[row_index - row_start][column_index - column_start] =
+              grid[row_index * total_number_of_columns_grid + column_index];
+        }
+      }
+      for (int column_index = column_start; column_index < column_end;
+           column_index++) {
+        double complex *restrict dst =
+            &grid_transposed[column_index * total_number_of_columns_transposed +
+                             row_start];
+        for (int row_index = row_start; row_index < row_end; row_index++) {
+          dst[row_index - row_start] =
+              tile[row_index - row_start][column_index - column_start];
+        }
+      }
     }
   }
   fft_stop_timer(handle);
@@ -111,17 +137,38 @@ static inline void transpose_local_double(
   snprintf(routine_name, FFT_MAX_STRING_LENGTH, "transpose_local_double");
   const int handle = fft_start_timer(routine_name);
 
+  /* See transpose_local_complex() for why the transpose is tiled. */
 #pragma omp parallel for default(none)                                         \
     shared(grid, grid_transposed, number_of_columns_grid, number_of_rows_grid, \
                total_number_of_columns_grid,                                   \
                total_number_of_columns_transposed)                             \
     collapse(2) if (omp_get_num_threads() == 1)
-  for (int column_index = 0; column_index < number_of_columns_grid;
-       column_index++) {
-    for (int row_index = 0; row_index < number_of_rows_grid; row_index++) {
-      grid_transposed[column_index * total_number_of_columns_transposed +
-                      row_index] =
-          grid[row_index * total_number_of_columns_grid + column_index];
+  for (int column_start = 0; column_start < number_of_columns_grid;
+       column_start += FFT_TRANSPOSE_TILE_SIZE) {
+    for (int row_start = 0; row_start < number_of_rows_grid;
+         row_start += FFT_TRANSPOSE_TILE_SIZE) {
+      double tile[FFT_TRANSPOSE_TILE_SIZE][FFT_TRANSPOSE_TILE_SIZE];
+      const int column_end =
+          imin(column_start + FFT_TRANSPOSE_TILE_SIZE, number_of_columns_grid);
+      const int row_end =
+          imin(row_start + FFT_TRANSPOSE_TILE_SIZE, number_of_rows_grid);
+      for (int row_index = row_start; row_index < row_end; row_index++) {
+        for (int column_index = column_start; column_index < column_end;
+             column_index++) {
+          tile[row_index - row_start][column_index - column_start] =
+              grid[row_index * total_number_of_columns_grid + column_index];
+        }
+      }
+      for (int column_index = column_start; column_index < column_end;
+           column_index++) {
+        double *restrict dst =
+            &grid_transposed[column_index * total_number_of_columns_transposed +
+                             row_start];
+        for (int row_index = row_start; row_index < row_end; row_index++) {
+          dst[row_index - row_start] =
+              tile[row_index - row_start][column_index - column_start];
+        }
+      }
     }
   }
   fft_stop_timer(handle);
