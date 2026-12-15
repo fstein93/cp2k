@@ -146,16 +146,28 @@ static bool gpu_mpi_initialized = false;
  *        FFT backend.
  * \return Return value.
  ******************************************************************************/
-bool fft_gpu_mpi_supported(const int npts_global[3], int P) {
+bool fft_gpu_mpi_supported(const int npts_global[3], const int proc_grid[2],
+                            const bool axis0_half_spectrum) {
 #if FFT_GPU_MPI_BACKEND && defined(__parallel)
-  for (int d = 0; d < 3; d++) {
-    if (npts_global[d] > 0 && P > npts_global[d] / 2 + 1)
-      return false;
+  /* The backend calls use the two cartesian sub-communicators, of sizes
+   * proc_grid[0] and proc_grid[1]: transforms on sub_comm[0] distribute
+   * CP2K axes 2 and 1, transforms on sub_comm[1] distribute CP2K axes 1
+   * and 0, where axis 0 is split by its half-spectrum (n/2 + 1 points) in
+   * 2D R2C/C2R transforms.  Every rank of a sub-communicator needs a
+   * non-empty local box along both axes it distributes. */
+  const int limit0 =
+      axis0_half_spectrum ? npts_global[0] / 2 + 1 : npts_global[0];
+  if ((npts_global[0] > 0 && proc_grid[1] > limit0) ||
+      (npts_global[1] > 0 && proc_grid[0] > npts_global[1]) ||
+      (npts_global[1] > 0 && proc_grid[1] > npts_global[1]) ||
+      (npts_global[2] > 0 && proc_grid[0] > npts_global[2])) {
+    return false;
   }
   return true;
 #else
   (void)npts_global;
-  (void)P;
+  (void)proc_grid;
+  (void)axis0_half_spectrum;
   return false;
 #endif
 }
