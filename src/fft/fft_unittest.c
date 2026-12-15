@@ -27,8 +27,8 @@
  * \return Number of failed checks.
  ******************************************************************************/
 static int run_unittests(const int backend, const int planning_mode,
-                  const bool use_mpi, const bool use_guru,
-                  const double threshold) {
+                         const bool use_mpi, const bool use_guru,
+                         const double threshold) {
   int errors = 0;
   fft_finalize_timer();
   fft_finalize_lib(NULL);
@@ -103,7 +103,8 @@ int main(int argc, char *argv[]) {
 
   // First run tests with ESTIMATE mode, which is faster and should be
   // sufficient to catch most errors
-  int errors = run_unittests(backend, FFT_ESTIMATE, test_use_mpi, true, threshold);
+  int errors =
+      run_unittests(backend, FFT_ESTIMATE, test_use_mpi, true, threshold);
 
   // Test also the reference backend and without distributed FFTs from the
   // library
@@ -113,7 +114,8 @@ int main(int argc, char *argv[]) {
 
   if (fft_lib_has_guru_interface()) {
 
-    errors += run_unittests(backend, FFT_ESTIMATE, test_use_mpi, false, threshold);
+    errors +=
+        run_unittests(backend, FFT_ESTIMATE, test_use_mpi, false, threshold);
 
     // Test also the reference backend and without distributed FFTs from the
     // library
@@ -134,7 +136,8 @@ int main(int argc, char *argv[]) {
 
   if (fft_lib_has_guru_interface()) {
 
-    errors += run_unittests(backend, FFT_MEASURE, test_use_mpi, false, threshold);
+    errors +=
+        run_unittests(backend, FFT_MEASURE, test_use_mpi, false, threshold);
 
     // Test also the reference backend and without distributed FFTs from the
     // library

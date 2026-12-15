@@ -105,8 +105,8 @@ void fft_gpu_mpi_pack_dim1(const fft_gpu_mpi_pack_dim1_params *params);
  * \param dim3 Whether this is a 3D transform.
  ******************************************************************************/
 void fft_gpu_mpi_build_map_dim0(int *map, const int l0, const int n1,
-                                const int seg, const int host_last,
-                                const int b, const int H, const bool dim3);
+                                const int seg, const int host_last, const int b,
+                                const int H, const bool dim3);
 
 /*******************************************************************************
  * \brief Build the device gather/scatter index map for dim 1 distributed
@@ -121,8 +121,8 @@ void fft_gpu_mpi_build_map_dim0(int *map, const int l0, const int n1,
  * \param dim3 Whether this is a 3D transform.
  ******************************************************************************/
 void fft_gpu_mpi_build_map_dim1(int *map, const int n0, const int l1,
-                                const int seg, const int host_last,
-                                const int b, const int H, const bool dim3);
+                                const int seg, const int host_last, const int b,
+                                const int H, const bool dim3);
 
 /*******************************************************************************
  * \brief Size of the local buffer of a distributed FFT.
@@ -151,7 +151,6 @@ int fft_gpu_mpi_distributed_size(const int rank, const int npts_global[3],
  ******************************************************************************/
 void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
                                     const size_t bytes);
-
 
 /*******************************************************************************
  * \brief Capacity of the distributed GPU FFT plan caches.

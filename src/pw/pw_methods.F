@@ -1595,7 +1595,7 @@ CONTAINS
 !> \note
 !>      Calculate the derivative dx^n(1) dy^n(2) dz^n(3) PW
 ! **************************************************************************************************
-                  SUBROUTINE pw_derive_inplace(pw, n)
+                     SUBROUTINE pw_derive_inplace(pw, n)
 
                         TYPE(pw_c1d_gs_type), INTENT(INOUT)                :: pw
                         INTEGER, DIMENSION(3), INTENT(IN)                  :: n
@@ -1639,7 +1639,7 @@ CONTAINS
 
                         CALL timestop(handle)
 
-                  END SUBROUTINE pw_derive_inplace
+                     END SUBROUTINE pw_derive_inplace
 
 ! **************************************************************************************************
 !> \brief Calculate the derivative of a plane wave vector into a separate output
@@ -1647,63 +1647,63 @@ CONTAINS
 !> \param pw_in ...
 !> \param n ...
 ! **************************************************************************************************
-                  SUBROUTINE pw_derive_out(pw_out, pw_in, n)
+                     SUBROUTINE pw_derive_out(pw_out, pw_in, n)
 
-                     TYPE(pw_c1d_gs_type), INTENT(INOUT)                :: pw_out
-                     TYPE(pw_c1d_gs_type), INTENT(IN)                   :: pw_in
-                     INTEGER, DIMENSION(3), INTENT(IN)                  :: n
+                        TYPE(pw_c1d_gs_type), INTENT(INOUT)                :: pw_out
+                        TYPE(pw_c1d_gs_type), INTENT(IN)                   :: pw_in
+                        INTEGER, DIMENSION(3), INTENT(IN)                  :: n
 
-                     CHARACTER(LEN=*), PARAMETER                        :: routineN = 'pw_derive'
+                        CHARACTER(LEN=*), PARAMETER                        :: routineN = 'pw_derive'
 
-                     COMPLEX(KIND=dp)                                   :: im
-                     INTEGER                                            :: handle, idir, idx, m
+                        COMPLEX(KIND=dp)                                   :: im
+                        INTEGER                                            :: handle, idir, idx, m
 
-                     CALL timeset(routineN, handle)
+                        CALL timeset(routineN, handle)
 
-                     IF (ANY(n < 0)) &
-                        CPABORT("Nonnegative exponents are not supported!")
+                        IF (ANY(n < 0)) &
+                           CPABORT("Nonnegative exponents are not supported!")
 
-                     IF (.NOT. ASSOCIATED(pw_out%pw_grid, pw_in%pw_grid)) THEN
-                        CALL pw_copy(pw_in, pw_out)
-                        CALL pw_derive_inplace(pw_out, n)
-                        CALL timestop(handle)
-                        RETURN
-                     END IF
+                        IF (.NOT. ASSOCIATED(pw_out%pw_grid, pw_in%pw_grid)) THEN
+                           CALL pw_copy(pw_in, pw_out)
+                           CALL pw_derive_inplace(pw_out, n)
+                           CALL timestop(handle)
+                           RETURN
+                        END IF
 
-                     m = SUM(n)
-                     im = gaussi**m
+                        m = SUM(n)
+                        im = gaussi**m
 
-                     DO idir = 1, 3
-                        IF (n(idir) == 1) THEN
+                        DO idir = 1, 3
+                           IF (n(idir) == 1) THEN
 !$OMP PARALLEL DO DEFAULT(NONE) SHARED(pw_out,pw_in,idir) PRIVATE(idx)
-                           DO idx = 1, SIZE(pw_out%array)
-                              pw_out%array(idx) = pw_in%array(idx)*pw_out%pw_grid%g(idir, idx)
-                           END DO
+                              DO idx = 1, SIZE(pw_out%array)
+                                 pw_out%array(idx) = pw_in%array(idx)*pw_out%pw_grid%g(idir, idx)
+                              END DO
 !$OMP END PARALLEL DO
-                        ELSE IF (n(idir) > 1) THEN
+                           ELSE IF (n(idir) > 1) THEN
 !$OMP PARALLEL DO DEFAULT(NONE) SHARED(n, pw_out,pw_in,idir) PRIVATE(idx)
-                           DO idx = 1, SIZE(pw_out%array)
-                              pw_out%array(idx) = pw_in%array(idx)*pw_out%pw_grid%g(idir, idx)**n(idir)
-                           END DO
+                              DO idx = 1, SIZE(pw_out%array)
+                                 pw_out%array(idx) = pw_in%array(idx)*pw_out%pw_grid%g(idir, idx)**n(idir)
+                              END DO
 !$OMP END PARALLEL DO
-                        ELSE IF (idir == 1) THEN
+                           ELSE IF (idir == 1) THEN
 !$OMP PARALLEL WORKSHARE DEFAULT(NONE) SHARED(pw_out, pw_in)
-                           pw_out%array(:) = pw_in%array(:)
+                              pw_out%array(:) = pw_in%array(:)
+!$OMP END PARALLEL WORKSHARE
+                           END IF
+                        END DO
+
+                        ! im can take the values 1, -1, i, -i
+                        ! skip this if im == 1
+                        IF (ABS(REAL(im, KIND=dp) - 1.0_dp) > 1.0E-10_dp) THEN
+!$OMP PARALLEL WORKSHARE DEFAULT(NONE) SHARED(im, pw_out)
+                           pw_out%array(:) = im*pw_out%array(:)
 !$OMP END PARALLEL WORKSHARE
                         END IF
-                     END DO
 
-                     ! im can take the values 1, -1, i, -i
-                     ! skip this if im == 1
-                     IF (ABS(REAL(im, KIND=dp) - 1.0_dp) > 1.0E-10_dp) THEN
-!$OMP PARALLEL WORKSHARE DEFAULT(NONE) SHARED(im, pw_out)
-                        pw_out%array(:) = im*pw_out%array(:)
-!$OMP END PARALLEL WORKSHARE
-                     END IF
+                        CALL timestop(handle)
 
-                     CALL timestop(handle)
-
-                  END SUBROUTINE pw_derive_out
+                     END SUBROUTINE pw_derive_out
 
 ! **************************************************************************************************
 !> \brief Calculate the Laplacian of a plane wave vector

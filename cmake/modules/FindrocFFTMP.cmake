@@ -14,12 +14,9 @@
 # checked by linking and running a small probe at configure time that calls
 # rocfft_plan_description_set_comm(desc, rocfft_comm_mpi, ...).
 #
-# Sets:
-#   CP2K_ROCFFTMP_INCLUDE_DIRS
-#   CP2K_ROCFFTMP_LINK_LIBRARIES
-#   CP2K_ROCFFTMP_MPI_INTERFACE_WORKS
-#   CP2K_ROCFFTMP_FOUND
-# and the imported target cp2k::ROCFFTMP::rocfft
+# Sets: CP2K_ROCFFTMP_INCLUDE_DIRS CP2K_ROCFFTMP_LINK_LIBRARIES
+# CP2K_ROCFFTMP_MPI_INTERFACE_WORKS CP2K_ROCFFTMP_FOUND and the imported target
+# cp2k::ROCFFTMP::rocfft
 
 include(FindPackageHandleStandardArgs)
 include(CheckCSourceRuns)
@@ -30,10 +27,7 @@ cp2k_find_libraries(ROCFFTMP "rocfft")
 cp2k_include_dirs(ROCFFTMP "rocfft/rocfft.h")
 
 find_package_handle_standard_args(
-  rocFFTMP
-  DEFAULT_MSG
-  CP2K_ROCFFTMP_LINK_LIBRARIES
-  CP2K_ROCFFTMP_INCLUDE_DIRS)
+  rocFFTMP DEFAULT_MSG CP2K_ROCFFTMP_LINK_LIBRARIES CP2K_ROCFFTMP_INCLUDE_DIRS)
 
 if(NOT CP2K_ROCFFTMP_FOUND)
   message(FATAL_ERROR "rocFFT requested, but not found")
@@ -46,7 +40,8 @@ endif()
 if(CMAKE_CROSSCOMPILING)
   message(
     STATUS
-      "rocFFT: cross-compiling, cannot verify that the MPI interface is enabled")
+      "rocFFT: cross-compiling, cannot verify that the MPI interface is enabled"
+  )
 elseif(NOT DEFINED CP2K_ROCFFTMP_MPI_INTERFACE_WORKS)
   set(_rocfftmp_mpi_probe_src
       "
@@ -69,8 +64,8 @@ int main(void) {
 }
 ")
 
-  # Make the probed library win over any other librocfft.so.0 on the loader
-  # path (e.g. the packaged /opt/rocm rocFFT, which has MPI disabled).  DT_RPATH
+  # Make the probed library win over any other librocfft.so.0 on the loader path
+  # (e.g. the packaged /opt/rocm rocFFT, which has MPI disabled).  DT_RPATH
   # emitted via --disable-new-dtags is searched before LD_LIBRARY_PATH, while
   # DT_RUNPATH would not be.
   set(_rocfftmp_probe_link_options)
@@ -122,8 +117,8 @@ if(NOT TARGET cp2k::ROCFFTMP::rocfft)
     PROPERTIES INTERFACE_LINK_LIBRARIES
                "${CP2K_ROCFFTMP_LINK_LIBRARIES};hip::host;MPI::MPI_C")
   set_target_properties(
-    cp2k::ROCFFTMP::rocfft
-    PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${CP2K_ROCFFTMP_INCLUDE_DIRS}")
+    cp2k::ROCFFTMP::rocfft PROPERTIES INTERFACE_INCLUDE_DIRECTORIES
+                                      "${CP2K_ROCFFTMP_INCLUDE_DIRS}")
 endif()
 
 mark_as_advanced(CP2K_ROCFFTMP_LINK_LIBRARIES)

@@ -111,7 +111,7 @@ int fft_init_lib(const fft_lib lib, const int fftw_planning_flag,
 #endif
     break;
   case FFT_LIB_GPU:
-#if FFT_GPU_MPI_BACKEND && defined(__parallel) && defined(__FFTW3)
+#if __FFT_GPU_MPI_BACKEND && defined(__parallel) && defined(__FFTW3)
     // cuFFTMp or rocFFT-MPI is the distributed FFT backend of the GPU
     // backend.  It is only engaged when an MPI backend is requested, analogous
     // to FFTW-MPI; its initialization is handled by fft_gpu_init() (via
@@ -788,8 +788,8 @@ void fft_register_2d_distributed(const bool dir, const int npts_global[2],
                                      grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_gpu_mpi_register_2d_distributed(dir, npts_global, number_of_ffts,
-                                        comm, grid_in, grid_out);
+    fft_gpu_mpi_register_2d_distributed(dir, npts_global, number_of_ffts, comm,
+                                        grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -818,8 +818,8 @@ void fft_register_2d_r2c_distributed(const int npts_global[2],
                                          grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_gpu_mpi_register_2d_r2c_distributed(npts_global, number_of_ffts,
-                                            comm, grid_in, grid_out);
+    fft_gpu_mpi_register_2d_r2c_distributed(npts_global, number_of_ffts, comm,
+                                            grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -848,8 +848,8 @@ void fft_register_2d_c2r_distributed(const int npts_global[2],
                                          grid_in, grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_gpu_mpi_register_2d_c2r_distributed(npts_global, number_of_ffts,
-                                            comm, grid_in, grid_out);
+    fft_gpu_mpi_register_2d_c2r_distributed(npts_global, number_of_ffts, comm,
+                                            grid_in, grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -1298,9 +1298,9 @@ int fft_2d_distributed_sizes(const int npts_global[2], const int number_of_ffts,
       cp_assert(0 && "Distributed FFT not available.");
       return -1;
     }
-    return fft_gpu_mpi_2d_distributed_sizes(npts_global, number_of_ffts,
-                                            comm, local_n0, local_n0_start,
-                                            local_n1, local_n1_start);
+    return fft_gpu_mpi_2d_distributed_sizes(npts_global, number_of_ffts, comm,
+                                            local_n0, local_n0_start, local_n1,
+                                            local_n1_start);
   } else {
     cp_assert(0 && "Unknown FFT library.");
     return -1;
@@ -1325,9 +1325,9 @@ int fft_2d_distributed_sizes_r2c(const int npts_global[2],
       cp_assert(0 && "Distributed FFT not available.");
       return -1;
     }
-    return fft_gpu_mpi_2d_distributed_sizes_r2c(
-        npts_global, number_of_ffts, comm, local_n0, local_n0_start, local_n1,
-        local_n1_start);
+    return fft_gpu_mpi_2d_distributed_sizes_r2c(npts_global, number_of_ffts,
+                                                comm, local_n0, local_n0_start,
+                                                local_n1, local_n1_start);
   } else {
     cp_assert(0 && "Unknown FFT library.");
     return -1;
@@ -1400,8 +1400,8 @@ void fft_2d_distributed(const bool dir, const int npts_global[2],
                             grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_gpu_mpi_2d_distributed(dir, npts_global, number_of_ffts, comm,
-                               grid_in, grid_out);
+    fft_gpu_mpi_2d_distributed(dir, npts_global, number_of_ffts, comm, grid_in,
+                               grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -1427,8 +1427,8 @@ void fft_2d_r2c_distributed(const int npts_global[2], const int number_of_ffts,
                                 grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_gpu_mpi_2d_r2c_distributed(npts_global, number_of_ffts, comm,
-                                   grid_in, grid_out);
+    fft_gpu_mpi_2d_r2c_distributed(npts_global, number_of_ffts, comm, grid_in,
+                                   grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");
@@ -1455,8 +1455,8 @@ void fft_2d_c2r_distributed(const int npts_global[2], const int number_of_ffts,
                                 grid_out);
     break;
   case FFT_LIB_GPU:
-    fft_gpu_mpi_2d_c2r_distributed(npts_global, number_of_ffts, comm,
-                                   grid_in, grid_out);
+    fft_gpu_mpi_2d_c2r_distributed(npts_global, number_of_ffts, comm, grid_in,
+                                   grid_out);
     break;
   default:
     cp_assert(0 && "Distributed 2D FFT not available.");

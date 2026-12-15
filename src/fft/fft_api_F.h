@@ -664,9 +664,8 @@ void fft_grid_create_local_F(fft_grid_layout **fft_grid, const int comm_F,
 void fft_grid_create_distributed_F(
     fft_grid_layout **fft_grid, const int comm_F, const int npts[3],
     const double dh_inv[3][3], const bool use_halfspace, const bool spherical,
-    const double cutoff, const int rs_dims[2],
-    const int *external_local_bounds, const int blocked_policy,
-    const fft_grid_layout *ref, const bool fft_usage,
+    const double cutoff, const int rs_dims[2], const int *external_local_bounds,
+    const int blocked_policy, const fft_grid_layout *ref, const bool fft_usage,
     const double cell_hmat[3][3], const double cell_deth);
 
 /*******************************************************************************

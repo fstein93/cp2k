@@ -13,8 +13,8 @@ box on NVIDIA hardware as well.
   `CP2K_USE_ACCEL=HIP` and `CP2K_USE_MPI`, plus a rocFFT built with `ROCFFT_MPI_ENABLE=ON` against
   the *same* MPI implementation as CP2K. Point CMake at such an installation with
   `-DCP2K_ROCFFTMP_ROOT=<prefix>`; configuration aborts if a probe finds no MPI interface in the
-  library. The packaged rocFFT in `/opt/rocm` is built without MPI support, so it cannot be used
-  for this backend.
+  library. The packaged rocFFT in `/opt/rocm` is built without MPI support, so it cannot be used for
+  this backend.
 - Use `-DCP2K_ENABLE_NNP_GPU=OFF` to disable the GPU backend of the neural network potential (NNP)
   force evaluation. This backend compiles for HIP but has so far only been tested on NVIDIA GPUs.
 - Use `-DCP2K_DBCSR_USE_CPU_ONLY=ON` to disable the GPU backend of DBCSR.

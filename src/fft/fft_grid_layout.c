@@ -213,15 +213,13 @@ static void sort_pairs_radix(double_index_pair *a, double_index_pair *scratch,
   const int max_threads = omp_get_max_threads();
   // Wider digits need fewer passes but larger per-thread bucket tables. Use
   // them for the common small/medium thread counts.
-  const int radix_bits =
-      (max_threads <= FFT_RADIX_WIDE_MAX_THREADS &&
-       n >= FFT_RADIX_WIDE_MIN_ELEMENTS)
-          ? FFT_RADIX_WIDE_BITS
-          : FFT_RADIX_NARROW_BITS;
+  const int radix_bits = (max_threads <= FFT_RADIX_WIDE_MAX_THREADS &&
+                          n >= FFT_RADIX_WIDE_MIN_ELEMENTS)
+                             ? FFT_RADIX_WIDE_BITS
+                             : FFT_RADIX_NARROW_BITS;
   const int radix_size = 1 << radix_bits;
   const int radix_mask = radix_size - 1;
-  const int radix_passes =
-      (FFT_RADIX_KEY_BITS + radix_bits - 1) / radix_bits;
+  const int radix_passes = (FFT_RADIX_KEY_BITS + radix_bits - 1) / radix_bits;
   int *counts = calloc((size_t)max_threads * radix_size, sizeof(int));
   int *offsets = malloc((size_t)max_threads * radix_size * sizeof(int));
   cp_assert(counts != NULL && offsets != NULL);
@@ -2228,10 +2226,10 @@ static void grid_create_fft_grid_layout_internal(
     cp_assert(proc_coord_2 >= 0 && "Lower bound in y-direction not found");
     // The trivial mapping is currently required.
     cp_assert(all_bounds[6 * my_process + 4] ==
-                      starts_first_dimension[proc_coord_1] &&
-                  all_bounds[6 * my_process + 2] ==
-                      starts_second_dimension[proc_coord_2] &&
-                  "Nontrivial mapping NYI");
+                  starts_first_dimension[proc_coord_1] &&
+              all_bounds[6 * my_process + 2] ==
+                  starts_second_dimension[proc_coord_2] &&
+              "Nontrivial mapping NYI");
     my_fft_grid->comm =
         cp_mpi_cart_create(comm, 2, my_fft_grid->proc_grid, periodic, true);
 
@@ -3919,9 +3917,8 @@ static void fft_build_computed_lengths(void) {
     }
   }
   qsort(tmp, (size_t)count, sizeof(int), compare_int_asc);
-  const int take = count < FFT_MAX_COMPUTED_LENGTHS
-                       ? count
-                       : FFT_MAX_COMPUTED_LENGTHS;
+  const int take =
+      count < FFT_MAX_COMPUTED_LENGTHS ? count : FFT_MAX_COMPUTED_LENGTHS;
   for (int i = 0; i < take; i++)
     fft_computed_lengths[i] = tmp[i];
   fft_computed_nlengths = take;

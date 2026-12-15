@@ -822,13 +822,11 @@ int main(int argc, char **argv) {
       CP2K_GPU_AWARE_MPI_HIP_COMPILES "${_cp2k_gpu_mpi_hip_dir}"
       SOURCES "${_cp2k_gpu_mpi_hip_src}"
       LINK_LIBRARIES MPI::MPI_C hip::host
-      COPY_FILE "${_cp2k_gpu_mpi_hip_dir}/gpu_aware_mpi_test_hip"
-      C_STANDARD 11)
+      COPY_FILE "${_cp2k_gpu_mpi_hip_dir}/gpu_aware_mpi_test_hip" C_STANDARD 11)
     if(CP2K_GPU_AWARE_MPI_HIP_COMPILES)
       execute_process(
         COMMAND
-          ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2
-          ${MPIEXEC_PREFLAGS}
+          ${MPIEXEC_EXECUTABLE} ${MPIEXEC_NUMPROC_FLAG} 2 ${MPIEXEC_PREFLAGS}
           "${_cp2k_gpu_mpi_hip_dir}/gpu_aware_mpi_test_hip"
         RESULT_VARIABLE _cp2k_gpu_mpi_hip_run
         OUTPUT_VARIABLE _cp2k_gpu_mpi_hip_out

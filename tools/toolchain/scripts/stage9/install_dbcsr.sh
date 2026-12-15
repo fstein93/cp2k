@@ -73,7 +73,7 @@ case "${with_dbcsr}" in
             "src/acc/libsmm_acc/parameters/parameters_${GPUVER}.json"
           sed -i "/    \"parameters_Mi350.json\": \"gfx950\",/a\\    \"parameters_${GPUVER}.json\": \"${ARCH_NUM}\"," \
             src/acc/libsmm_acc/kernels/smm_acc.py
-          python3 - "${ARCH_NUM}" <<'PYEOF'
+          python3 - "${ARCH_NUM}" << 'PYEOF'
 import json
 import sys
 

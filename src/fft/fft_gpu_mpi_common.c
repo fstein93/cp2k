@@ -69,9 +69,8 @@ void fft_gpu_mpi_pack_dim0(const fft_gpu_mpi_pack_dim0_params *params) {
         }
       } else {
         const size_t roff = (size_t)i0 * params->n1 + i1;
-        const size_t hoff =
-            (size_t)params->b +
-            ((size_t)i0 * params->host_last + i1) * params->H;
+        const size_t hoff = (size_t)params->b +
+                            ((size_t)i0 * params->host_last + i1) * params->H;
         if (params->to_ro)
           memcpy(params->ro + roff * params->esize,
                  params->host + hoff * params->esize, params->esize);
@@ -112,8 +111,7 @@ void fft_gpu_mpi_pack_dim1(const fft_gpu_mpi_pack_dim1_params *params) {
       } else {
         const size_t roff = (size_t)i0 * params->l1 + i1;
         const size_t hoff =
-            (size_t)params->b +
-            ((size_t)i1 * params->n0 + i0) * params->H;
+            (size_t)params->b + ((size_t)i1 * params->n0 + i0) * params->H;
         if (params->to_ro)
           memcpy(params->ro + roff * params->esize,
                  params->host + hoff * params->esize, params->esize);
@@ -130,8 +128,8 @@ void fft_gpu_mpi_pack_dim1(const fft_gpu_mpi_pack_dim1_params *params) {
  *        2D transforms.
  ******************************************************************************/
 void fft_gpu_mpi_build_map_dim0(int *map, const int l0, const int n1,
-                                const int seg, const int host_last,
-                                const int b, const int H, const bool dim3) {
+                                const int seg, const int host_last, const int b,
+                                const int H, const bool dim3) {
   for (int i0 = 0; i0 < l0; i0++)
     for (int i1 = 0; i1 < n1; i1++)
       for (int k = 0; k < seg; k++) {
@@ -148,8 +146,8 @@ void fft_gpu_mpi_build_map_dim0(int *map, const int l0, const int n1,
  *        2D transforms.
  ******************************************************************************/
 void fft_gpu_mpi_build_map_dim1(int *map, const int n0, const int l1,
-                                const int seg, const int host_last,
-                                const int b, const int H, const bool dim3) {
+                                const int seg, const int host_last, const int b,
+                                const int H, const bool dim3) {
   for (int i0 = 0; i0 < n0; i0++)
     for (int i1 = 0; i1 < l1; i1++)
       for (int k = 0; k < seg; k++) {
@@ -223,8 +221,7 @@ void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache) {
       return entry;
     }
   }
-  void *victim =
-      cache->entries + (size_t)cache->oldest * cache->entry_size;
+  void *victim = cache->entries + (size_t)cache->oldest * cache->entry_size;
   cache->oldest = (cache->oldest + 1) % cache->capacity;
   cache->destroy(victim, cache->ctx);
   memset(victim, 0, cache->entry_size);
@@ -258,7 +255,7 @@ void fft_gpu_mpi_plan_cache_clear(fft_gpu_mpi_plan_cache *cache) {
  * that case.  Whenever a backend is compiled in, the implementations in
  * fft_gpu_mpi.c and fft_lib_cufftmp_mpi.c provide these symbols, so the
  * stubs must not be compiled then. */
-#if !FFT_GPU_MPI_BACKEND || !defined(__parallel)
+#if !__FFT_GPU_MPI_BACKEND || !defined(__parallel)
 
 /*******************************************************************************
  * \brief Initialize the distributed GPU FFT backend.
@@ -273,10 +270,12 @@ void fft_gpu_mpi_finalize_lib(void) {}
 /*******************************************************************************
  * \brief Register a distributed 2D C2C FFT.
  ******************************************************************************/
-void fft_gpu_mpi_register_2d_distributed(
-    const bool direction, const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, double complex *restrict grid_in,
-    double complex *restrict grid_out) {
+void fft_gpu_mpi_register_2d_distributed(const bool direction,
+                                         const int npts_global[2],
+                                         const int number_of_ffts,
+                                         const cp_mpi_comm_t comm,
+                                         double complex *restrict grid_in,
+                                         double complex *restrict grid_out) {
   (void)direction;
   (void)npts_global;
   (void)number_of_ffts;
@@ -304,10 +303,11 @@ void fft_gpu_mpi_register_2d_r2c_distributed(
 /*******************************************************************************
  * \brief Register a distributed 2D C2R FFT.
  ******************************************************************************/
-void fft_gpu_mpi_register_2d_c2r_distributed(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, double complex *restrict grid_in,
-    double *restrict grid_out) {
+void fft_gpu_mpi_register_2d_c2r_distributed(const int npts_global[2],
+                                             const int number_of_ffts,
+                                             const cp_mpi_comm_t comm,
+                                             double complex *restrict grid_in,
+                                             double *restrict grid_out) {
   (void)npts_global;
   (void)number_of_ffts;
   (void)comm;
@@ -319,9 +319,11 @@ void fft_gpu_mpi_register_2d_c2r_distributed(
 /*******************************************************************************
  * \brief Register a distributed 3D C2C FFT.
  ******************************************************************************/
-void fft_gpu_mpi_register_3d_distributed(
-    const bool direction, const int npts_global[3], const cp_mpi_comm_t comm,
-    double complex *restrict grid_in, double complex *restrict grid_out) {
+void fft_gpu_mpi_register_3d_distributed(const bool direction,
+                                         const int npts_global[3],
+                                         const cp_mpi_comm_t comm,
+                                         double complex *restrict grid_in,
+                                         double complex *restrict grid_out) {
   (void)direction;
   (void)npts_global;
   (void)comm;
@@ -346,9 +348,10 @@ void fft_gpu_mpi_register_3d_r2c_distributed(
 /*******************************************************************************
  * \brief Register a distributed 3D C2R FFT.
  ******************************************************************************/
-void fft_gpu_mpi_register_3d_c2r_distributed(
-    const int npts_global[3], const cp_mpi_comm_t comm,
-    double complex *restrict grid_in, double *restrict grid_out) {
+void fft_gpu_mpi_register_3d_c2r_distributed(const int npts_global[3],
+                                             const cp_mpi_comm_t comm,
+                                             double complex *restrict grid_in,
+                                             double *restrict grid_out) {
   (void)npts_global;
   (void)comm;
   (void)grid_in;
@@ -359,8 +362,7 @@ void fft_gpu_mpi_register_3d_c2r_distributed(
 /*******************************************************************************
  * \brief Perform a distributed 2D C2C FFT.
  ******************************************************************************/
-void fft_gpu_mpi_2d_distributed(const bool direction,
-                                const int npts_global[2],
+void fft_gpu_mpi_2d_distributed(const bool direction, const int npts_global[2],
                                 const int number_of_ffts,
                                 const cp_mpi_comm_t comm,
                                 double complex *restrict grid_in,
@@ -409,8 +411,7 @@ void fft_gpu_mpi_2d_c2r_distributed(const int npts_global[2],
 /*******************************************************************************
  * \brief Perform a distributed 3D C2C FFT.
  ******************************************************************************/
-void fft_gpu_mpi_3d_distributed(const bool direction,
-                                const int npts_global[3],
+void fft_gpu_mpi_3d_distributed(const bool direction, const int npts_global[3],
                                 const cp_mpi_comm_t comm,
                                 double complex *restrict grid_in,
                                 double complex *restrict grid_out) {
@@ -470,9 +471,10 @@ void fft_gpu_mpi_3d_distributed_device(const bool direction,
 /*******************************************************************************
  * \brief Perform a distributed 3D R2C FFT directly on device buffers.
  ******************************************************************************/
-void fft_gpu_mpi_3d_r2c_distributed_device(
-    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out, void *stream) {
+void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   (void)npts_global;
   (void)comm;
   (void)dev_in;
@@ -484,9 +486,10 @@ void fft_gpu_mpi_3d_r2c_distributed_device(
 /*******************************************************************************
  * \brief Perform a distributed 3D C2R FFT directly on device buffers.
  ******************************************************************************/
-void fft_gpu_mpi_3d_c2r_distributed_device(
-    const int npts_global[3], const cp_mpi_comm_t comm, const void *dev_in,
-    void *dev_out, void *stream) {
+void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   (void)npts_global;
   (void)comm;
   (void)dev_in;
@@ -498,12 +501,9 @@ void fft_gpu_mpi_3d_c2r_distributed_device(
 /*******************************************************************************
  * \brief Perform a distributed 2D C2C FFT directly on device buffers.
  ******************************************************************************/
-void fft_gpu_mpi_2d_distributed_device(const bool direction,
-                                       const int npts_global[2],
-                                       const int number_of_ffts,
-                                       const cp_mpi_comm_t comm,
-                                       const void *dev_in, void *dev_out,
-                                       void *stream) {
+void fft_gpu_mpi_2d_distributed_device(
+    const bool direction, const int npts_global[2], const int number_of_ffts,
+    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out, void *stream) {
   (void)direction;
   (void)npts_global;
   (void)number_of_ffts;
@@ -517,10 +517,11 @@ void fft_gpu_mpi_2d_distributed_device(const bool direction,
 /*******************************************************************************
  * \brief Perform a distributed 2D R2C FFT directly on device buffers.
  ******************************************************************************/
-void fft_gpu_mpi_2d_r2c_distributed_device(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
-    void *stream) {
+void fft_gpu_mpi_2d_r2c_distributed_device(const int npts_global[2],
+                                           const int number_of_ffts,
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   (void)npts_global;
   (void)number_of_ffts;
   (void)comm;
@@ -533,10 +534,11 @@ void fft_gpu_mpi_2d_r2c_distributed_device(
 /*******************************************************************************
  * \brief Perform a distributed 2D C2R FFT directly on device buffers.
  ******************************************************************************/
-void fft_gpu_mpi_2d_c2r_distributed_device(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, const void *dev_in, void *dev_out,
-    void *stream) {
+void fft_gpu_mpi_2d_c2r_distributed_device(const int npts_global[2],
+                                           const int number_of_ffts,
+                                           const cp_mpi_comm_t comm,
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   (void)npts_global;
   (void)number_of_ffts;
   (void)comm;
@@ -550,10 +552,11 @@ void fft_gpu_mpi_2d_c2r_distributed_device(
  * \brief Return the local buffer sizes of a distributed 2D C2C FFT.
  * \return Return value.
  ******************************************************************************/
-int fft_gpu_mpi_2d_distributed_sizes(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, int *local_n0, int *local_n0_start,
-    int *local_n1, int *local_n1_start) {
+int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
+                                     const int number_of_ffts,
+                                     const cp_mpi_comm_t comm, int *local_n0,
+                                     int *local_n0_start, int *local_n1,
+                                     int *local_n1_start) {
   (void)npts_global;
   (void)number_of_ffts;
   (void)comm;
@@ -569,13 +572,14 @@ int fft_gpu_mpi_2d_distributed_sizes(
  * \brief Return the local buffer sizes of a distributed 2D R2C FFT.
  * \return Return value.
  ******************************************************************************/
-int fft_gpu_mpi_2d_distributed_sizes_r2c(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, int *local_n0, int *local_n0_start,
-    int *local_n1, int *local_n1_start) {
-  return fft_gpu_mpi_2d_distributed_sizes(
-      npts_global, number_of_ffts, comm, local_n0, local_n0_start, local_n1,
-      local_n1_start);
+int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
+                                         const int number_of_ffts,
+                                         const cp_mpi_comm_t comm,
+                                         int *local_n0, int *local_n0_start,
+                                         int *local_n1, int *local_n1_start) {
+  return fft_gpu_mpi_2d_distributed_sizes(npts_global, number_of_ffts, comm,
+                                          local_n0, local_n0_start, local_n1,
+                                          local_n1_start);
 }
 
 /*******************************************************************************
@@ -583,9 +587,9 @@ int fft_gpu_mpi_2d_distributed_sizes_r2c(
  * \return Return value.
  ******************************************************************************/
 int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
-                                     const cp_mpi_comm_t comm,
-                                     int *local_n0, int *local_n0_start,
-                                     int *local_n1, int *local_n1_start) {
+                                     const cp_mpi_comm_t comm, int *local_n0,
+                                     int *local_n0_start, int *local_n1,
+                                     int *local_n1_start) {
   (void)npts_global;
   (void)comm;
   (void)local_n0;
@@ -600,11 +604,12 @@ int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
  * \brief Return the local buffer sizes of a distributed 3D R2C FFT.
  * \return Return value.
  ******************************************************************************/
-int fft_gpu_mpi_3d_distributed_sizes_r2c(
-    const int npts_global[3], const cp_mpi_comm_t comm, int *local_n0,
-    int *local_n0_start, int *local_n1, int *local_n1_start) {
+int fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
+                                         const cp_mpi_comm_t comm,
+                                         int *local_n0, int *local_n0_start,
+                                         int *local_n1, int *local_n1_start) {
   return fft_gpu_mpi_3d_distributed_sizes(
       npts_global, comm, local_n0, local_n0_start, local_n1, local_n1_start);
 }
 
-#endif /* !FFT_GPU_MPI_BACKEND || !__parallel */
+#endif /* !__FFT_GPU_MPI_BACKEND || !__parallel */

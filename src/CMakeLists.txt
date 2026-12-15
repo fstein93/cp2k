@@ -110,13 +110,9 @@ if(CP2K_USE_CUDA)
     set(cusolver_target CUDA::cusolver)
     target_link_libraries(
       cp2k_cuda_libs
-      INTERFACE
-        $<$<BOOL:${CP2K_USE_CUFFTMP}>:cp2k::CUFFTMP::cufftmp>
-        CUDA::cufft
-        CUDA::cufftw
-        CUDA::cublas
-        CUDA::cudart
-        CUDA::cuda_driver)
+      INTERFACE $<$<BOOL:${CP2K_USE_CUFFTMP}>:cp2k::CUFFTMP::cufftmp>
+                CUDA::cufft CUDA::cufftw CUDA::cublas CUDA::cudart
+                CUDA::cuda_driver)
   endif()
   if(CP2K_USE_CUSOLVER_MP)
     target_link_libraries(cp2k_cuda_libs
@@ -135,10 +131,13 @@ if(CP2K_USE_HIP)
   add_library(cp2k_hip_libs INTERFACE)
   target_link_libraries(
     cp2k_hip_libs
-    INTERFACE hip::hipfft roc::hipblas hip::host
+    INTERFACE hip::hipfft
+              roc::hipblas
+              hip::host
               $<$<BOOL:${CP2K_USE_ROCFFTMP}>:cp2k::ROCFFTMP::rocfft>
               $<$<STREQUAL:"${CMAKE_HIP_PLATFORM}","nvidia">:CUDA::toolkit
-              CUDA::cudart CUDA::cuda_driver>)
+              CUDA::cudart
+              CUDA::cuda_driver>)
 endif()
 add_library(cp2k_linalg_libs INTERFACE)
 target_link_libraries(
@@ -420,6 +419,7 @@ target_compile_definitions(
     # __USE_GPU_AWARE_MPI is defined by the top-level CMakeLists.txt when a
     # GPU-aware MPI is detected.
     $<$<BOOL:${CP2K_USE_ROCFFTMP}>:__ROCFFTMP>
+    $<$<OR:$<BOOL:${CP2K_USE_CUFFTMP}>,$<BOOL:${CP2K_USE_ROCFFTMP}>>:__FFT_GPU_MPI_BACKEND>
     $<$<AND:$<STREQUAL:"${CP2K_BLAS_VENDOR}","OpenBLAS">,$<STREQUAL:"${CP2K_BLAS_INTERFACE}","32bits">>:__OPENBLAS>
     $<$<BOOL:${CP2K_USE_CRAY_PM_ENERGY}>:__CRAY_PM_ENERGY>
     $<$<BOOL:${CP2K_USE_CRAY_PM_ACCEL_ENERGY}>:__CRAY_PM_ACCEL_ENERGY>
@@ -680,6 +680,7 @@ foreach(__app fft_unittest fft_perftest)
       $<$<AND:$<BOOL:${CP2K_USE_FFTW3_}>,$<BOOL:${CP2K_ENABLE_FFTW3_MPI_SUPPORT}>>:__FFTW3_MPI>
       $<$<BOOL:${CP2K_USE_CUFFTMP}>:__CUFFTMP>
       $<$<BOOL:${CP2K_USE_ROCFFTMP}>:__ROCFFTMP>
+      $<$<OR:$<BOOL:${CP2K_USE_CUFFTMP}>,$<BOOL:${CP2K_USE_ROCFFTMP}>>:__FFT_GPU_MPI_BACKEND>
       $<$<STREQUAL:"${CP2K_BLAS_VENDOR}","MKL">:__MKL>)
 
   if(NOT CP2K_ENABLE_FFT_GPU)
@@ -737,9 +738,8 @@ foreach(__app grid_miniapp grid_unittest dbm_miniapp fft_unittest fft_perftest)
            $<$<BOOL:${CP2K_USE_HIP}>:${CMAKE_HIP_INCLUDE_DIRECTORIES}>)
 
   target_link_libraries(
-    ${__app}
-    PUBLIC cp2k_linalg_libs m
-           $<$<BOOL:${CP2K_USE_ROCFFTMP}>:cp2k::ROCFFTMP::rocfft>)
+    ${__app} PUBLIC cp2k_linalg_libs m
+                    $<$<BOOL:${CP2K_USE_ROCFFTMP}>:cp2k::ROCFFTMP::rocfft>)
 endforeach()
 
 # ##############################################################################

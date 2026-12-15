@@ -84,9 +84,8 @@ static int get_routine_handle(const char *routine_name) {
   if (number_of_timed_routines == buffer_size_timed_routines) {
     // If the buffer is full, double its size
     buffer_size_timed_routines *= 2;
-    fft_timed_routine *new_timed_routines =
-        realloc(timed_routines,
-                buffer_size_timed_routines * sizeof(fft_timed_routine));
+    fft_timed_routine *new_timed_routines = realloc(
+        timed_routines, buffer_size_timed_routines * sizeof(fft_timed_routine));
     cp_assert(new_timed_routines != NULL);
     timed_routines = new_timed_routines;
   }
@@ -204,8 +203,8 @@ static int compare_fft_timing_statistics(const void *a, const void *b) {
 void fft_init_timer(void) {
   cp_assert(omp_get_num_threads() == 1);
   if (!timers_initialized) {
-    timed_routines = calloc(FFT_TIMER_INITIAL_CAPACITY,
-                            sizeof(fft_timed_routine));
+    timed_routines =
+        calloc(FFT_TIMER_INITIAL_CAPACITY, sizeof(fft_timed_routine));
     cp_assert(timed_routines != NULL);
     buffer_size_timed_routines = FFT_TIMER_INITIAL_CAPACITY;
     timers_initialized = true;

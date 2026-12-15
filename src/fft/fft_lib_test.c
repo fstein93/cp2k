@@ -11,9 +11,9 @@
 #include "../mpiwrap/cp_mpi.h"
 #include "../offload/offload_library.h"
 #include "../offload/offload_runtime.h"
-#include "fft_lib.h"
 #include "fft_gpu_mpi.h"
 #include "fft_gpu_mpi_common.h"
+#include "fft_lib.h"
 
 #include "../base/cp_assert.h"
 #include <math.h>
@@ -97,7 +97,8 @@ static inline int fft3d_index_padded(const int fft_size[3], const int x,
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_1d_local_low(const int fft_size, const int number_of_ffts,
-                          const int transpose_rs, const int transpose_gs) {
+                                 const int transpose_rs,
+                                 const int transpose_gs) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;
@@ -669,8 +670,8 @@ static int fft_test_1d_local_r2c_low(const int fft_size,
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_1d_local_r2c_inplace_low(const int fft_size,
-                                      const int number_of_ffts,
-                                      const int transpose) {
+                                             const int number_of_ffts,
+                                             const int transpose) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;
@@ -1077,8 +1078,8 @@ static int fft_test_2d_local_low(const int fft_size[2],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_2d_local_inplace_low(const int fft_size[2],
-                                  const int number_of_ffts,
-                                  const int transpose) {
+                                         const int number_of_ffts,
+                                         const int transpose) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;
@@ -1531,8 +1532,8 @@ static int fft_test_2d_local_r2c_low(const int fft_size[2],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_2d_local_r2c_inplace_low(const int fft_size[2],
-                                      const int number_of_ffts,
-                                      const int transpose) {
+                                             const int number_of_ffts,
+                                             const int transpose) {
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
   int errors = 0;
@@ -1777,7 +1778,8 @@ static int fft_test_2d_local_r2c_inplace_low(const int fft_size[2],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_3d_local_low(const int fft_size[3], const int test_every,
-                          const bool transpose_in, const bool transpose_out) {
+                                 const bool transpose_in,
+                                 const bool transpose_out) {
   cp_assert(test_every > 0);
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
@@ -2266,8 +2268,8 @@ static int fft_test_3d_local_r2c_low(const int fft_size[3],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_3d_local_r2c_inplace_low(const int fft_size[3],
-                                      const int test_every,
-                                      const bool transpose) {
+                                             const int test_every,
+                                             const bool transpose) {
   cp_assert(test_every > 0);
   const int my_process = cp_mpi_comm_rank(cp_mpi_get_comm_world());
 
@@ -2788,7 +2790,7 @@ int fft_test_local(void) {
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_2d_distributed_low(const int fft_size[2],
-                                const int number_of_ffts) {
+                                       const int number_of_ffts) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -2930,7 +2932,7 @@ static int fft_test_2d_distributed_low(const int fft_size[2],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_2d_distributed_r2c_low(const int fft_size[2],
-                                    const int number_of_ffts) {
+                                           const int number_of_ffts) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -3243,7 +3245,7 @@ static int fft_test_3d_distributed_low(const int fft_size[3],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_3d_distributed_r2c_low(const int fft_size[3],
-                                    const int test_every) {
+                                           const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -3394,15 +3396,14 @@ static int fft_test_3d_distributed_r2c_low(const int fft_size[3],
   return errors;
 }
 
-
 /*******************************************************************************
  * \brief Test the device-resident distributed R2C/C2R path, which is what the
  *        GPU driver uses (the host low-level tests exercise a different
  *        packing path).  Requires the GPU distributed backend to be active.
  * \author Frederick Stein
  ******************************************************************************/
-static int fft_test_3d_r2c_distributed_device_low(
-    const int fft_size[3], const int test_every) {
+static int fft_test_3d_r2c_distributed_device_low(const int fft_size[3],
+                                                  const int test_every) {
   int errors = 0;
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT) && defined(__ROCFFTMP)
   if (!fft_lib_use_mpi())
@@ -3436,10 +3437,8 @@ static int fft_test_3d_r2c_distributed_device_low(
     fft_gpu_mpi_block_dist(n1, p_eff, my_process, &ly_start, &ly, true);
   }
   const int seg = n0 / 2 + 1;
-  const int n_real =
-      active ? (int)((size_t)n0 * (size_t)n1 * (size_t)lz) : 1;
-  const int n_cplx =
-      active ? (int)((size_t)ly * (size_t)n2 * (size_t)seg) : 1;
+  const int n_real = active ? (int)((size_t)n0 * (size_t)n1 * (size_t)lz) : 1;
+  const int n_cplx = active ? (int)((size_t)ly * (size_t)n2 * (size_t)seg) : 1;
 
   double *h_real = NULL;
   double complex *h_cplx = NULL;
@@ -3471,11 +3470,10 @@ static int fft_test_3d_r2c_distributed_device_low(
         if (active && mz >= lz_start && mz < lz_start + lz)
           h_real[(mx * n1 + my) * lz + (mz - lz_start)] = 1.0;
 
-        offloadMemcpyAsyncHtoD(d_real, h_real,
-                               (size_t)n_real * sizeof(double), NULL);
+        offloadMemcpyAsyncHtoD(d_real, h_real, (size_t)n_real * sizeof(double),
+                               NULL);
         offloadDeviceSynchronize();
-        fft_gpu_mpi_3d_r2c_distributed_device(nb, comm, d_real, d_cplx,
-                                              NULL);
+        fft_gpu_mpi_3d_r2c_distributed_device(nb, comm, d_real, d_cplx, NULL);
         offloadMemcpyAsyncDtoH(h_cplx, d_cplx,
                                (size_t)n_cplx * sizeof(double complex), NULL);
         offloadDeviceSynchronize();
@@ -3542,10 +3540,9 @@ static int fft_test_3d_r2c_distributed_device_low(
         offloadMemcpyAsyncHtoD(d_cplx, h_cplx,
                                (size_t)n_cplx * sizeof(double complex), NULL);
         offloadDeviceSynchronize();
-        fft_gpu_mpi_3d_c2r_distributed_device(nb, comm, d_cplx, d_real,
-                                              NULL);
-        offloadMemcpyAsyncDtoH(h_real, d_real,
-                               (size_t)n_real * sizeof(double), NULL);
+        fft_gpu_mpi_3d_c2r_distributed_device(nb, comm, d_cplx, d_real, NULL);
+        offloadMemcpyAsyncDtoH(h_real, d_real, (size_t)n_real * sizeof(double),
+                               NULL);
         offloadDeviceSynchronize();
 
         if (active) {
@@ -3620,8 +3617,7 @@ int fft_test_distributed(void) {
   const bool skip_device =
       (skip_device_env != NULL && skip_device_env[0] == '1');
   const char *all_device_env = getenv("CP2K_FFT_DEVICE_TEST_ALL");
-  const bool force_all =
-      (all_device_env != NULL && all_device_env[0] == '1');
+  const bool force_all = (all_device_env != NULL && all_device_env[0] == '1');
   const int nprocs = cp_mpi_comm_size(cp_mpi_get_comm_world());
   const int device_count = offload_get_device_count();
   if (!device_tests_done && fft_lib_use_mpi() && !skip_device &&

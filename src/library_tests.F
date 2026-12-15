@@ -51,16 +51,10 @@ MODULE library_tests
                                               cp_print_key_unit_nr
    USE cp_realspace_grid_init,          ONLY: init_input_type
    USE dbm_tests,                       ONLY: dbm_run_tests
-   USE fft_api,                         ONLY: BWFFT,&
-                                              FFT_LIBRARY_BACKEND_FFTW,&
-                                              FFT_LIBRARY_BACKEND_GPU,&
-                                              FFT_RADIX_CLOSEST,&
-                                              FWFFT,&
-                                              fft_3d_local,&
-                                              fft_3d_local_inplace,&
-                                              fft_grid_dim_radix,&
-                                              fft_library_finalize,&
-                                              fft_library_init
+   USE fft_api,                         ONLY: &
+        BWFFT, FFT_LIBRARY_BACKEND_FFTW, FFT_LIBRARY_BACKEND_GPU, FFT_RADIX_CLOSEST, FWFFT, &
+        fft_3d_local, fft_3d_local_inplace, fft_grid_dim_radix, fft_library_finalize, &
+        fft_library_init
    USE global_types,                    ONLY: global_environment_type
    USE ieee_arithmetic,                 ONLY: ieee_is_finite
    USE input_constants,                 ONLY: do_diag_syevd,&

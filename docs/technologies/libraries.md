@@ -54,8 +54,8 @@ If FFTW3 was compiled with MPI-support, CP2K can make use of it by enabling
 The effort FFTW spends on planning is controlled by `FFTW_PLAN_TYPE` (default `ESTIMATE`). The
 measuring plan types (`MEASURE`, `PATIENT` and `EXHAUSTIVE`) can become very expensive for large
 grids or many MPI ranks. `FFTW_MAX_PLAN_TIME` caps the time in seconds that FFTW may spend planning
-(`0`, the default, means no limit); once the limit is reached FFTW keeps the best plan found so
-far. The setting has no effect for `ESTIMATE` planning or for non-FFTW backends.
+(`0`, the default, means no limit); once the limit is reached FFTW keeps the best plan found so far.
+The setting has no effect for `ESTIMATE` planning or for non-FFTW backends.
 
 ## Distributed FFT backends (optional)
 

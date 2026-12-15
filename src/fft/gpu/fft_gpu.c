@@ -7,8 +7,8 @@
 #include "fft_gpu.h"
 #include "../../mpiwrap/cp_mpi.h"
 #include "../../offload/offload_runtime.h"
-#include "../fft_key.h"
 #include "../fft_gpu_mpi.h"
+#include "../fft_key.h"
 #include "../fft_utils.h"
 
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
@@ -147,7 +147,7 @@ static bool gpu_mpi_initialized = false;
  * \return Return value.
  ******************************************************************************/
 bool fft_gpu_mpi_supported(const int npts_global[3], int P) {
-#if FFT_GPU_MPI_BACKEND && defined(__parallel)
+#if __FFT_GPU_MPI_BACKEND && defined(__parallel)
   /* Conservative bound: every rank of the full communicator must own a
    * non-empty box along every axis, including the half-spectrum extent
    * n/2 + 1.  Sub-communicator-aware bounds would admit more grids, but
@@ -182,7 +182,7 @@ int fft_gpu_init(const bool use_mpi) {
   if (is_initialized) {
     return 0;
   }
-#if FFT_GPU_MPI_BACKEND && defined(__parallel)
+#if __FFT_GPU_MPI_BACKEND && defined(__parallel)
   // cuFFTMp/rocFFTMp is the distributed FFT backend when an MPI backend is
   // requested (analogous to FFTW-MPI); initialize it here so the GPU driver
   // can use its device entry points without a separate init step.
@@ -229,7 +229,7 @@ void fft_gpu_finalize(void) {
     return;
   }
   offload_activate_chosen_device();
-#if FFT_GPU_MPI_BACKEND && defined(__parallel)
+#if __FFT_GPU_MPI_BACKEND && defined(__parallel)
   if (gpu_mpi_initialized) {
     fft_gpu_mpi_finalize_lib();
     gpu_mpi_initialized = false;
@@ -297,7 +297,7 @@ void fft_gpu_finalize(void) {
  * \author Ole Schuett
  ******************************************************************************/
 static void ensure_memory_sizes(const size_t requested_buffer_size,
-                         const size_t requested_map_size) {
+                                const size_t requested_map_size) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   cp_assert(is_initialized);
   ensure_thread_data();

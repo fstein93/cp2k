@@ -807,7 +807,7 @@ static int fft_test_3d_r2c_cartesian(const int npts_global[3],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_3d_r2c_cartesian_halfspace(const int npts_global[3],
-                                        const int test_every) {
+                                               const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -981,8 +981,7 @@ static int fft_test_3d_r2c_cartesian_halfspace(const int npts_global[3],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_3d_ray(const int npts_global[3],
-                           const int npts_global_ref[3],
-                           const int test_every) {
+                           const int npts_global_ref[3], const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1358,8 +1357,8 @@ static int fft_test_3d_r2c_ray(const int npts_global[3],
  * \author Frederick Stein
  ******************************************************************************/
 static int fft_test_3d_r2c_ray_halfspace(const int npts_global[3],
-                                  const int npts_global_ref[3],
-                                  const int test_every) {
+                                         const int npts_global_ref[3],
+                                         const int test_every) {
   const cp_mpi_comm_t comm = cp_mpi_get_comm_world();
   const int my_process = cp_mpi_comm_rank(comm);
 
@@ -1682,8 +1681,8 @@ int fft_test_device_stream(void) {
   for (int i = 0; i < g->npts_gs_local; i++)
     max_error_ip = fmax(max_error_ip, cabs(gs_ip[i] - gs_ref[i]));
   double max_error_bw = 0.0;
-  const int rs_count = my_bounds_rs[0][1] * my_bounds_rs[1][1] *
-                       my_bounds_rs[2][1];
+  const int rs_count =
+      my_bounds_rs[0][1] * my_bounds_rs[1][1] * my_bounds_rs[2][1];
   for (int i = 0; i < rs_count; i++)
     max_error_bw = fmax(max_error_bw, cabs(rs_back_dev[i] - rs_back_ref[i]));
   double max_error_in = 0.0;

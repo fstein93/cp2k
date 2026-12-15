@@ -304,8 +304,10 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
   const int proc = cp_mpi_comm_rank(comm);
   const int comm_f = cp_mpi_comm_c2f(comm);
 
-  cufftmp_plan_ctx ctx = {.rank = rank, .npts_global = npts_global,
-                          .type = type, .direction = direction,
+  cufftmp_plan_ctx ctx = {.rank = rank,
+                          .npts_global = npts_global,
+                          .type = type,
+                          .direction = direction,
                           .comm_f = comm_f};
   plan_cache_obj.ctx = &ctx;
   cufftmp_plan_entry *e = fft_gpu_mpi_plan_cache_lookup(&plan_cache_obj);
@@ -340,11 +342,10 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
   cufftmp_check(cufftCreate(&e->plan), "cufftCreate");
   cufftmp_check(cufftMpAttachComm(e->plan, CUFFT_COMM_MPI, (void *)&e->comm),
                 "cufftMpAttachComm");
-  cufftmp_check(cufftXtSetDistribution(e->plan, e->rank, e->layout.lower_in,
-                                       e->layout.upper_in, e->layout.lower_out,
-                                       e->layout.upper_out,
-                                       e->layout.strides_in,
-                                       e->layout.strides_out),
+  cufftmp_check(cufftXtSetDistribution(
+                    e->plan, e->rank, e->layout.lower_in, e->layout.upper_in,
+                    e->layout.lower_out, e->layout.upper_out,
+                    e->layout.strides_in, e->layout.strides_out),
                 "cufftXtSetDistribution");
   size_t workspace = 0;
   if (e->rank == 3) {
@@ -375,7 +376,7 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
 
   const cufftXtSubFormat consumed_format =
       e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
-                            : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
+                                   : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
   const int fft_direction = direction ? CUFFT_FORWARD : CUFFT_INVERSE;
 
   const size_t consumed_esize =
@@ -397,17 +398,31 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
   for (int b = 0; b < number_of_ffts; b++) {
     if (consumed_dim1) {
       fft_gpu_mpi_pack_dim1(&(const fft_gpu_mpi_pack_dim1_params){
-          .ro = ro, .host = (const char *)grid_in, .n0 = e->layout.n0,
-          .l1 = e->layout.local1, .seg = e->layout.seg_out,
-          .host_last = e->layout.host_last_out, .H = number_of_ffts,
-          .dim3 = dim3, .fast_layout = false, .esize = consumed_esize, .b = b,
+          .ro = ro,
+          .host = (const char *)grid_in,
+          .n0 = e->layout.n0,
+          .l1 = e->layout.local1,
+          .seg = e->layout.seg_out,
+          .host_last = e->layout.host_last_out,
+          .H = number_of_ffts,
+          .dim3 = dim3,
+          .fast_layout = false,
+          .esize = consumed_esize,
+          .b = b,
           .to_ro = true});
     } else {
       fft_gpu_mpi_pack_dim0(&(const fft_gpu_mpi_pack_dim0_params){
-          .ro = ro, .host = (const char *)grid_in, .l0 = e->layout.local0,
-          .n1 = e->layout.n1, .seg = e->layout.seg_in,
-          .host_last = e->layout.host_last_in, .H = number_of_ffts,
-          .dim3 = dim3, .esize = consumed_esize, .b = b, .to_ro = true});
+          .ro = ro,
+          .host = (const char *)grid_in,
+          .l0 = e->layout.local0,
+          .n1 = e->layout.n1,
+          .seg = e->layout.seg_in,
+          .host_last = e->layout.host_last_in,
+          .H = number_of_ffts,
+          .dim3 = dim3,
+          .esize = consumed_esize,
+          .b = b,
+          .to_ro = true});
     }
 
     cudaLibXtDesc *desc = NULL;
@@ -426,17 +441,31 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
 
     if (produced_dim1) {
       fft_gpu_mpi_pack_dim1(&(const fft_gpu_mpi_pack_dim1_params){
-          .ro = ro, .host = (char *)grid_out, .n0 = e->layout.n0,
-          .l1 = e->layout.local1, .seg = e->layout.seg_out,
-          .host_last = e->layout.host_last_out, .H = number_of_ffts,
-          .dim3 = dim3, .fast_layout = false, .esize = produced_esize, .b = b,
+          .ro = ro,
+          .host = (char *)grid_out,
+          .n0 = e->layout.n0,
+          .l1 = e->layout.local1,
+          .seg = e->layout.seg_out,
+          .host_last = e->layout.host_last_out,
+          .H = number_of_ffts,
+          .dim3 = dim3,
+          .fast_layout = false,
+          .esize = produced_esize,
+          .b = b,
           .to_ro = false});
     } else {
       fft_gpu_mpi_pack_dim0(&(const fft_gpu_mpi_pack_dim0_params){
-          .ro = ro, .host = (char *)grid_out, .l0 = e->layout.local0,
-          .n1 = e->layout.n1, .seg = e->layout.seg_in,
-          .host_last = e->layout.host_last_in, .H = number_of_ffts,
-          .dim3 = dim3, .esize = produced_esize, .b = b, .to_ro = false});
+          .ro = ro,
+          .host = (char *)grid_out,
+          .l0 = e->layout.local0,
+          .n1 = e->layout.n1,
+          .seg = e->layout.seg_in,
+          .host_last = e->layout.host_last_in,
+          .H = number_of_ffts,
+          .dim3 = dim3,
+          .esize = produced_esize,
+          .b = b,
+          .to_ro = false});
     }
   }
 }
@@ -508,10 +537,12 @@ void fft_gpu_mpi_finalize_lib(void) {
 /*******************************************************************************
  * \brief Register a distributed 2D C2C FFT.
  ******************************************************************************/
-void fft_gpu_mpi_register_2d_distributed(
-    const bool direction, const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, double complex *restrict grid_in,
-    double complex *restrict grid_out) {
+void fft_gpu_mpi_register_2d_distributed(const bool direction,
+                                         const int npts_global[2],
+                                         const int number_of_ffts,
+                                         const cp_mpi_comm_t comm,
+                                         double complex *restrict grid_in,
+                                         double complex *restrict grid_out) {
   (void)number_of_ffts;
   (void)grid_in;
   (void)grid_out;
@@ -536,10 +567,11 @@ void fft_gpu_mpi_register_2d_r2c_distributed(
 /*******************************************************************************
  * \brief Register a distributed 2D C2R FFT.
  ******************************************************************************/
-void fft_gpu_mpi_register_2d_c2r_distributed(
-    const int npts_global[2], const int number_of_ffts,
-    const cp_mpi_comm_t comm, double complex *restrict grid_in,
-    double *restrict grid_out) {
+void fft_gpu_mpi_register_2d_c2r_distributed(const int npts_global[2],
+                                             const int number_of_ffts,
+                                             const cp_mpi_comm_t comm,
+                                             double complex *restrict grid_in,
+                                             double *restrict grid_out) {
   (void)number_of_ffts;
   (void)grid_in;
   (void)grid_out;
@@ -550,9 +582,11 @@ void fft_gpu_mpi_register_2d_c2r_distributed(
 /*******************************************************************************
  * \brief Register a distributed 3D C2C FFT.
  ******************************************************************************/
-void fft_gpu_mpi_register_3d_distributed(
-    const bool direction, const int npts_global[3], const cp_mpi_comm_t comm,
-    double complex *restrict grid_in, double complex *restrict grid_out) {
+void fft_gpu_mpi_register_3d_distributed(const bool direction,
+                                         const int npts_global[3],
+                                         const cp_mpi_comm_t comm,
+                                         double complex *restrict grid_in,
+                                         double complex *restrict grid_out) {
   (void)grid_in;
   (void)grid_out;
   cufftmp_get_plan(3, npts_global, CUFFTMP_C2C, direction, comm);
@@ -572,9 +606,10 @@ void fft_gpu_mpi_register_3d_r2c_distributed(
 /*******************************************************************************
  * \brief Register a distributed 3D C2R FFT.
  ******************************************************************************/
-void fft_gpu_mpi_register_3d_c2r_distributed(
-    const int npts_global[3], const cp_mpi_comm_t comm,
-    double complex *restrict grid_in, double *restrict grid_out) {
+void fft_gpu_mpi_register_3d_c2r_distributed(const int npts_global[3],
+                                             const cp_mpi_comm_t comm,
+                                             double complex *restrict grid_in,
+                                             double *restrict grid_out) {
   (void)grid_in;
   (void)grid_out;
   cufftmp_get_plan(3, npts_global, CUFFTMP_C2R, false, comm);
@@ -583,8 +618,7 @@ void fft_gpu_mpi_register_3d_c2r_distributed(
 /*******************************************************************************
  * \brief Perform a distributed 2D C2C FFT.
  ******************************************************************************/
-void fft_gpu_mpi_2d_distributed(const bool direction,
-                                const int npts_global[2],
+void fft_gpu_mpi_2d_distributed(const bool direction, const int npts_global[2],
                                 const int number_of_ffts,
                                 const cp_mpi_comm_t comm,
                                 double complex *restrict grid_in,
@@ -637,7 +671,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
       cufftmp_get_plan(rank, npts_global, type, direction, comm);
   const cufftXtSubFormat consumed_format =
       e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
-                            : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
+                                   : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
   const int fft_direction = direction ? CUFFT_FORWARD : CUFFT_INVERSE;
 
   const int consumed_ed = (type == CUFFTMP_R2C) ? 1 : 2;
@@ -673,20 +707,24 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
      * (batch 0) and add the batch index inside the gather/scatter kernels. */
     if (consumed_dim1) {
       fft_gpu_mpi_build_map_dim1(map, e->layout.n0, e->layout.local1,
-          e->layout.seg_out, e->layout.host_last_out, 0, number_of_ffts, dim3);
+                                 e->layout.seg_out, e->layout.host_last_out, 0,
+                                 number_of_ffts, dim3);
     } else {
       fft_gpu_mpi_build_map_dim0(map, e->layout.local0, e->layout.n1,
-          e->layout.seg_in, e->layout.host_last_in, 0, number_of_ffts, dim3);
+                                 e->layout.seg_in, e->layout.host_last_in, 0,
+                                 number_of_ffts, dim3);
     }
     cp_assert(cudaMemcpy(dev_map_in, map, in_elems * sizeof(int),
                          cudaMemcpyHostToDevice) == cudaSuccess);
 
     if (produced_dim1) {
       fft_gpu_mpi_build_map_dim1(map, e->layout.n0, e->layout.local1,
-          e->layout.seg_out, e->layout.host_last_out, 0, number_of_ffts, dim3);
+                                 e->layout.seg_out, e->layout.host_last_out, 0,
+                                 number_of_ffts, dim3);
     } else {
       fft_gpu_mpi_build_map_dim0(map, e->layout.local0, e->layout.n1,
-          e->layout.seg_in, e->layout.host_last_in, 0, number_of_ffts, dim3);
+                                 e->layout.seg_in, e->layout.host_last_in, 0,
+                                 number_of_ffts, dim3);
     }
     cp_assert(cudaMemcpy(dev_map_out, map, out_elems * sizeof(int),
                          cudaMemcpyHostToDevice) == cudaSuccess);
@@ -713,19 +751,19 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
       if (dim3) {
         if (consumed_dim1) {
           cp_assert(consumed_ed == 2);
-          fft_gpu_launch_packed_block_transpose((const double *)dev_in,
-              (double *)desc_data, e->layout.n0, e->layout.local1,
-              e->layout.seg_out, e->layout.host_last_out, e->layout.seg_out, 0,
-              s);
+          fft_gpu_launch_packed_block_transpose(
+              (const double *)dev_in, (double *)desc_data, e->layout.n0,
+              e->layout.local1, e->layout.seg_out, e->layout.host_last_out,
+              e->layout.seg_out, 0, s);
         } else if (e->layout.seg_in > 0 && e->layout.local0 > 0 &&
                    e->layout.n1 > 0) {
           const size_t esize = (size_t)consumed_ed * sizeof(double);
-          cp_assert(cudaMemcpy2DAsync(
-                        desc_data, (size_t)e->layout.seg_in * esize, dev_in,
-                        (size_t)e->layout.host_last_in * esize,
-                        (size_t)e->layout.seg_in * esize,
-                        (size_t)e->layout.local0 * (size_t)e->layout.n1,
-                        cudaMemcpyDeviceToDevice, s) == cudaSuccess);
+          cp_assert(
+              cudaMemcpy2DAsync(desc_data, (size_t)e->layout.seg_in * esize,
+                                dev_in, (size_t)e->layout.host_last_in * esize,
+                                (size_t)e->layout.seg_in * esize,
+                                (size_t)e->layout.local0 * (size_t)e->layout.n1,
+                                cudaMemcpyDeviceToDevice, s) == cudaSuccess);
         }
       } else {
         fft_gpu_launch_gather_index_ed(
@@ -743,19 +781,19 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
       if (dim3) {
         if (produced_dim1) {
           cp_assert(produced_ed == 2);
-          fft_gpu_launch_packed_block_transpose((const double *)desc_data,
-              (double *)dev_out, e->layout.n0, e->layout.local1,
-              e->layout.seg_out, e->layout.seg_out, e->layout.host_last_out, 1,
-              s);
+          fft_gpu_launch_packed_block_transpose(
+              (const double *)desc_data, (double *)dev_out, e->layout.n0,
+              e->layout.local1, e->layout.seg_out, e->layout.seg_out,
+              e->layout.host_last_out, 1, s);
         } else if (e->layout.seg_in > 0 && e->layout.local0 > 0 &&
                    e->layout.n1 > 0) {
           const size_t esize = (size_t)produced_ed * sizeof(double);
-          cp_assert(cudaMemcpy2DAsync(
-                        dev_out, (size_t)e->layout.host_last_in * esize,
-                        desc_data, (size_t)e->layout.seg_in * esize,
-                        (size_t)e->layout.seg_in * esize,
-                        (size_t)e->layout.local0 * (size_t)e->layout.n1,
-                        cudaMemcpyDeviceToDevice, s) == cudaSuccess);
+          cp_assert(
+              cudaMemcpy2DAsync(dev_out, (size_t)e->layout.host_last_in * esize,
+                                desc_data, (size_t)e->layout.seg_in * esize,
+                                (size_t)e->layout.seg_in * esize,
+                                (size_t)e->layout.local0 * (size_t)e->layout.n1,
+                                cudaMemcpyDeviceToDevice, s) == cudaSuccess);
         }
       } else {
         fft_gpu_launch_scatter_index_ed(
@@ -792,8 +830,8 @@ void fft_gpu_mpi_3d_distributed_device(const bool direction,
  ******************************************************************************/
 void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in,
-                                           void *dev_out, void *stream) {
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
     return;
   const cudaStream_t s = (cudaStream_t)stream;
@@ -804,7 +842,7 @@ void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
   const int nz = e->layout.local0;
   const cufftXtSubFormat consumed_format =
       e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
-                            : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
+                                   : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
   const size_t in_bytes = e->layout.consumed_elems * sizeof(double);
   const size_t out_bytes = e->layout.produced_elems * 2 * sizeof(double);
 
@@ -844,8 +882,8 @@ void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
  ******************************************************************************/
 void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in,
-                                           void *dev_out, void *stream) {
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
     return;
   const cudaStream_t s = (cudaStream_t)stream;
@@ -856,7 +894,7 @@ void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
   const int nz = e->layout.local0;
   const cufftXtSubFormat consumed_format =
       e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
-                            : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
+                                   : CUFFT_XT_FORMAT_DISTRIBUTED_INPUT;
   const size_t in_bytes = e->layout.consumed_elems * 2 * sizeof(double);
   const size_t out_bytes = e->layout.produced_elems * sizeof(double);
 
@@ -868,9 +906,10 @@ void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
 
   const bool exec_on_stream = (cufftSetStream(e->plan, s) == CUFFT_SUCCESS);
   /* Pack the native g-space layout into the distributed output format. */
-  fft_gpu_launch_packed_block_transpose((const double *)dev_in,
-      (double *)desc->descriptor->data[0], e->layout.n0, e->layout.local1,
-      e->layout.seg_out, e->layout.host_last_out, e->layout.seg_out, 0, s);
+  fft_gpu_launch_packed_block_transpose(
+      (const double *)dev_in, (double *)desc->descriptor->data[0], e->layout.n0,
+      e->layout.local1, e->layout.seg_out, e->layout.host_last_out,
+      e->layout.seg_out, 0, s);
   if (!exec_on_stream)
     cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
@@ -906,8 +945,8 @@ void fft_gpu_mpi_2d_distributed_device(
 void fft_gpu_mpi_2d_r2c_distributed_device(const int npts_global[2],
                                            const int number_of_ffts,
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in,
-                                           void *dev_out, void *stream) {
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                          CUFFTMP_R2C, true, number_of_ffts, comm, dev_in,
                          dev_out, stream);
@@ -919,8 +958,8 @@ void fft_gpu_mpi_2d_r2c_distributed_device(const int npts_global[2],
 void fft_gpu_mpi_2d_c2r_distributed_device(const int npts_global[2],
                                            const int number_of_ffts,
                                            const cp_mpi_comm_t comm,
-                                           const void *dev_in,
-                                           void *dev_out, void *stream) {
+                                           const void *dev_in, void *dev_out,
+                                           void *stream) {
   cufftmp_execute_device(2, (const int[3]){npts_global[0], npts_global[1], 0},
                          CUFFTMP_C2R, false, number_of_ffts, comm, dev_in,
                          dev_out, stream);
@@ -929,8 +968,7 @@ void fft_gpu_mpi_2d_c2r_distributed_device(const int npts_global[2],
 /*******************************************************************************
  * \brief Perform a distributed 3D C2C FFT.
  ******************************************************************************/
-void fft_gpu_mpi_3d_distributed(const bool direction,
-                                const int npts_global[3],
+void fft_gpu_mpi_3d_distributed(const bool direction, const int npts_global[3],
                                 const cp_mpi_comm_t comm,
                                 double complex *restrict grid_in,
                                 double complex *restrict grid_out) {
@@ -966,9 +1004,9 @@ void fft_gpu_mpi_3d_c2r_distributed(const int npts_global[3],
  ******************************************************************************/
 int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
                                      const int number_of_ffts,
-                                     const cp_mpi_comm_t comm,
-                                     int *local_n0, int *local_n0_start,
-                                     int *local_n1, int *local_n1_start) {
+                                     const cp_mpi_comm_t comm, int *local_n0,
+                                     int *local_n0_start, int *local_n1,
+                                     int *local_n1_start) {
   return cufftmp_sizes_impl(
       2, (const int[3]){npts_global[0], npts_global[1], 0}, number_of_ffts,
       false, comm, local_n0, local_n0_start, local_n1, local_n1_start);
@@ -982,8 +1020,7 @@ int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
                                          const int number_of_ffts,
                                          const cp_mpi_comm_t comm,
                                          int *local_n0, int *local_n0_start,
-                                         int *local_n1,
-                                         int *local_n1_start) {
+                                         int *local_n1, int *local_n1_start) {
   return cufftmp_sizes_impl(
       2, (const int[3]){npts_global[0], npts_global[1], 0}, number_of_ffts,
       true, comm, local_n0, local_n0_start, local_n1, local_n1_start);
@@ -994,9 +1031,9 @@ int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
  * \return Return value.
  ******************************************************************************/
 int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
-                                     const cp_mpi_comm_t comm,
-                                     int *local_n0, int *local_n0_start,
-                                     int *local_n1, int *local_n1_start) {
+                                     const cp_mpi_comm_t comm, int *local_n0,
+                                     int *local_n0_start, int *local_n1,
+                                     int *local_n1_start) {
   return cufftmp_sizes_impl(3, npts_global, 1, false, comm, local_n0,
                             local_n0_start, local_n1, local_n1_start);
 }
@@ -1008,8 +1045,7 @@ int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
 int fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
                                          const cp_mpi_comm_t comm,
                                          int *local_n0, int *local_n0_start,
-                                         int *local_n1,
-                                         int *local_n1_start) {
+                                         int *local_n1, int *local_n1_start) {
   return cufftmp_sizes_impl(3, npts_global, 1, true, comm, local_n0,
                             local_n0_start, local_n1, local_n1_start);
 }
