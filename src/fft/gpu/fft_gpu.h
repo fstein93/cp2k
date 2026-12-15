@@ -22,13 +22,9 @@ void fft_gpu_finalize(void);
 
 /*******************************************************************************
  * \brief Whether the current grid size is supported by the distributed GPU
- *        FFT backend on the cartesian sub-communicators of sizes
- *        proc_grid[0] and proc_grid[1].  axis0_half_spectrum must be set
- *        when a 2D R2C/C2R transform would distribute the half-spectrum
- *        along axis 0.
+ *        FFT backend.
  ******************************************************************************/
-bool fft_gpu_mpi_supported(const int npts_global[3], const int proc_grid[2],
-                           const bool axis0_half_spectrum);
+bool fft_gpu_mpi_supported(const int npts_global[3], int P);
 
 /*******************************************************************************
  * \brief Whether the distributed GPU FFT backend is initialized by the GPU

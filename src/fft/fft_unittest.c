@@ -82,6 +82,9 @@ int main(int argc, char *argv[]) {
     }
   }
 
+  const char *mpi_env = getenv("CP2K_FFT_TEST_USE_MPI");
+  const bool test_use_mpi = (mpi_env == NULL || mpi_env[0] != '0');
+
   if (my_rank == 0) {
     printf("Number of MPI ranks: %i\n",
            cp_mpi_comm_size(cp_mpi_get_comm_world()));
@@ -100,7 +103,7 @@ int main(int argc, char *argv[]) {
 
   // First run tests with ESTIMATE mode, which is faster and should be
   // sufficient to catch most errors
-  int errors = run_unittests(backend, FFT_ESTIMATE, true, true, threshold);
+  int errors = run_unittests(backend, FFT_ESTIMATE, test_use_mpi, true, threshold);
 
   // Test also the reference backend and without distributed FFTs from the
   // library
@@ -110,7 +113,7 @@ int main(int argc, char *argv[]) {
 
   if (fft_lib_has_guru_interface()) {
 
-    errors += run_unittests(backend, FFT_ESTIMATE, true, false, threshold);
+    errors += run_unittests(backend, FFT_ESTIMATE, test_use_mpi, false, threshold);
 
     // Test also the reference backend and without distributed FFTs from the
     // library
@@ -121,7 +124,7 @@ int main(int argc, char *argv[]) {
 
   // Rerun the tests with MEASURE mode, which is slower but more accurate and
   // should catch any remaining errors
-  errors += run_unittests(backend, FFT_MEASURE, true, true, threshold);
+  errors += run_unittests(backend, FFT_MEASURE, test_use_mpi, true, threshold);
 
   // Test also the reference backend and without distributed FFTs from the
   // library
@@ -131,7 +134,7 @@ int main(int argc, char *argv[]) {
 
   if (fft_lib_has_guru_interface()) {
 
-    errors += run_unittests(backend, FFT_MEASURE, true, false, threshold);
+    errors += run_unittests(backend, FFT_MEASURE, test_use_mpi, false, threshold);
 
     // Test also the reference backend and without distributed FFTs from the
     // library

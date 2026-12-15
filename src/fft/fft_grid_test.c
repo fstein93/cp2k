@@ -1682,7 +1682,9 @@ int fft_test_device_stream(void) {
   for (int i = 0; i < g->npts_gs_local; i++)
     max_error_ip = fmax(max_error_ip, cabs(gs_ip[i] - gs_ref[i]));
   double max_error_bw = 0.0;
-  for (int i = 0; i < rs_size; i++)
+  const int rs_count = my_bounds_rs[0][1] * my_bounds_rs[1][1] *
+                       my_bounds_rs[2][1];
+  for (int i = 0; i < rs_count; i++)
     max_error_bw = fmax(max_error_bw, cabs(rs_back_dev[i] - rs_back_ref[i]));
   double max_error_in = 0.0;
   for (int i = 0; i < rs_size; i++)
