@@ -82,7 +82,7 @@ CONTAINS
 !> \brief Compare local real transforms with the complex FFT, including non-Hermitian inputs.
 ! **************************************************************************************************
    SUBROUTINE check_real_fft()
-      INTEGER                                            :: i, span, status
+      INTEGER                                            :: i, span
       REAL(dp)                                           :: cell(3, 3)
       TYPE(pw_c1d_gs_type)                               :: coefficients, reference
       TYPE(pw_c3d_rs_type)                               :: complex_grid
@@ -90,9 +90,6 @@ CONTAINS
       TYPE(pw_r3d_rs_type)                               :: real_grid
 
       IF (offload_get_device_count() > 0) CALL offload_set_chosen_device(MOD(para_env%mepos, offload_get_device_count()))
-      CALL init_fft(FFT_LIBRARY_BACKEND_DEFAULT, alltoall=.FALSE., pool_limit=4, wisdom_file="", &
-                    plan_style=FFT_LIBRARY_FFTW_MODE_ESTIMATE, status=status)
-      IF (status /= 0) ERROR STOP "FFT library initialization failed"
       cell = 0.0_dp
       DO i = 1, 3
          cell(i, i) = 6.0_dp
@@ -121,7 +118,6 @@ CONTAINS
          CALL coefficients%release()
          CALL pw_grid_release(grid)
       END DO
-      CALL finalize_fft("")
    END SUBROUTINE check_real_fft
 
 ! **************************************************************************************************

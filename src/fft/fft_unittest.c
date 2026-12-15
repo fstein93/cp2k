@@ -213,6 +213,10 @@ static enum parse_result parse_options(const int argc, char *argv[],
         return PARSE_ERROR;
       }
       i += 1;
+    } else if (arg[0] != '-') {
+      /* Ignore positional arguments: the regression test harness launches
+       * unit tests with the CP2K root directory as first argument. */
+      continue;
     } else {
       snprintf(options->error_message, sizeof(options->error_message),
                "Unknown option '%s'.", arg);

@@ -17,7 +17,7 @@ MODULE ri_rs_kp_types
    USE cp_fm_struct,                    ONLY: cp_fm_struct_type
    USE cp_fm_types,                     ONLY: cp_fm_release,&
                                               cp_fm_type
-   USE fft_tools,                       ONLY: fft_deallocate
+   USE fft_api,                         ONLY: fft_deallocate
    USE kinds,                           ONLY: dp,&
                                               int_1,&
                                               int_8

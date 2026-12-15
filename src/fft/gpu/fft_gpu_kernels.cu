@@ -232,6 +232,8 @@ void fft_gpu_launch_project(double *spectrum, const double *full,
   const int nc = (npts[0] / 2 + 1) * npts[1] * npts[2];
   project_hermitian<<<(nc - 1) / 256 + 1, 256, 0, stream>>>(
       spectrum, full, npts[0], npts[1], npts[2], nc);
+}
+
 /*******************************************************************************
  * \brief Ray pack z xy.
  ******************************************************************************/

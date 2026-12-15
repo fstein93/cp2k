@@ -126,7 +126,7 @@ static void upload_grid_map(const int *map, const int grid_id,
   const size_t count = bytes / sizeof(int);
   if (count > start) {
     offloadMemcpyAsyncHtoD(data->dev_map + start, map + start,
-                           (count - start) * sizeof(int), stream);
+                           (count - start) * sizeof(int), gpu_stream);
     data->valid_map_entries = count;
   }
 }
