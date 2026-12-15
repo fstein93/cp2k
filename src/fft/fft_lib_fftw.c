@@ -899,7 +899,8 @@ bool fft_fftw_test_mpi_backend() {
  * \param fftw_planning_flag FFTW planning mode.
  * \param use_guru_interface Whether the FFTW Guru interface may be used.
  * \param wisdom_file Path to the FFTW wisdom file.
- * \param max_plan_time Upper limit in seconds for FFTW planning (0 = unlimited).
+ * \param max_plan_time Upper limit in seconds for FFTW planning (0 =
+ *        unlimited).
  * \author Frederick Stein
  ******************************************************************************/
 int fft_fftw_init_lib(const fftw_plan_type fftw_planning_flag,

@@ -23,6 +23,9 @@
  * each rocFFT call.  The global axes are therefore reversed when the FFT
  * lengths and brick boxes are built: rocFFT dimension 0 is CP2K's fastest
  * (last) axis.
+ *
+ * The plan cache is not thread-safe: distributed FFT calls (including
+ * planning) must be serialized by the caller.
  */
 
 #include "fft_gpu_mpi.h"
@@ -1107,6 +1110,10 @@ static void rocfftmp_execute_device(const int rank, const int npts_global[3],
 
     void *inbuf[1] = {consumed_direct ? (void *)dev_in : e->dev_in};
     void *outbuf[1] = {produced_direct ? dev_out : e->dev_out};
+    /* rocFFTMp does not order its first phase after the execution-info
+     * stream, so wait for the pack kernels above to finish writing the
+     * staging buffer before handing it to rocFFT. */
+    rocfftmp_check_hip(hipStreamSynchronize(s), "hipStreamSynchronize");
     rocfftmp_check(rocfft_execute(e->plan, inbuf, outbuf, e->exec_info),
                    "rocfft_execute");
 

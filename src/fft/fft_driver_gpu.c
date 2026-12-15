@@ -110,6 +110,17 @@ static inline void transpose_2d_or_block(const double *src, double *dst,
   }
 }
 
+/*******************************************************************************
+ * \brief Ensure the driver buffers and return their device pointers.
+ ******************************************************************************/
+static inline void ensure_driver_buffers(const int size, double complex **d1,
+                                         double complex **d2) {
+  fft_gpu_ensure_buffer_size(size);
+  *d1 = fft_gpu_get_buffer_1();
+  *d2 = fft_gpu_get_buffer_2();
+}
+
+
 
 // Fused scatter of up to three index-pair sections in one kernel launch.
 /*******************************************************************************
@@ -739,9 +750,8 @@ ray_fw_c2c_2d_device_d2d(const double complex *grid_rs, bool is_complex,
   const int req = fft_gpu_mpi_2d_distributed_sizes(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       &l0, &l0s, &l1, &l1s);
-  fft_gpu_ensure_buffer_size(imax(rs_vol, req));
-  double complex *d1 = fft_gpu_get_buffer_1();
-  double complex *d2 = fft_gpu_get_buffer_2();
+  double complex *d1, *d2;
+  ensure_driver_buffers(imax(rs_vol, req), &d1, &d2);
   double complex *din, *dout;
   if (is_complex) {
     transpose_2d_or_block((const double *)grid_rs, (double *)d2,
@@ -776,9 +786,8 @@ ray_bw_c2c_2d_device_d2d(const double complex *dev_in, bool is_complex,
   const int req = fft_gpu_mpi_2d_distributed_sizes(
       (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts, sub_comm,
       &l0, &l0s, &l1, &l1s);
-  fft_gpu_ensure_buffer_size(imax(rs_vol, req));
-  double complex *d1 = fft_gpu_get_buffer_1();
-  double complex *d2 = fft_gpu_get_buffer_2();
+  double complex *d1, *d2;
+  ensure_driver_buffers(imax(rs_vol, req), &d1, &d2);
   double complex *dout = pingpong_other_buffer(dev_in, d1, d2);
   fft_gpu_mpi_2d_distributed_device(
       false, (const int[2]){npts_global[1], npts_global[0]}, number_of_ffts,
@@ -861,9 +870,8 @@ void fft_3d_gpu_fw_blocked_device(
       int gs_vol = (int)product3(fft_sizes_gs);
       if (npts_gs_local > gs_vol)
         gs_vol = npts_gs_local;
-      fft_gpu_ensure_buffer_size(imax(rs_vol, gs_vol));
-      double complex *d1 = fft_gpu_get_buffer_1();
-      double complex *d2 = fft_gpu_get_buffer_2();
+      double complex *d1, *d2;
+      ensure_driver_buffers(imax(rs_vol, gs_vol), &d1, &d2);
 
       double complex *dout = d1;
       if (fft_sizes_rs[2] > 0) {
@@ -907,9 +915,8 @@ void fft_3d_gpu_fw_blocked_device(
         int gs_vol = (int)product3(fft_sizes_gs);
         if (npts_gs_local > gs_vol)
           gs_vol = npts_gs_local;
-        fft_gpu_ensure_buffer_size(imax(rs_vol, gs_vol));
-        double complex *d1 = fft_gpu_get_buffer_1();
-        double complex *d2 = fft_gpu_get_buffer_2();
+        double complex *d1, *d2;
+        ensure_driver_buffers(imax(rs_vol, gs_vol), &d1, &d2);
         double complex *din, *dt, *dout, *dfin;
         if (is_complex) {
           din = (double complex *)grid_rs;
@@ -959,9 +966,8 @@ void fft_3d_gpu_fw_blocked_device(
           const int req = fft_gpu_mpi_3d_distributed_sizes(
               (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
               sub_comm[1], &l0, &l0s, &l1, &l1s);
-          fft_gpu_ensure_buffer_size(imax(imax(rs_vol, gs_vol), req));
-          double complex *d1 = fft_gpu_get_buffer_1();
-          double complex *d2 = fft_gpu_get_buffer_2();
+          double complex *d1, *d2;
+          ensure_driver_buffers(imax(imax(rs_vol, gs_vol), req), &d1, &d2);
           double complex *din, *dout, *dfin;
           if (is_complex) {
             transpose_2d_or_block((const double *)grid_rs, (double *)d2,
@@ -1338,9 +1344,8 @@ void fft_3d_gpu_fw_r2c_blocked_device(
     if (proc_grid[0] > 1 && proc_grid[1] > 1) {
       const int rs_vol = product3(fft_sizes_rs);
       const int gs_vol = product3(fft_sizes_gs);
-      fft_gpu_ensure_buffer_size(imax(rs_vol, gs_vol));
-      double complex *gb_dev_1 = fft_gpu_get_buffer_1();
-      double complex *gb_dev_2 = fft_gpu_get_buffer_2();
+      double complex *gb_dev_1, *gb_dev_2;
+      ensure_driver_buffers(imax(rs_vol, gs_vol), &gb_dev_1, &gb_dev_2);
       if (fft_sizes_rs[2] > 0) {
         ray_fw_r2c_2d_device_resident((const double complex *)grid_rs, gb_dev_2,
                                       gb_dev_1, fft_sizes_rs, npts_global,
@@ -1388,10 +1393,9 @@ void fft_3d_gpu_fw_r2c_blocked_device(
         const int req_r2c = fft_gpu_mpi_3d_distributed_sizes_r2c(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], &l0, &l0s, &l1, &l1s);
-        fft_gpu_ensure_buffer_size(
-            imax(imax(gs_vol, req_r2c), (rs_vol + 1) / 2));
-        double complex *d1 = fft_gpu_get_buffer_1();
-        double complex *d2 = fft_gpu_get_buffer_2();
+        double complex *d1, *d2;
+        ensure_driver_buffers(imax(imax(gs_vol, req_r2c), (rs_vol + 1) / 2),
+            &d1, &d2);
 
         fft_gpu_mpi_3d_r2c_distributed_device(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
@@ -1765,9 +1769,8 @@ void fft_3d_gpu_bw_blocked_device(
       int gs_vol = (int)product3(fft_sizes_gs);
       if (number_of_local_gpts > gs_vol)
         gs_vol = number_of_local_gpts;
-      fft_gpu_ensure_buffer_size(imax(rs_vol, gs_vol));
-      double complex *d1 = fft_gpu_get_buffer_1();
-      double complex *d2 = fft_gpu_get_buffer_2();
+      double complex *d1, *d2;
+      ensure_driver_buffers(imax(rs_vol, gs_vol), &d1, &d2);
 
       const double complex *din = grid_gs;
       if (index_to_cart != NULL) {
@@ -1800,9 +1803,8 @@ void fft_3d_gpu_bw_blocked_device(
         int gs_vol = (int)product3(fft_sizes_gs);
         if (number_of_local_gpts > gs_vol)
           gs_vol = number_of_local_gpts;
-        fft_gpu_ensure_buffer_size(imax(rs_vol, gs_vol));
-        double complex *d1 = fft_gpu_get_buffer_1();
-        double complex *d2 = fft_gpu_get_buffer_2();
+        double complex *d1, *d2;
+        ensure_driver_buffers(imax(rs_vol, gs_vol), &d1, &d2);
         double complex *din, *dout, *dtmp;
         if (index_to_cart != NULL) {
           offloadMemsetAsync(d1, 0, (size_t)gs_vol * sizeof(double complex),
@@ -1858,9 +1860,8 @@ void fft_3d_gpu_bw_blocked_device(
           const int req = fft_gpu_mpi_3d_distributed_sizes(
               (const int[3]){npts_global[1], npts_global[0], npts_global[2]},
               sub_comm[1], &l0, &l0s, &l1, &l1s);
-          fft_gpu_ensure_buffer_size(imax(imax(rs_vol, gs_vol), req));
-          double complex *d1 = fft_gpu_get_buffer_1();
-          double complex *d2 = fft_gpu_get_buffer_2();
+          double complex *d1, *d2;
+          ensure_driver_buffers(imax(imax(rs_vol, gs_vol), req), &d1, &d2);
           double complex *din, *dout, *dtmp;
           if (index_to_cart != NULL) {
 
@@ -2214,9 +2215,8 @@ void fft_3d_gpu_bw_c2r_blocked_device(
       const int rs_vol_w = product3(fft_sizes_rs);
       const int gs_vol_w = product3(fft_sizes_gs);
       const int npos = number_of_positive_points;
-      fft_gpu_ensure_buffer_size(imax(gs_vol_w, rs_vol_w));
-      double complex *gb_dev_1 = fft_gpu_get_buffer_1();
-      double complex *gb_dev_2 = fft_gpu_get_buffer_2();
+      double complex *gb_dev_1, *gb_dev_2;
+      ensure_driver_buffers(imax(gs_vol_w, rs_vol_w), &gb_dev_1, &gb_dev_2);
       const double complex *din = grid_gs;
       if (index_to_cart_pos != NULL) {
         offloadMemsetAsync(gb_dev_1, 0,
@@ -2260,10 +2260,9 @@ void fft_3d_gpu_bw_c2r_blocked_device(
         const int req_c2r = fft_gpu_mpi_3d_distributed_sizes_r2c(
             (const int[3]){npts_global[2], npts_global[1], npts_global[0]},
             sub_comm[0], &l0, &l0s, &l1, &l1s);
-        fft_gpu_ensure_buffer_size(
-            imax(imax(gs_vol, req_c2r), (rs_vol + 1) / 2));
-        double complex *d1 = fft_gpu_get_buffer_1();
-        double complex *d2 = fft_gpu_get_buffer_2();
+        double complex *d1, *d2;
+        ensure_driver_buffers(imax(imax(gs_vol, req_c2r), (rs_vol + 1) / 2),
+            &d1, &d2);
         if (index_to_cart_pos != NULL) {
           offloadMemsetAsync(d1, 0, (size_t)gs_vol * sizeof(double complex),
                              FFT_STREAM);
@@ -2753,9 +2752,9 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
       const int req = fft_gpu_mpi_2d_distributed_sizes(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
-      fft_gpu_ensure_buffer_size(imax(rs_vol, req));
-      double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
-      double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
+      double complex *grid_buffer_dev_1, *grid_buffer_dev_2;
+      ensure_driver_buffers(imax(rs_vol, req), &grid_buffer_dev_1,
+          &grid_buffer_dev_2);
       if (!is_complex) {
         fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                        (double *)grid_buffer_dev_1, rs_vol,
@@ -2819,9 +2818,9 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
       const int req = fft_gpu_mpi_2d_distributed_sizes(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
-      fft_gpu_ensure_buffer_size(imax(rs_vol, req));
-      double complex *grid_buffer_dev_1 = fft_gpu_get_buffer_1();
-      double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
+      double complex *grid_buffer_dev_1, *grid_buffer_dev_2;
+      ensure_driver_buffers(imax(rs_vol, req), &grid_buffer_dev_1,
+          &grid_buffer_dev_2);
       if (!is_complex) {
         fft_gpu_launch_real_to_complex((const double *)grid_rs,
                                        (double *)grid_buffer_dev_1, rs_vol,
@@ -2845,9 +2844,9 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
                            npts_gs_local, scaling_factor, false, fft_stream);
     } else {
       const int rs_vol_ray = product3(fft_sizes_rs);
-      fft_gpu_ensure_buffer_size(imax(rs_vol_ray, npts_gs_local));
-      double complex *gb_dev_1 = fft_gpu_get_buffer_1();
-      double complex *gb_dev_2 = fft_gpu_get_buffer_2();
+      double complex *gb_dev_1, *gb_dev_2;
+      ensure_driver_buffers(imax(rs_vol_ray, npts_gs_local), &gb_dev_1,
+          &gb_dev_2);
       const double complex *din = gb_dev_1;
       if (is_complex) {
         din = grid_rs;
@@ -3167,10 +3166,9 @@ void fft_3d_gpu_fw_r2c_ray_device(
         dst_extent =
             (long long)(fft_sizes_rs[1] - 1) * 2 * gspace0 * fft_sizes_rs[2] +
             (long long)npts_global[0] * fft_sizes_rs[2];
-      fft_gpu_ensure_buffer_size(
-          imax(imax(rs_vol, req), (int)((dst_extent + 1) / 2)));
-      double complex *dev1 = fft_gpu_get_buffer_1();
-      double complex *dev2 = fft_gpu_get_buffer_2();
+      double complex *dev1, *dev2;
+      ensure_driver_buffers(imax(imax(rs_vol, req),
+          (int)((dst_extent + 1) / 2)), &dev1, &dev2);
       ray_fw_r2c_2d_device_resident((const double complex *)grid_rs, dev2, dev1,
                                     fft_sizes_rs, npts_global,
                                     npts_global_gspace, fft_sizes_rs[2],
@@ -3253,10 +3251,9 @@ void fft_3d_gpu_fw_r2c_ray_device(
         dst_extent =
             (long long)(fft_sizes_rs[1] - 1) * 2 * gspace0 * fft_sizes_rs[2] +
             (long long)npts_global[0] * fft_sizes_rs[2];
-      fft_gpu_ensure_buffer_size(
-          imax(imax(rs_vol, req), (int)((dst_extent + 1) / 2)));
-      double complex *dev1 = fft_gpu_get_buffer_1();
-      double complex *dev2 = fft_gpu_get_buffer_2();
+      double complex *dev1, *dev2;
+      ensure_driver_buffers(imax(imax(rs_vol, req),
+          (int)((dst_extent + 1) / 2)), &dev1, &dev2);
       ray_fw_r2c_2d_device_resident((const double complex *)grid_rs, dev2, dev1,
                                     fft_sizes_rs, npts_global,
                                     npts_global_gspace, fft_sizes_rs[2],
@@ -3607,9 +3604,8 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
       const int req = fft_gpu_mpi_2d_distributed_sizes(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
-      fft_gpu_ensure_buffer_size(imax(rs_vol, req));
-      double complex *dev1 = fft_gpu_get_buffer_1();
-      double complex *dev2 = fft_gpu_get_buffer_2();
+      double complex *dev1, *dev2;
+      ensure_driver_buffers(imax(rs_vol, req), &dev1, &dev2);
 
       offloadMemsetAsync(
           dev1, 0, (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
@@ -3685,9 +3681,8 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
       const int req = fft_gpu_mpi_2d_distributed_sizes(
           (const int[2]){npts_global[1], npts_global[0]}, fft_sizes_rs[2],
           sub_comm[1], &l0, &l0s, &l1, &l1s);
-      fft_gpu_ensure_buffer_size(imax(rs_vol, req));
-      double complex *dev1 = fft_gpu_get_buffer_1();
-      double complex *dev2 = fft_gpu_get_buffer_2();
+      double complex *dev1, *dev2;
+      ensure_driver_buffers(imax(rs_vol, req), &dev1, &dev2);
 
       offloadMemsetAsync(
           dev1, 0, (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
@@ -3717,10 +3712,9 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
       }
     } else {
       // Ray distribution
-      fft_gpu_ensure_buffer_size(
-          imax(product3(npts_global), product3(fft_sizes_rs)));
-      double complex *gb_dev_1 = fft_gpu_get_buffer_1();
-      double complex *gb_dev_2 = fft_gpu_get_buffer_2();
+      double complex *gb_dev_1, *gb_dev_2;
+      ensure_driver_buffers(imax(product3(npts_global),
+          product3(fft_sizes_rs)), &gb_dev_1, &gb_dev_2);
       offloadMemsetAsync(gb_dev_2, 0,
                          (size_t)fft_gpu_get_buffer_size() *
                              sizeof(double complex),
@@ -4049,10 +4043,9 @@ void fft_3d_gpu_bw_c2r_ray_device(
         src_extent =
             (long long)(npts_global[0] - 1) * 2 * gspace0 * fft_sizes_rs[2] +
             (long long)fft_sizes_rs[1] * fft_sizes_rs[2];
-      fft_gpu_ensure_buffer_size(
-          imax(imax(rs_vol, req), (int)((src_extent + 1) / 2)));
-      double complex *dev1 = fft_gpu_get_buffer_1();
-      double complex *dev2 = fft_gpu_get_buffer_2();
+      double complex *dev1, *dev2;
+      ensure_driver_buffers(imax(imax(rs_vol, req),
+          (int)((src_extent + 1) / 2)), &dev1, &dev2);
       int ray_src_extent = gpu_index_pairs_source_extent(
           index_to_ray_pos, number_of_positive_points);
       const int z0_src_extent = gpu_index_pairs_source_extent(
@@ -4147,10 +4140,9 @@ void fft_3d_gpu_bw_c2r_ray_device(
         src_extent =
             (long long)(npts_global[0] - 1) * 2 * gspace0 * fft_sizes_rs[2] +
             (long long)fft_sizes_rs[1] * fft_sizes_rs[2];
-      fft_gpu_ensure_buffer_size(
-          imax(imax(rs_vol, req), (int)((src_extent + 1) / 2)));
-      double complex *dev1 = fft_gpu_get_buffer_1();
-      double complex *dev2 = fft_gpu_get_buffer_2();
+      double complex *dev1, *dev2;
+      ensure_driver_buffers(imax(imax(rs_vol, req),
+          (int)((src_extent + 1) / 2)), &dev1, &dev2);
       int ray_src_extent = gpu_index_pairs_source_extent(
           index_to_ray_pos, number_of_positive_points);
       const int z0_src_extent = gpu_index_pairs_source_extent(
@@ -4188,10 +4180,9 @@ void fft_3d_gpu_bw_c2r_ray_device(
                                              number_of_positive_points),
                gpu_index_pairs_source_extent(index_to_ray_z0,
                                              number_of_ray_z0_points));
-      fft_gpu_ensure_buffer_size(
-          imax(ray_src_extent, product3(npts_global_gspace)));
-      double complex *gb_dev_1 = fft_gpu_get_buffer_1();
-      double complex *gb_dev_2 = fft_gpu_get_buffer_2();
+      double complex *gb_dev_1, *gb_dev_2;
+      ensure_driver_buffers(imax(ray_src_extent, product3(npts_global_gspace)),
+          &gb_dev_1, &gb_dev_2);
 
       offloadMemsetAsync(gb_dev_2, 0,
                          (size_t)product3(npts_global_gspace) *

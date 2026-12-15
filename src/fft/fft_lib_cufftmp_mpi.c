@@ -20,6 +20,9 @@
  * axis as the outermost one and the batch of a 2D transform as the innermost
  * one.  The difference is bridged by explicitly packing/unpacking the host
  * buffer around each cuFFTMp call.
+ *
+ * The plan cache is not thread-safe: distributed FFT calls (including
+ * planning) must be serialized by the caller.
  */
 
 #include "fft_gpu_mpi.h"

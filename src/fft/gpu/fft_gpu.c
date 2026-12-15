@@ -290,7 +290,7 @@ void fft_gpu_finalize(void) {
  * \param requested_map_size Requested index-map size in elements.
  * \author Ole Schuett
  ******************************************************************************/
-void ensure_memory_sizes(const size_t requested_buffer_size,
+static void ensure_memory_sizes(const size_t requested_buffer_size,
                          const size_t requested_map_size) {
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   cp_assert(is_initialized);

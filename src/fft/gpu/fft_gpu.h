@@ -33,13 +33,6 @@ bool fft_gpu_mpi_supported(const int npts_global[3], int P);
 bool fft_gpu_mpi_is_initialized(void);
 
 /*******************************************************************************
- * \brief Checks size of device buffers and re-allocates them if necessary.
- * \author Ole Schuett
- ******************************************************************************/
-void ensure_memory_sizes(const size_t requested_buffer_size,
-                         const size_t requested_map_size);
-
-/*******************************************************************************
  * \brief Checks the size of the GPU-resident driver buffers and re-allocates
  *        them if necessary.
  * \author Frederick Stein
