@@ -3405,7 +3405,8 @@ static int fft_test_3d_distributed_r2c_low(const int fft_size[3],
 static int fft_test_3d_r2c_distributed_device_low(const int fft_size[3],
                                                   const int test_every) {
   int errors = 0;
-#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT) && defined(__ROCFFTMP)
+#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT) &&                        \
+    (defined(__ROCFFTMP) || defined(__CUFFTMP))
   if (!fft_lib_use_mpi())
     return 0;
 
@@ -3420,8 +3421,9 @@ static int fft_test_3d_r2c_distributed_device_low(const int fft_size[3],
   const int n2 = fft_size[2];
   const int nb[3] = {n2, n1, n0};
 
-  /* Mirror rocfftmp_effective_ranks: the input is split along n2, the output
-   * along n1, so at most min(nprocs, n2, n1) ranks own data. */
+  /* Mirror the distributed backends' effective-rank logic: the input is
+   * split along n2, the output along n1, so at most min(nprocs, n2, n1)
+   * ranks own data. */
   int p_eff = nprocs;
   if (n2 < p_eff)
     p_eff = n2;
@@ -3605,23 +3607,13 @@ int fft_test_distributed(void) {
 
   /* The device path does not depend on the FFTW planning mode, so exercise it
    * only once per process.  The grids cover both the all-ranks-active and the
-   * idle-rank (fewer points than ranks) decompositions.  By default the test
-   * runs only on the supported one-rank-per-GPU configurations; rocFFT's MPI
-   * engine does not support several ranks sharing one device, which is the
-   * only configuration available on a single-GPU machine.  Set
-   * CP2K_FFT_DEVICE_TEST_ALL=1 to force it anyway (it then also exercises the
-   * idle-rank sub-communicator). */
-#if defined(__ROCFFTMP)
+   * idle-rank (fewer points than ranks) decompositions.  The tests run
+   * whenever a distributed GPU backend (rocFFTMp or cuFFTMp) is compiled in
+   * and the GPU backend with MPI support is the active configuration. */
+#if defined(__ROCFFTMP) || defined(__CUFFTMP)
   static bool device_tests_done = false;
-  const char *skip_device_env = getenv("CP2K_FFT_SKIP_DEVICE_TEST");
-  const bool skip_device =
-      (skip_device_env != NULL && skip_device_env[0] == '1');
-  const char *all_device_env = getenv("CP2K_FFT_DEVICE_TEST_ALL");
-  const bool force_all = (all_device_env != NULL && all_device_env[0] == '1');
-  const int nprocs = cp_mpi_comm_size(cp_mpi_get_comm_world());
-  const int device_count = offload_get_device_count();
-  if (!device_tests_done && fft_lib_use_mpi() && !skip_device &&
-      (force_all || nprocs <= device_count)) {
+  if (!device_tests_done && fft_lib_backend_in_use() == FFT_LIB_GPU &&
+      fft_lib_use_mpi()) {
     device_tests_done = true;
     errors +=
         fft_test_3d_r2c_distributed_device_low((const int[3]){8, 8, 8}, 19);
