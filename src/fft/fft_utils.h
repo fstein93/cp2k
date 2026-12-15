@@ -77,10 +77,7 @@ static inline void transpose_local_complex(
     double complex *restrict grid_transposed, const int number_of_columns_grid,
     const int number_of_rows_grid, const int total_number_of_columns_grid,
     const int total_number_of_columns_transposed) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "transpose_local_complex");
-  const int handle = fft_start_timer(routine_name);
+  const int fft_timer_handle = fft_timer_start("transpose_local_complex");
 
   /* Process the transpose in small tiles that fit into the cache: within a
    * tile, both the source and the destination are accessed mostly
@@ -120,7 +117,7 @@ static inline void transpose_local_complex(
       }
     }
   }
-  fft_stop_timer(handle);
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -132,10 +129,7 @@ static inline void transpose_local_double(
     const int number_of_columns_grid, const int number_of_rows_grid,
     const int total_number_of_columns_grid,
     const int total_number_of_columns_transposed) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "transpose_local_double");
-  const int handle = fft_start_timer(routine_name);
+  const int fft_timer_handle = fft_timer_start("transpose_local_double");
 
   /* See transpose_local_complex() for why the transpose is tiled. */
 #pragma omp parallel for default(none)                                         \
@@ -171,7 +165,7 @@ static inline void transpose_local_double(
       }
     }
   }
-  fft_stop_timer(handle);
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -190,11 +184,8 @@ static inline void transpose_local_complex_block(
                             number_of_rows_grid, number_of_columns_grid,
                             number_of_rows_grid);
   } else {
-    char routine_name[FFT_MAX_STRING_LENGTH + 1];
-    memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-    snprintf(routine_name, FFT_MAX_STRING_LENGTH,
-             "transpose_local_complex_block");
-    const int handle = fft_start_timer(routine_name);
+    const int fft_timer_handle =
+        fft_timer_start("transpose_local_complex_block");
 #pragma omp parallel for default(none)                                         \
     shared(grid, grid_transposed, number_of_columns_grid, number_of_rows_grid, \
                block_size, total_block_size_grid,                              \
@@ -213,7 +204,7 @@ static inline void transpose_local_complex_block(
                block_size * sizeof(double complex));
       }
     }
-    fft_stop_timer(handle);
+    fft_stop_timer(fft_timer_handle);
   }
 }
 
@@ -234,11 +225,8 @@ static inline void transpose_local_double_block(
         total_number_of_columns_grid * total_block_size_grid,
         total_number_of_columns_transposed * total_block_size_transposed);
   } else {
-    char routine_name[FFT_MAX_STRING_LENGTH + 1];
-    memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-    snprintf(routine_name, FFT_MAX_STRING_LENGTH,
-             "transpose_local_double_block");
-    const int handle = fft_start_timer(routine_name);
+    const int fft_timer_handle =
+        fft_timer_start("transpose_local_double_block");
 #pragma omp parallel for default(none)                                         \
     shared(grid, grid_transposed, number_of_columns_grid, number_of_rows_grid, \
                block_size, total_number_of_columns_transposed,                 \
@@ -256,7 +244,7 @@ static inline void transpose_local_double_block(
                block_size * sizeof(double));
       }
     }
-    fft_stop_timer(handle);
+    fft_stop_timer(fft_timer_handle);
   }
 }
 
@@ -271,10 +259,7 @@ static inline void transpose_xyz2zyx(const double complex *restrict grid,
                                      const int local_dim_2,
                                      const int local_dim_transposed_0,
                                      const int local_dim_transposed_2) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "transpose_xyz2zyx");
-  const int handle = fft_start_timer(routine_name);
+  const int fft_timer_handle = fft_timer_start("transpose_xyz2zyx");
 
 #pragma omp parallel for default(none)                                         \
     shared(grid, grid_transposed, npts_0, npts_1, npts_2, local_dim_1,         \
@@ -285,7 +270,7 @@ static inline void transpose_xyz2zyx(const double complex *restrict grid,
                             npts_2, npts_0, local_dim_1 * local_dim_2,
                             local_dim_transposed_0 * local_dim_transposed_2);
   }
-  fft_stop_timer(handle);
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
@@ -297,10 +282,7 @@ static inline void transpose_xyz2zyx_double(
     const int npts_0, const int npts_1, const int npts_2, const int local_dim_1,
     const int local_dim_2, const int local_dim_transposed_0,
     const int local_dim_transposed_2) {
-  char routine_name[FFT_MAX_STRING_LENGTH + 1];
-  memset(routine_name, '\0', FFT_MAX_STRING_LENGTH + 1);
-  snprintf(routine_name, FFT_MAX_STRING_LENGTH, "transpose_xyz2zyx_double");
-  const int handle = fft_start_timer(routine_name);
+  const int fft_timer_handle = fft_timer_start("transpose_xyz2zyx_double");
 
 #pragma omp parallel for default(none)                                         \
     shared(grid, grid_transposed, npts_0, npts_1, npts_2, local_dim_1,         \
@@ -311,7 +293,7 @@ static inline void transpose_xyz2zyx_double(
                            npts_2, npts_0, local_dim_1 * local_dim_2,
                            local_dim_transposed_0 * local_dim_transposed_2);
   }
-  fft_stop_timer(handle);
+  fft_stop_timer(fft_timer_handle);
 }
 
 /*******************************************************************************
