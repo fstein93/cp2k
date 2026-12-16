@@ -39,6 +39,8 @@ __global__ void pw_real_to_complex(const double *din, double *zout,
  ******************************************************************************/
 void fft_gpu_launch_real_to_complex(const double *din, double *zout,
                                     const int ngpts, offloadStream_t stream) {
+  if (ngpts <= 0)
+    return;
   const int threadsPerBlock = 1024;
   const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
   pw_real_to_complex<<<numBlocks, threadsPerBlock, 0, stream>>>(din, zout,
@@ -69,6 +71,8 @@ __global__ void pw_complex_to_real(const double *zin, double *dout,
  ******************************************************************************/
 void fft_gpu_launch_complex_to_real(const double *zin, double *dout,
                                     const int ngpts, offloadStream_t stream) {
+  if (ngpts <= 0)
+    return;
   const int threadsPerBlock = 1024;
   const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
   pw_complex_to_real<<<numBlocks, threadsPerBlock, 0, stream>>>(zin, dout,
@@ -95,6 +99,8 @@ __global__ void pw_gather(double *pwcc, const double *c, const double scale,
 void fft_gpu_launch_gather(double *pwcc, const double *c, const double scale,
                            const int ngpts, const int *ghatmap,
                            offloadStream_t stream) {
+  if (ngpts <= 0)
+    return;
   const int threadsPerBlock = 32;
   const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
   pw_gather<<<numBlocks, threadsPerBlock, 0, stream>>>(pwcc, c, scale, ngpts,
@@ -126,6 +132,8 @@ __global__ void pw_scatter(double *c, const double *pwcc, const double scale,
 void fft_gpu_launch_scatter(double *c, const double *pwcc, const double scale,
                             const int ngpts, const int nmaps,
                             const int *ghatmap, offloadStream_t stream) {
+  if (ngpts <= 0)
+    return;
   const int threadsPerBlock = 32;
   const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
   pw_scatter<<<numBlocks, threadsPerBlock, 0, stream>>>(c, pwcc, scale, ngpts,
@@ -177,6 +185,8 @@ static __global__ void pw_half_scatter(double *spectrum, const double *pw,
 void fft_gpu_launch_half_gather(double *pw, const double *spectrum,
                                 double scale, int ngpts, const int *map, int nx,
                                 offloadStream_t stream) {
+  if (ngpts <= 0)
+    return;
   pw_half_gather<<<(ngpts - 1) / 256 + 1, 256, 0, stream>>>(pw, spectrum, scale,
                                                             ngpts, map, nx);
 }
@@ -184,6 +194,8 @@ void fft_gpu_launch_half_gather(double *pw, const double *spectrum,
 void fft_gpu_launch_half_scatter(double *spectrum, const double *pw,
                                  double scale, int ngpts, const int *map,
                                  int nx, offloadStream_t stream) {
+  if (ngpts <= 0)
+    return;
   pw_half_scatter<<<(ngpts - 1) / 256 + 1, 256, 0, stream>>>(
       spectrum, pw, scale, ngpts, map, nx);
 }
@@ -223,6 +235,8 @@ static __global__ void project_hermitian(double *spectrum, const double *full,
 void fft_gpu_launch_full_gather(double *pw, const double *spectrum,
                                 double scale, int ngpts, const int *map,
                                 const int *npts, offloadStream_t stream) {
+  if (ngpts <= 0)
+    return;
   pw_full_gather<<<(ngpts - 1) / 256 + 1, 256, 0, stream>>>(
       pw, spectrum, scale, ngpts, map, npts[0], npts[1], npts[2]);
 }
@@ -230,6 +244,8 @@ void fft_gpu_launch_full_gather(double *pw, const double *spectrum,
 void fft_gpu_launch_project(double *spectrum, const double *full,
                             const int *npts, offloadStream_t stream) {
   const int nc = (npts[0] / 2 + 1) * npts[1] * npts[2];
+  if (nc <= 0)
+    return;
   project_hermitian<<<(nc - 1) / 256 + 1, 256, 0, stream>>>(
       spectrum, full, npts[0], npts[1], npts[2], nc);
 }
@@ -262,8 +278,10 @@ void fft_gpu_launch_ray_pack_z_xy(const double *grid, double *send_buffer,
                                   const int npts_global_y,
                                   const int my_size_z_rs,
                                   offloadStream_t stream) {
-  const int threadsPerBlock = 256;
   const int total = number_of_xy * my_size_z_rs;
+  if (total <= 0)
+    return;
+  const int threadsPerBlock = 256;
   const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
   ray_pack_z_xy<<<numBlocks, threadsPerBlock, 0, stream>>>(
       grid, send_buffer, xy_to_proc, number_of_xy, my_size_x_gs, npts_global_y,
@@ -296,8 +314,10 @@ void fft_gpu_launch_ray_unpack_z_xy(
     const double *recv_buffer, double *transposed, const int *xy_to_proc,
     const int number_of_xy, const int my_size_x_gs, const int npts_global_y,
     const int my_size_z_rs, offloadStream_t stream) {
-  const int threadsPerBlock = 256;
   const int total = number_of_xy * my_size_z_rs;
+  if (total <= 0)
+    return;
+  const int threadsPerBlock = 256;
   const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
   ray_unpack_z_xy<<<numBlocks, threadsPerBlock, 0, stream>>>(
       recv_buffer, transposed, xy_to_proc, number_of_xy, my_size_x_gs,
@@ -418,6 +438,8 @@ void fft_gpu_launch_gather_index_ed(const double *src, double *dst,
                                     const int element_doubles,
                                     const int idx_offset,
                                     offloadStream_t stream) {
+  if (n <= 0)
+    return;
   const int threadsPerBlock = 256;
   const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
   gather_index_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
@@ -466,6 +488,8 @@ void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
                                      const int element_doubles,
                                      const int idx_offset,
                                      offloadStream_t stream) {
+  if (n <= 0)
+    return;
   const int threadsPerBlock = 256;
   const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
   scatter_index_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
@@ -509,6 +533,8 @@ void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
                                   const int *pairs, const int n,
                                   const double scale, const bool conj,
                                   const bool reverse, offloadStream_t stream) {
+  if (n <= 0)
+    return;
   const int threadsPerBlock = 256;
   const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
   scatter_pairs_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
@@ -589,6 +615,8 @@ __global__ void scale_complex(double *data, const double scale,
  ******************************************************************************/
 void fft_gpu_launch_scale(double *data, const double scale, const int ngpts,
                           offloadStream_t stream) {
+  if (ngpts <= 0)
+    return;
   const int threadsPerBlock = 1024;
   const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
   scale_complex<<<numBlocks, threadsPerBlock, 0, stream>>>(data, scale, ngpts);
@@ -716,6 +744,8 @@ void fft_gpu_launch_transpose_2d_block(
     const long long total_columns_dst, const long long total_block_dst,
     const int element_doubles, offloadStream_t stream) {
   const int total = number_of_columns * number_of_rows;
+  if (total <= 0 || block_size <= 0)
+    return;
   const int threadsPerBlock = 256;
   const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
   transpose_2d_block_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(

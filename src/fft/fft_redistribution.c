@@ -258,13 +258,18 @@ void prepare_redistribution(
         const int index_y = send_rays[ray][1];
         if (index_x >= my_bounds[0][0] &&
             index_x <= my_bounds[0][0] + my_bounds[0][1] - 1) {
+          // An empty local z slab carries no rays; avoid dividing by zero in
+          // that degenerate fallback layout.
+          const int previous_rays =
+              my_bounds[2][1] > 0
+                  ? redistribution->displacements_yz_ray_y[process] /
+                        my_bounds[2][1]
+                  : 0;
           for (int index_z = 0; index_z < my_bounds[2][1]; index_z++) {
             redistribution->xy_to_proc_ray_y[(index_x - my_bounds[0][0]) *
                                                  my_bounds[1][1] +
                                              index_y] =
-                redistribution->displacements_yz_ray_y[process] /
-                    my_bounds[2][1] +
-                ray_position;
+                previous_rays + ray_position;
           }
           ray_position++;
         }
@@ -759,18 +764,24 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
       recv_total = r;
   }
   const size_t need = send_total > recv_total ? send_total : recv_total;
-  ensure_host_buffer_size((int)need);
+  // Keep valid host buffers even when this rank sends/receives nothing, and
+  // skip zero-sized device transfers.
+  ensure_host_buffer_size((int)(need > 0 ? need : 1));
   double complex *host_send = get_buffer_1();
   double complex *host_recv = get_buffer_2();
   offloadStream_t stream = (offloadStream_t)stream_arg;
-  offloadMemcpyAsyncDtoH(host_send, send_buffer,
-                         send_total * sizeof(double complex), stream);
+  if (send_total > 0) {
+    offloadMemcpyAsyncDtoH(host_send, send_buffer,
+                           send_total * sizeof(double complex), stream);
+  }
   offloadStreamSynchronize(stream);
   cp_mpi_alltoallv_double_complex(host_send, send_counts, send_displacements,
                                   host_recv, recv_counts, recv_displacements,
                                   comm);
-  offloadMemcpyAsyncHtoD(recv_buffer, host_recv,
-                         recv_total * sizeof(double complex), stream);
+  if (recv_total > 0) {
+    offloadMemcpyAsyncHtoD(recv_buffer, host_recv,
+                           recv_total * sizeof(double complex), stream);
+  }
   fft_stop_timer(fft_timer_handle);
 }
 
