@@ -9,8 +9,30 @@
 
 #include "../mpiwrap/cp_mpi.h"
 
+#include <omp.h>
 #include <stdbool.h>
 #include <stddef.h>
+
+/*******************************************************************************
+ * \brief Reentrant OpenMP mutex used to serialize shared backend state.
+ *
+ * The distributed backends and the GPU driver both serialize operations that
+ * touch process-global staging buffers, caches, and communicator collectives.
+ * Helper routines called from a serialized entry point acquire the same lock
+ * again, so the mutex is reentrant per OpenMP thread.
+ ******************************************************************************/
+typedef struct {
+  omp_lock_t lock;
+  omp_lock_t meta;
+  int owner;
+  int depth;
+  bool initialized;
+} fft_gpu_mpi_lock;
+
+void fft_gpu_mpi_lock_init(fft_gpu_mpi_lock *lock);
+void fft_gpu_mpi_lock_acquire(fft_gpu_mpi_lock *lock);
+void fft_gpu_mpi_lock_release(fft_gpu_mpi_lock *lock);
+void fft_gpu_mpi_lock_destroy(fft_gpu_mpi_lock *lock);
 
 /*******************************************************************************
  * \brief Partition n elements over P ranks.
@@ -249,14 +271,17 @@ typedef void (*fft_gpu_mpi_plan_create_fn)(void *entry, void *ctx,
 /*******************************************************************************
  * \brief Look up a plan, creating it collectively-synchronized on a miss.
  *
- * Serialized by an OpenMP critical region.  The cache-miss decision is
- * synchronized across the communicator (the backends' creation sequences
- * contain collectives, so all ranks must agree on whether creation
- * happens): on a global miss every rank calls the create callback --
+ * The caller must hold the backend's operation lock: this function does not
+ * take an OpenMP critical region of its own, so the MPI collectives below are
+ * serialized together with the rest of the backend operation (staging buffer
+ * use and execution) instead of nesting a second lock inside it.  The
+ * cache-miss decision is synchronized across the communicator (the backends'
+ * creation sequences contain collectives, so all ranks must agree on whether
+ * creation happens): on a global miss every rank calls the create callback --
  * missing ranks create their entry, hitting ranks participate with
  * participate_only=true.  On a global hit the cached entry is returned
  * directly.  The callback context is only passed to the match/create calls
- * within the critical region and is never retained by the cache.
+ * and is never retained by the cache.
  * \param cache Plan cache to look up.
  * \param comm Communicator the creation collectives run over.
  * \param create Backend creation callback.

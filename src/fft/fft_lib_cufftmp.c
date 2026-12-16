@@ -21,11 +21,12 @@
  * one.  The difference is bridged by explicitly packing/unpacking the host
  * buffer around each cuFFTMp call.
  *
- * Plan creation is serialized by an internal lock in cufftmp_get_plan();
- * the cache-miss decision is synchronized across the communicator because
- * creation may enter collectives.  Cache entries are keyed by the parent
- * communicator's MPI_Group (handles may be reused after MPI_Comm_free) and
- * own a duplicated communicator so a cached plan outlives the parent.
+ * All distributed operations (plan lookup/creation, shared staging buffer use,
+ * and execution) are serialized by a reentrant per-process OpenMP lock.  The
+ * cache-miss decision is synchronized across the communicator because creation
+ * may enter collectives.  Cache entries are keyed by the parent communicator's
+ * MPI_Group (handles may be reused after MPI_Comm_free) and own a duplicated
+ * communicator so a cached plan outlives the parent.
  */
 
 #include "fft_gpu_mpi.h"
@@ -127,6 +128,9 @@ static const void *cufftmp_dev_map_owner = NULL;
 static int cufftmp_dev_map_number_of_ffts = 0;
 static char *cufftmp_staging_ro = NULL;
 static size_t cufftmp_staging_ro_bytes = 0;
+
+/* Serialize plan-cache access/collectives, staging buffers and executions. */
+static fft_gpu_mpi_lock execute_lock;
 
 /*******************************************************************************
  * \brief Check cuFFT(Mp) return codes.
@@ -408,6 +412,7 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
                                             const cufftmp_type type,
                                             const bool direction,
                                             const cp_mpi_comm_t comm) {
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   const int P = cp_mpi_comm_size(comm);
   const int proc = cp_mpi_comm_rank(comm);
 
@@ -431,6 +436,7 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
    * release. */
   if (e->group != cur_group)
     cufftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
+  fft_gpu_mpi_lock_release(&execute_lock);
   return e;
 }
 
@@ -445,6 +451,9 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
       (rank == 3 && npts_global[2] == 0) || number_of_ffts == 0)
     return;
 
+  /* Hold the operation lock across staging setup, execution, and unpacking:
+   * the staging buffer and plan-cache state are process-global. */
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   cufftmp_plan_entry *e =
       cufftmp_get_plan(rank, npts_global, type, direction, comm);
 
@@ -546,6 +555,7 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
           .to_ro = false});
     }
   }
+  fft_gpu_mpi_lock_release(&execute_lock);
 }
 
 /*******************************************************************************
@@ -577,6 +587,7 @@ int fft_gpu_mpi_init_lib(void) {
   /* cuFFTMp/NVSHMEM require an explicitly selected CUDA device. */
   if (offload_get_chosen_device() >= 0)
     offload_activate_chosen_device();
+  fft_gpu_mpi_lock_init(&execute_lock);
   /* Clear rather than reset in case initialization is repeated: destroy pins
    * any leftover plans/communicators/groups before zeroing the entries. */
   fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
@@ -588,6 +599,7 @@ int fft_gpu_mpi_init_lib(void) {
  * \brief Finalize the distributed GPU FFT backend and release all plans.
  ******************************************************************************/
 void fft_gpu_mpi_finalize_lib(void) {
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
   if (cufftmp_dev_map != NULL)
     cp_assert(cudaFree(cufftmp_dev_map) == cudaSuccess);
@@ -599,6 +611,8 @@ void fft_gpu_mpi_finalize_lib(void) {
   cufftmp_dev_map_number_of_ffts = 0;
   cufftmp_staging_ro = NULL;
   cufftmp_staging_ro_bytes = 0;
+  fft_gpu_mpi_lock_release(&execute_lock);
+  fft_gpu_mpi_lock_destroy(&execute_lock);
   if (nvshmem_finalize_pending && nvshmemx_host_finalize != NULL) {
     /* cuFFTMp itself uses the NULL/NULL form for its own cleanup paths.
      * NVSHMEM ignores the call if initialization has already been finalized. */
@@ -740,6 +754,10 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
     return;
   const cudaStream_t s = (cudaStream_t)stream;
 
+  /* Hold the operation lock until the caller's stream has drained: the
+   * shared staging buffer, index maps, and plan cache must stay stable while
+   * work using them is in flight. */
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   cufftmp_plan_entry *e =
       cufftmp_get_plan(rank, npts_global, type, direction, comm);
   const cufftXtSubFormat consumed_format =
@@ -881,6 +899,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
   }
   cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
   cufftmp_check(cufftXtFree(desc), "cufftXtFree");
+  fft_gpu_mpi_lock_release(&execute_lock);
 }
 
 /*******************************************************************************
@@ -910,6 +929,7 @@ void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
   if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
     return;
   const cudaStream_t s = (cudaStream_t)stream;
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   cufftmp_plan_entry *e =
       cufftmp_get_plan(3, npts_global, CUFFTMP_R2C, true, comm);
   const int nx = npts_global[2];
@@ -950,6 +970,7 @@ void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
   cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtFree(desc), "cufftXtFree");
+  fft_gpu_mpi_lock_release(&execute_lock);
 }
 
 /*******************************************************************************
@@ -962,6 +983,7 @@ void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
   if (npts_global[0] <= 0 || npts_global[1] <= 0 || npts_global[2] <= 0)
     return;
   const cudaStream_t s = (cudaStream_t)stream;
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   cufftmp_plan_entry *e =
       cufftmp_get_plan(3, npts_global, CUFFTMP_C2R, false, comm);
   const int nx = npts_global[2];
@@ -1001,6 +1023,7 @@ void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
   cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
 
   cufftmp_check(cufftXtFree(desc), "cufftXtFree");
+  fft_gpu_mpi_lock_release(&execute_lock);
 }
 
 /*******************************************************************************

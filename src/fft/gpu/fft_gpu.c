@@ -8,6 +8,7 @@
 #include "../../mpiwrap/cp_mpi.h"
 #include "../../offload/offload_runtime.h"
 #include "../fft_gpu_mpi.h"
+#include "../fft_gpu_mpi_common.h"
 #include "../fft_key.h"
 #include "../fft_utils.h"
 
@@ -98,6 +99,11 @@ static offload_fftHandle *plan_handles[FFT_GPU_CACHE_SIZE];
 static int plan_count = 0;
 static int plan_oldest = 0;
 static omp_lock_t plan_lock;
+
+/* Serializes operations that use the process-global driver/io buffers, the
+ * shared stream, and the device index-map cache.  The lock is reentrant so
+ * driver entry points can call one another and buffer helpers. */
+static fft_gpu_mpi_lock driver_lock;
 
 #define GPU_THREAD_ID omp_get_thread_num()
 #define buffer_dev_1 (gpu_data[GPU_THREAD_ID].dev_buffer_1)
@@ -216,6 +222,7 @@ int fft_gpu_init(const bool use_mpi) {
   plan_count = 0;
   plan_oldest = 0;
   omp_init_lock(&plan_lock);
+  fft_gpu_mpi_lock_init(&driver_lock);
   memset(map_cache, 0, sizeof(map_cache));
   map_cache_count = 0;
   map_cache_next = 0;
@@ -243,6 +250,7 @@ void fft_gpu_finalize(void) {
   if (!is_initialized) {
     return;
   }
+  fft_gpu_driver_lock();
   offload_activate_chosen_device();
   /* Drain all queued work before tearing down either backend. */
   offloadStreamSynchronize(gpu_stream);
@@ -302,8 +310,28 @@ void fft_gpu_finalize(void) {
   }
   io_buffer_size = 0;
   is_initialized = false;
+  fft_gpu_driver_unlock();
+  fft_gpu_mpi_lock_destroy(&driver_lock);
 #else
 // Nothing to finalize
+#endif
+}
+
+/*******************************************************************************
+ * \brief Acquire the reentrant lock protecting the global GPU driver state.
+ ******************************************************************************/
+void fft_gpu_driver_lock(void) {
+#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
+  fft_gpu_mpi_lock_acquire(&driver_lock);
+#endif
+}
+
+/*******************************************************************************
+ * \brief Release the reentrant lock protecting the global GPU driver state.
+ ******************************************************************************/
+void fft_gpu_driver_unlock(void) {
+#if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
+  fft_gpu_mpi_lock_release(&driver_lock);
 #endif
 }
 
@@ -355,6 +383,7 @@ static void ensure_memory_sizes(const size_t requested_buffer_size,
  ******************************************************************************/
 void fft_gpu_ensure_buffer_size(const size_t size) {
   cp_assert(is_initialized);
+  fft_gpu_driver_lock();
   if (size > driver_buffer_size) {
     offload_activate_chosen_device();
     /* The driver buffers may still be referenced by queued kernels. */
@@ -370,6 +399,7 @@ void fft_gpu_ensure_buffer_size(const size_t size) {
     offloadMalloc((void **)&driver_buffer_2, bytes);
     driver_buffer_size = size;
   }
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -395,6 +425,7 @@ size_t fft_gpu_get_buffer_size(void) { return driver_buffer_size; }
  ******************************************************************************/
 void fft_gpu_ensure_io_buffer_size(const size_t size) {
   cp_assert(is_initialized);
+  fft_gpu_driver_lock();
   if (size > io_buffer_size) {
     offload_activate_chosen_device();
     /* The IO buffers may be used on streams other than gpu_stream. */
@@ -411,6 +442,7 @@ void fft_gpu_ensure_io_buffer_size(const size_t size) {
     offloadMalloc((void **)&io_buffer_2, bytes);
     io_buffer_size = size;
   }
+  fft_gpu_driver_unlock();
 }
 
 double complex *fft_gpu_get_io_buffer_1(void) { return io_buffer_1; }
@@ -533,6 +565,7 @@ void fft_gpu_map_cache_flush(void) {
   if (!is_initialized) {
     return;
   }
+  fft_gpu_driver_lock();
   offload_activate_chosen_device();
   omp_set_lock(&map_lock);
   /* Maps can be uploaded and consumed on streams other than gpu_stream. */
@@ -550,6 +583,7 @@ void fft_gpu_map_cache_flush(void) {
   map_cache_count = 0;
   map_cache_next = 0;
   omp_unset_lock(&map_lock);
+  fft_gpu_driver_unlock();
 }
 #else
 /*******************************************************************************

@@ -184,6 +184,7 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int (*proc2local_gs)[3][2], cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int fft_timer_handle = fft_timer_start("reg_3d_gpu_b");
 
   (void)sub_comm;
@@ -295,6 +296,7 @@ void fft_register_3d_gpu_blocked(const int npts_global[3],
                               grid_buffer_dev_1, grid_buffer_dev_2);
   }
   fft_stop_timer(fft_timer_handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -308,6 +310,7 @@ void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
                                      int (*proc2local_gs)[3][2],
                                      cp_mpi_comm_t comm,
                                      const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int fft_timer_handle = fft_timer_start("reg_3d_gpu_r2c_b");
 
   (void)sub_comm;
@@ -445,6 +448,7 @@ void fft_register_3d_gpu_r2c_blocked(const int npts_global[3],
                               grid_buffer_dev_1, grid_buffer_dev_2);
   }
   fft_stop_timer(fft_timer_handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -456,6 +460,7 @@ void fft_register_3d_gpu_ray(const int npts_global[3],
                              int (*proc2local_ms)[3][2], int *rays_per_process,
                              cp_mpi_comm_t comm,
                              const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int fft_timer_handle = fft_timer_start("reg_3d_gpu_r");
 
   (void)sub_comm;
@@ -566,6 +571,7 @@ void fft_register_3d_gpu_ray(const int npts_global[3],
                               grid_buffer_dev_2, grid_buffer_dev_1);
   }
   fft_stop_timer(fft_timer_handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -578,6 +584,7 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
                                  int (*proc2local_ms)[3][2],
                                  int *rays_per_process, cp_mpi_comm_t comm,
                                  const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int fft_timer_handle = fft_timer_start("reg_3d_gpu_r2c_r");
 
   (void)sub_comm;
@@ -721,6 +728,7 @@ void fft_register_3d_gpu_r2c_ray(const int npts_global[3],
                               grid_buffer_dev_2, grid_buffer_dev_1);
   }
   fft_stop_timer(fft_timer_handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -818,6 +826,7 @@ void fft_3d_gpu_fw_blocked_device(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream) {
+  fft_gpu_driver_lock();
   int proc_grid[2];
   {
     int periods[2];
@@ -951,6 +960,7 @@ void fft_3d_gpu_fw_blocked_device(
         }
         fft_stop_timer(handle2);
         fft_stop_timer(handle);
+        fft_gpu_driver_unlock();
         return;
       }
 #endif
@@ -1007,6 +1017,7 @@ void fft_3d_gpu_fw_blocked_device(
           }
           fft_stop_timer(handle2);
           fft_stop_timer(handle);
+          fft_gpu_driver_unlock();
           return;
         }
 #endif
@@ -1016,6 +1027,7 @@ void fft_3d_gpu_fw_blocked_device(
     fft_stop_timer(handle2);
     fft_stop_timer(handle);
 
+    fft_gpu_driver_unlock();
     return;
   }
 
@@ -1244,6 +1256,7 @@ void fft_3d_gpu_fw_blocked_device(
 
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -1259,6 +1272,7 @@ void fft_3d_gpu_fw_blocked(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int my_process = cp_mpi_comm_rank(comm);
   const size_t rs_count = (size_t)proc2local_rs[my_process][0][1] *
                           proc2local_rs[my_process][1][1] *
@@ -1286,6 +1300,7 @@ void fft_3d_gpu_fw_blocked(
                            (size_t)gs_count * sizeof(double complex),
                            (offloadStream_t)stream);
   offloadStreamSynchronize((offloadStream_t)stream);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -1301,6 +1316,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream) {
+  fft_gpu_driver_lock();
   int proc_grid[2];
   {
     int periods[2];
@@ -1435,6 +1451,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
         }
         fft_stop_timer(handle2);
         fft_stop_timer(handle);
+        fft_gpu_driver_unlock();
         return;
       }
 #endif
@@ -1442,6 +1459,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
     fft_stop_timer(handle2);
     fft_stop_timer(handle);
 
+    fft_gpu_driver_unlock();
     return;
   }
 
@@ -1708,6 +1726,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
 
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -1725,6 +1744,7 @@ void fft_3d_gpu_fw_r2c_blocked(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int my_process = cp_mpi_comm_rank(comm);
   const size_t rs_count = (size_t)proc2local_rs[my_process][0][1] *
                           proc2local_rs[my_process][1][1] *
@@ -1756,6 +1776,7 @@ void fft_3d_gpu_fw_r2c_blocked(
     offloadMemcpyAsyncDtoH(grid_gs, dev_gs, out_bytes,
                            (offloadStream_t)stream);
   offloadStreamSynchronize((offloadStream_t)stream);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -1768,6 +1789,7 @@ void fft_3d_gpu_bw_blocked_device(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream) {
+  fft_gpu_driver_lock();
   int proc_grid[2];
   {
     int periods[2];
@@ -1893,6 +1915,7 @@ void fft_3d_gpu_bw_blocked_device(
         }
         fft_stop_timer(handle2);
         fft_stop_timer(handle);
+        fft_gpu_driver_unlock();
         return;
       }
 #endif
@@ -1952,6 +1975,7 @@ void fft_3d_gpu_bw_blocked_device(
         }
         fft_stop_timer(handle2);
         fft_stop_timer(handle);
+        fft_gpu_driver_unlock();
         return;
       }
 #endif
@@ -1960,6 +1984,7 @@ void fft_3d_gpu_bw_blocked_device(
     fft_stop_timer(handle2);
     fft_stop_timer(handle);
 
+    fft_gpu_driver_unlock();
     return;
   }
 
@@ -2185,6 +2210,7 @@ void fft_3d_gpu_bw_blocked_device(
 
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -2200,6 +2226,7 @@ void fft_3d_gpu_bw_blocked(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int my_process = cp_mpi_comm_rank(comm);
   const size_t rs_count = (size_t)proc2local_rs[my_process][0][1] *
                           proc2local_rs[my_process][1][1] *
@@ -2227,6 +2254,7 @@ void fft_3d_gpu_bw_blocked(
   if (rs_bytes > 0)
     offloadMemcpyAsyncDtoH(grid_rs, dev_rs, rs_bytes, (offloadStream_t)stream);
   offloadStreamSynchronize((offloadStream_t)stream);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -2241,6 +2269,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream) {
+  fft_gpu_driver_lock();
   int proc_grid[2];
   {
     int periods[2];
@@ -2359,6 +2388,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
         }
         fft_stop_timer(handle2);
         fft_stop_timer(handle);
+        fft_gpu_driver_unlock();
         return;
       }
 #endif
@@ -2366,6 +2396,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
     fft_stop_timer(handle2);
     fft_stop_timer(handle);
 
+    fft_gpu_driver_unlock();
     return;
   }
 
@@ -2581,6 +2612,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
 
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -2765,6 +2797,7 @@ void fft_3d_gpu_bw_c2r_blocked(
     int (*proc2local_gs)[3][2], int (*proc2local_x_gs)[2],
     int (*proc2local_y_gs)[2], fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int my_process = cp_mpi_comm_rank(comm);
   const size_t rs_count = (size_t)proc2local_rs[my_process][0][1] *
                           proc2local_rs[my_process][1][1] *
@@ -2793,6 +2826,7 @@ void fft_3d_gpu_bw_c2r_blocked(
     offloadMemcpyAsyncDtoH(grid_rs, dev_rs, rs_bytes,
                            (offloadStream_t)stream);
   offloadStreamSynchronize((offloadStream_t)stream);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -2807,6 +2841,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
                               fft_redistribution_t *redistribution,
                               cp_mpi_comm_t comm,
                               const cp_mpi_comm_t sub_comm[2], void *stream) {
+  fft_gpu_driver_lock();
   int proc_grid[2];
   int periods[2];
   int my_coord[2];
@@ -2963,6 +2998,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
     fft_stop_timer(handle2);
     fft_stop_timer(handle);
 
+    fft_gpu_driver_unlock();
     return;
   }
 
@@ -3155,6 +3191,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
 
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -3170,6 +3207,7 @@ void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
                        int (*proc2local_x_gs)[2], int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int my_process = cp_mpi_comm_rank(comm);
   const size_t rs_count = (size_t)proc2local_rs[my_process][0][1] *
                           proc2local_rs[my_process][1][1] *
@@ -3194,6 +3232,7 @@ void fft_3d_gpu_fw_ray(const double complex *grid_rs, bool is_complex,
                            (size_t)npts_gs_local * sizeof(double complex),
                            (offloadStream_t)stream);
   offloadStreamSynchronize((offloadStream_t)stream);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -3209,6 +3248,7 @@ void fft_3d_gpu_fw_r2c_ray_device(
     int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
     int *rays_per_process, fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream) {
+  fft_gpu_driver_lock();
 
   int proc_grid[2];
   int periods[2];
@@ -3429,6 +3469,7 @@ void fft_3d_gpu_fw_r2c_ray_device(
     fft_stop_timer(handle2);
     fft_stop_timer(handle);
 
+    fft_gpu_driver_unlock();
     return;
   }
 
@@ -3640,6 +3681,7 @@ void fft_3d_gpu_fw_r2c_ray_device(
 
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -3657,6 +3699,7 @@ void fft_3d_gpu_fw_r2c_ray(
     int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
     int *rays_per_process, fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int my_process = cp_mpi_comm_rank(comm);
   const size_t rs_count = (size_t)proc2local_rs[my_process][0][1] *
                           proc2local_rs[my_process][1][1] *
@@ -3686,6 +3729,7 @@ void fft_3d_gpu_fw_r2c_ray(
          (size_t)number_of_negative_points) * sizeof(double complex),
         (offloadStream_t)stream);
   offloadStreamSynchronize((offloadStream_t)stream);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -3701,6 +3745,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
                               fft_redistribution_t *redistribution,
                               cp_mpi_comm_t comm,
                               const cp_mpi_comm_t sub_comm[2], void *stream) {
+  fft_gpu_driver_lock();
   int proc_grid[2];
   int periods[2];
   int my_coord[2];
@@ -3884,6 +3929,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
     fft_stop_timer(handle2);
     fft_stop_timer(handle);
 
+    fft_gpu_driver_unlock();
     return;
   }
 
@@ -4106,6 +4152,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
 
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -4121,6 +4168,7 @@ void fft_3d_gpu_bw_ray(const double complex *grid_gs, int *index_to_ray,
                        int (*proc2local_x_gs)[2], int *rays_per_process,
                        fft_redistribution_t *redistribution, cp_mpi_comm_t comm,
                        const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int my_process = cp_mpi_comm_rank(comm);
   const size_t rs_count = (size_t)proc2local_rs[my_process][0][1] *
                           proc2local_rs[my_process][1][1] *
@@ -4147,6 +4195,7 @@ void fft_3d_gpu_bw_ray(const double complex *grid_gs, int *index_to_ray,
     offloadMemcpyAsyncDtoH(grid_rs, dev_rs, rs_bytes, (offloadStream_t)stream);
   }
   offloadStreamSynchronize((offloadStream_t)stream);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -4162,6 +4211,7 @@ void fft_3d_gpu_bw_c2r_ray_device(
     int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
     int *rays_per_process, fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2], void *stream) {
+  fft_gpu_driver_lock();
   int proc_grid[2];
   int periods[2];
   int my_coord[2];
@@ -4388,6 +4438,7 @@ void fft_3d_gpu_bw_c2r_ray_device(
     fft_stop_timer(handle2);
     fft_stop_timer(handle);
 
+    fft_gpu_driver_unlock();
     return;
   }
 
@@ -4603,6 +4654,7 @@ void fft_3d_gpu_bw_c2r_ray_device(
 
   fft_stop_timer(handle2);
   fft_stop_timer(handle);
+  fft_gpu_driver_unlock();
 }
 
 /*******************************************************************************
@@ -4620,6 +4672,7 @@ void fft_3d_gpu_bw_c2r_ray(
     int (*proc2local_ms)[3][2], int (*proc2local_x_gs)[2],
     int *rays_per_process, fft_redistribution_t *redistribution,
     cp_mpi_comm_t comm, const cp_mpi_comm_t sub_comm[2]) {
+  fft_gpu_driver_lock();
   const int my_process = cp_mpi_comm_rank(comm);
   const size_t rs_count = (size_t)proc2local_rs[my_process][0][1] *
                           proc2local_rs[my_process][1][1] *
@@ -4649,6 +4702,7 @@ void fft_3d_gpu_bw_c2r_ray(
     offloadMemcpyAsyncDtoH(grid_rs, dev_rs, (size_t)rs_count * sizeof(double),
                            (offloadStream_t)stream);
   offloadStreamSynchronize((offloadStream_t)stream);
+  fft_gpu_driver_unlock();
 }
 
 #else // !(__OFFLOAD && !__NO_OFFLOAD_FFT)

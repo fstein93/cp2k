@@ -23,6 +23,68 @@
 #include <string.h>
 
 /*******************************************************************************
+ * \brief Initialize a reentrant OpenMP lock.
+ ******************************************************************************/
+void fft_gpu_mpi_lock_init(fft_gpu_mpi_lock *lock) {
+  if (lock->initialized)
+    return;
+  omp_init_lock(&lock->lock);
+  omp_init_lock(&lock->meta);
+  lock->owner = -1;
+  lock->depth = 0;
+  lock->initialized = true;
+}
+
+/*******************************************************************************
+ * \brief Acquire a reentrant OpenMP lock.
+ ******************************************************************************/
+void fft_gpu_mpi_lock_acquire(fft_gpu_mpi_lock *lock) {
+  cp_assert(lock->initialized);
+  const int tid = omp_get_thread_num();
+  omp_set_lock(&lock->meta);
+  if (lock->owner == tid) {
+    lock->depth++;
+    omp_unset_lock(&lock->meta);
+    return;
+  }
+  omp_unset_lock(&lock->meta);
+  omp_set_lock(&lock->lock);
+  omp_set_lock(&lock->meta);
+  lock->owner = tid;
+  lock->depth = 1;
+  omp_unset_lock(&lock->meta);
+}
+
+/*******************************************************************************
+ * \brief Release a reentrant OpenMP lock.
+ ******************************************************************************/
+void fft_gpu_mpi_lock_release(fft_gpu_mpi_lock *lock) {
+  cp_assert(lock->initialized);
+  const int tid = omp_get_thread_num();
+  omp_set_lock(&lock->meta);
+  cp_assert(lock->owner == tid && lock->depth > 0);
+  lock->depth--;
+  const bool last = (lock->depth == 0);
+  if (last)
+    lock->owner = -1;
+  omp_unset_lock(&lock->meta);
+  if (last)
+    omp_unset_lock(&lock->lock);
+}
+
+/*******************************************************************************
+ * \brief Destroy a reentrant OpenMP lock.  It must be unlocked.
+ ******************************************************************************/
+void fft_gpu_mpi_lock_destroy(fft_gpu_mpi_lock *lock) {
+  if (!lock->initialized)
+    return;
+  cp_assert(lock->owner == -1 && lock->depth == 0);
+  omp_destroy_lock(&lock->lock);
+  omp_destroy_lock(&lock->meta);
+  lock->initialized = false;
+}
+
+/*******************************************************************************
  * \brief Partition n elements over P ranks.
  ******************************************************************************/
 void fft_gpu_mpi_block_dist(const int n, const int P, const int proc,
@@ -340,22 +402,19 @@ void *fft_gpu_mpi_get_or_create_plan(fft_gpu_mpi_plan_cache *cache,
                                      const cp_mpi_comm_t comm,
                                      fft_gpu_mpi_plan_create_fn create,
                                      void *ctx) {
-  void *result = NULL;
-#pragma omp critical(fft_gpu_mpi_plan_cache)
-  {
-    const bool local_hit = fft_gpu_mpi_plan_cache_probe(cache, ctx);
-    int global_miss = local_hit ? 0 : 1;
-    cp_mpi_max_int(&global_miss, 1, comm);
-    void *entry = fft_gpu_mpi_plan_cache_lookup(cache, ctx);
-    if (local_hit) {
-      if (global_miss)
-        create(entry, ctx, true);
-    } else {
-      create(entry, ctx, false);
-    }
-    result = entry;
+  /* The caller holds the backend operation lock, which serializes the cache
+   * and these collectives together with all executions in this process. */
+  const bool local_hit = fft_gpu_mpi_plan_cache_probe(cache, ctx);
+  int global_miss = local_hit ? 0 : 1;
+  cp_mpi_max_int(&global_miss, 1, comm);
+  void *entry = fft_gpu_mpi_plan_cache_lookup(cache, ctx);
+  if (local_hit) {
+    if (global_miss)
+      create(entry, ctx, true);
+  } else {
+    create(entry, ctx, false);
   }
-  return result;
+  return entry;
 }
 
 void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache,

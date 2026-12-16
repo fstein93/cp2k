@@ -24,9 +24,10 @@
  * lengths and brick boxes are built: rocFFT dimension 0 is CP2K's fastest
  * (last) axis.
  *
- * Plan creation is serialized by an internal lock in rocfftmp_get_plan();
- * the cache-miss decision is synchronized across the communicator because
- * creation contains collectives (MPI_Comm_split/MPI_Comm_dup).
+ * All distributed operations (plan lookup/creation, shared staging buffer use,
+ * and execution) are serialized by a reentrant per-process OpenMP lock.  The
+ * cache-miss decision is synchronized across the communicator because creation
+ * contains collectives (MPI_Comm_split/MPI_Comm_dup).
  */
 
 #include "fft_gpu_mpi.h"
@@ -399,6 +400,9 @@ static size_t rocfftmp_staging_dev_out_bytes = 0;
 static char *rocfftmp_staging_ro = NULL;
 static size_t rocfftmp_staging_ro_bytes = 0;
 
+/* Serialize plan-cache access/collectives, staging buffers and executions. */
+static fft_gpu_mpi_lock execute_lock;
+
 static void *rocfftmp_ensure_staging_dev(void **shared, size_t *shared_bytes,
                                          const size_t bytes) {
   if (*shared_bytes >= bytes)
@@ -590,6 +594,7 @@ static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
                                               const rocfftmp_type type,
                                               const bool direction,
                                               const cp_mpi_comm_t comm) {
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   const int P = cp_mpi_comm_size(comm);
   const int proc = cp_mpi_comm_rank(comm);
   const int P_eff = rocfftmp_effective_ranks(rank, npts_global, type, P);
@@ -618,6 +623,7 @@ static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
    * release. */
   if (e->group != cur_group)
     rocfftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
+  fft_gpu_mpi_lock_release(&execute_lock);
   return e;
 }
 
@@ -633,10 +639,15 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
       (rank == 3 && npts_global[2] == 0) || number_of_ffts == 0)
     return;
 
+  /* Hold the operation lock across staging setup, execution, and unpacking:
+   * the staging buffers and plan-cache state are process-global. */
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   rocfftmp_plan_entry *e =
       rocfftmp_get_plan(rank, npts_global, type, direction, comm);
-  if (!e->active)
+  if (!e->active) {
+    fft_gpu_mpi_lock_release(&execute_lock);
     return; /* idle rank: owns no data in this transform */
+  }
 
   const size_t consumed_esize =
       (type == ROCFFTMP_R2C) ? sizeof(double) : sizeof(double complex);
@@ -745,6 +756,7 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
           .to_ro = false});
     }
   }
+  fft_gpu_mpi_lock_release(&execute_lock);
 }
 
 /*******************************************************************************
@@ -779,6 +791,7 @@ int fft_gpu_mpi_init_lib(void) {
   if (offload_get_chosen_device() >= 0)
     offload_activate_chosen_device();
   rocfftmp_check(rocfft_setup(), "rocfft_setup");
+  fft_gpu_mpi_lock_init(&execute_lock);
   /* Clear rather than reset in case initialization is repeated: destroy pins
    * any leftover plans/communicators/groups before zeroing the entries. */
   fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
@@ -789,6 +802,7 @@ int fft_gpu_mpi_init_lib(void) {
  * \brief Finalize the rocFFT distributed FFT backend and release all plans.
  ******************************************************************************/
 void fft_gpu_mpi_finalize_lib(void) {
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
   /* Make sure no stream is still using the shared staging buffers. */
   rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
@@ -806,6 +820,8 @@ void fft_gpu_mpi_finalize_lib(void) {
   rocfftmp_staging_dev_out_bytes = 0;
   rocfftmp_staging_ro = NULL;
   rocfftmp_staging_ro_bytes = 0;
+  fft_gpu_mpi_lock_release(&execute_lock);
+  fft_gpu_mpi_lock_destroy(&execute_lock);
   rocfft_cleanup();
 }
 
@@ -1109,10 +1125,16 @@ rocfftmp_execute_device(const int rank, const int npts_global[3],
       (rank == 3 && npts_global[2] == 0) || number_of_ffts == 0)
     return;
 
+  /* Hold the operation lock until the caller's stream has drained: the
+   * shared staging buffers and cached device maps must not be reused while
+   * any kernel of this transform is still in flight. */
+  fft_gpu_mpi_lock_acquire(&execute_lock);
   rocfftmp_plan_entry *e =
       rocfftmp_get_plan(rank, npts_global, type, direction, comm);
-  if (!e->active)
+  if (!e->active) {
+    fft_gpu_mpi_lock_release(&execute_lock);
     return; /* idle rank: owns no data in this transform */
+  }
   const hipStream_t s = (hipStream_t)stream;
 
   const int consumed_ed = (type == ROCFFTMP_R2C) ? 1 : 2;
@@ -1181,6 +1203,9 @@ rocfftmp_execute_device(const int rank, const int npts_global[3],
                                   produced_direct, produced_ed, dev_map_out,
                                   out_elems, b, dev_out, s);
   }
+  rocfftmp_check_hip(hipStreamSynchronize(s),
+                     "hipStreamSynchronize (execute)");
+  fft_gpu_mpi_lock_release(&execute_lock);
 }
 
 /*******************************************************************************

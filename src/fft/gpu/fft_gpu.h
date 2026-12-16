@@ -77,6 +77,9 @@ double complex *fft_gpu_get_io_buffer_2(void);
 /*******************************************************************************
  * \brief Returns a device buffer holding a copy of the given host-side index
  *        map, uploading it only if it is not already cached.
+ *
+ * The caller must hold fft_gpu_driver_lock() across the use of the returned
+ * pointer so that concurrent map-cache eviction or flushing cannot free it.
  * \author Frederick Stein
  ******************************************************************************/
 int *fft_gpu_get_device_map(const int *host_idx, const size_t n, void *stream);
@@ -86,6 +89,15 @@ int *fft_gpu_get_device_map(const int *host_idx, const size_t n, void *stream);
  * \author Frederick Stein
  ******************************************************************************/
 void fft_gpu_map_cache_flush(void);
+
+/*******************************************************************************
+ * \brief Serialize access to the process-global GPU driver buffers, stream,
+ *        map cache, and cached device plans.  The lock is reentrant per OpenMP
+ *        thread; callers using the buffer/map getters must hold it for the
+ *        entire operation.
+ ******************************************************************************/
+void fft_gpu_driver_lock(void);
+void fft_gpu_driver_unlock(void);
 
 /*******************************************************************************
  * \brief Get the GPU stream used by the FFT backend on the current thread.
