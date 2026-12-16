@@ -244,6 +244,9 @@ void fft_gpu_finalize(void) {
     return;
   }
   offload_activate_chosen_device();
+  /* Drain all queued work before tearing down either backend. */
+  offloadStreamSynchronize(gpu_stream);
+  offloadDeviceSynchronize();
 #if __FFT_GPU_MPI_BACKEND && defined(__parallel)
   if (gpu_mpi_initialized) {
     fft_gpu_mpi_finalize_lib();
@@ -258,8 +261,6 @@ void fft_gpu_finalize(void) {
     }
   }
   plan_count = 0;
-  offloadStreamSynchronize(gpu_stream);
-  offloadDeviceSynchronize();
   for (int i = 0; i < map_cache_count; i++) {
     if (map_cache[i].dev_ptr != NULL) {
       offloadFree(map_cache[i].dev_ptr);
@@ -317,6 +318,12 @@ static void ensure_memory_sizes(const size_t requested_buffer_size,
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   cp_assert(is_initialized);
   ensure_thread_data();
+  if (requested_buffer_size > allocated_buffer_size ||
+      requested_map_size > allocated_map_size) {
+    /* Make sure no previously enqueued work still references the buffers
+     * before they are freed and replaced. */
+    offloadDeviceSynchronize();
+  }
   if (requested_buffer_size > allocated_buffer_size) {
     offloadFree(buffer_dev_1);
     offloadFree(buffer_dev_2);
@@ -350,6 +357,8 @@ void fft_gpu_ensure_buffer_size(const size_t size) {
   cp_assert(is_initialized);
   if (size > driver_buffer_size) {
     offload_activate_chosen_device();
+    /* The driver buffers may still be referenced by queued kernels. */
+    offloadDeviceSynchronize();
     if (driver_buffer_1 != NULL) {
       offloadFree(driver_buffer_1);
     }
@@ -388,8 +397,10 @@ void fft_gpu_ensure_io_buffer_size(const size_t size) {
   cp_assert(is_initialized);
   if (size > io_buffer_size) {
     offload_activate_chosen_device();
+    /* The IO buffers may be used on streams other than gpu_stream. */
+    if (io_buffer_1 != NULL || io_buffer_2 != NULL)
+      offloadDeviceSynchronize();
     if (io_buffer_1 != NULL) {
-      offloadStreamSynchronize(gpu_stream);
       offloadFree(io_buffer_1);
     }
     if (io_buffer_2 != NULL) {
@@ -653,6 +664,9 @@ static void add_plan_to_cache(const fft_key_t key, offload_fftHandle *plan) {
   } else {
     slot = plan_oldest;
     plan_oldest = (plan_oldest + 1) % FFT_GPU_CACHE_SIZE;
+    /* Executions release plan_lock before their GPU work completes, so drain
+     * the device before destroying an evicted plan. */
+    offloadDeviceSynchronize();
     offload_fftDestroy(*plan_handles[slot]);
     free(plan_handles[slot]);
     plan_handles[slot] = NULL;

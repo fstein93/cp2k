@@ -200,19 +200,6 @@ static void rocfftmp_check_mpi(const int result, const char *what) {
 }
 
 /*******************************************************************************
- * \brief Grow a cached device buffer to at least the given size in bytes.
- ******************************************************************************/
-static void rocfftmp_ensure_buffer(void **buffer, size_t *buffer_bytes,
-                                   const size_t bytes) {
-  if (*buffer_bytes >= bytes)
-    return;
-  if (*buffer != NULL)
-    hipFree(*buffer);
-  rocfftmp_check_hip(hipMalloc(buffer, bytes), "hipMalloc");
-  *buffer_bytes = bytes;
-}
-
-/*******************************************************************************
  * \brief Fill the layout of the transposed pencil decomposition.
  ******************************************************************************/
 static void rocfftmp_compute_layout(const int proc, const int P,
@@ -325,9 +312,8 @@ static void rocfftmp_compute_layout(const int proc, const int P,
 /*******************************************************************************
  * \brief Release the resources owned by a plan cache entry.
  ******************************************************************************/
-static void rocfftmp_free_entry(void *entry, void *ctx) {
+static void rocfftmp_free_entry(void *entry) {
   rocfftmp_plan_entry *e = (rocfftmp_plan_entry *)entry;
-  (void)ctx;
   if (!e->used)
     return;
   /* Executions are stream-ordered and may still be running when a plan is
@@ -793,7 +779,9 @@ int fft_gpu_mpi_init_lib(void) {
   if (offload_get_chosen_device() >= 0)
     offload_activate_chosen_device();
   rocfftmp_check(rocfft_setup(), "rocfft_setup");
-  fft_gpu_mpi_plan_cache_reset(&plan_cache_obj);
+  /* Clear rather than reset in case initialization is repeated: destroy pins
+   * any leftover plans/communicators/groups before zeroing the entries. */
+  fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
   return 0;
 }
 

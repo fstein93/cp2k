@@ -237,9 +237,8 @@ static void cufftmp_compute_layout(const int proc, const int P,
 /*******************************************************************************
  * \brief Release the resources owned by a plan cache entry.
  ******************************************************************************/
-static void cufftmp_free_entry(void *entry, void *ctx) {
+static void cufftmp_free_entry(void *entry) {
   cufftmp_plan_entry *e = (cufftmp_plan_entry *)entry;
-  (void)ctx;
   if (!e->used)
     return;
   /* The shared 2D index maps are only valid for the entry recorded as their
@@ -578,7 +577,9 @@ int fft_gpu_mpi_init_lib(void) {
   /* cuFFTMp/NVSHMEM require an explicitly selected CUDA device. */
   if (offload_get_chosen_device() >= 0)
     offload_activate_chosen_device();
-  fft_gpu_mpi_plan_cache_reset(&plan_cache_obj);
+  /* Clear rather than reset in case initialization is repeated: destroy pins
+   * any leftover plans/communicators/groups before zeroing the entries. */
+  fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
   nvshmem_finalize_pending = true;
   return 0;
 }

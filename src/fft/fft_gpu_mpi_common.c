@@ -18,6 +18,7 @@
 
 #include "../base/cp_assert.h"
 #include "../offload/offload_library.h"
+#include "../offload/offload_runtime.h"
 
 #include <string.h>
 
@@ -305,8 +306,11 @@ void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
                                     const size_t bytes) {
   if (*buffer_bytes >= bytes)
     return;
-  if (*buffer != NULL)
+  if (*buffer != NULL) {
+    /* Outstanding device copies may still reference the pinned host buffer. */
+    offloadDeviceSynchronize();
     offload_host_free(*buffer);
+  }
   void *pinned = NULL;
   if (offload_get_chosen_device() >= 0)
     offload_activate_chosen_device();
@@ -319,13 +323,13 @@ void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
 /*******************************************************************************
  * \brief Look up a plan cache entry, evicting the oldest entry on a miss.
  ******************************************************************************/
-bool fft_gpu_mpi_plan_cache_probe(fft_gpu_mpi_plan_cache *cache) {
-  if (cache->last != NULL && cache->matches(cache->last, cache->ctx)) {
+bool fft_gpu_mpi_plan_cache_probe(fft_gpu_mpi_plan_cache *cache, void *ctx) {
+  if (cache->last != NULL && cache->matches(cache->last, ctx)) {
     return true;
   }
   for (int i = 0; i < cache->capacity; i++) {
     const void *entry = cache->entries + (size_t)i * cache->entry_size;
-    if (cache->matches(entry, cache->ctx)) {
+    if (cache->matches(entry, ctx)) {
       return true;
     }
   }
@@ -339,11 +343,10 @@ void *fft_gpu_mpi_get_or_create_plan(fft_gpu_mpi_plan_cache *cache,
   void *result = NULL;
 #pragma omp critical(fft_gpu_mpi_plan_cache)
   {
-    cache->ctx = ctx;
-    const bool local_hit = fft_gpu_mpi_plan_cache_probe(cache);
+    const bool local_hit = fft_gpu_mpi_plan_cache_probe(cache, ctx);
     int global_miss = local_hit ? 0 : 1;
     cp_mpi_max_int(&global_miss, 1, comm);
-    void *entry = fft_gpu_mpi_plan_cache_lookup(cache);
+    void *entry = fft_gpu_mpi_plan_cache_lookup(cache, ctx);
     if (local_hit) {
       if (global_miss)
         create(entry, ctx, true);
@@ -355,20 +358,21 @@ void *fft_gpu_mpi_get_or_create_plan(fft_gpu_mpi_plan_cache *cache,
   return result;
 }
 
-void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache) {
-  if (cache->last != NULL && cache->matches(cache->last, cache->ctx)) {
+void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache,
+                                    void *ctx) {
+  if (cache->last != NULL && cache->matches(cache->last, ctx)) {
     return cache->last;
   }
   for (int i = 0; i < cache->capacity; i++) {
     void *entry = cache->entries + (size_t)i * cache->entry_size;
-    if (cache->matches(entry, cache->ctx)) {
+    if (cache->matches(entry, ctx)) {
       cache->last = entry;
       return entry;
     }
   }
   void *victim = cache->entries + (size_t)cache->oldest * cache->entry_size;
   cache->oldest = (cache->oldest + 1) % cache->capacity;
-  cache->destroy(victim, cache->ctx);
+  cache->destroy(victim);
   memset(victim, 0, cache->entry_size);
   cache->last = victim;
   return victim;
@@ -389,7 +393,7 @@ void fft_gpu_mpi_plan_cache_reset(fft_gpu_mpi_plan_cache *cache) {
 void fft_gpu_mpi_plan_cache_clear(fft_gpu_mpi_plan_cache *cache) {
   for (int i = 0; i < cache->capacity; i++) {
     void *entry = cache->entries + (size_t)i * cache->entry_size;
-    cache->destroy(entry, cache->ctx);
+    cache->destroy(entry);
   }
   fft_gpu_mpi_plan_cache_reset(cache);
 }

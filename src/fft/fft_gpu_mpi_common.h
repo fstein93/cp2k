@@ -172,11 +172,11 @@ typedef bool (*fft_gpu_mpi_plan_match_fn)(const void *entry, void *ctx);
  *
  * Called with entries that are not in use as well, so implementations must
  * return immediately for unused entries.  The common cache memsets the
- * entry after the callback returns.
+ * entry after the callback returns.  The callback receives no lookup context
+ * because it may be invoked when no lookup is active (e.g. during finalize).
  * \param entry Cache entry (backend-owned type, cast by the callback).
- * \param ctx Lookup context (may be ignored by the callback).
  ******************************************************************************/
-typedef void (*fft_gpu_mpi_plan_destroy_fn)(void *entry, void *ctx);
+typedef void (*fft_gpu_mpi_plan_destroy_fn)(void *entry);
 
 /*******************************************************************************
  * \brief Round-robin plan cache shared by the distributed GPU FFT backends.
@@ -184,9 +184,9 @@ typedef void (*fft_gpu_mpi_plan_destroy_fn)(void *entry, void *ctx);
  * The entry array and entry type are owned by the backend; this struct only
  * carries the cache state (round-robin victim index and most-recently-used
  * entry for the fast path) plus the backend's match/destroy callbacks.
- * Lookup contexts are passed through `ctx`, whose lifetime must cover the
- * lookup call.  Backend match callbacks must return false for unused
- * entries.
+ * Lookup contexts are passed explicitly to the lookup/probe calls, whose
+ * lifetime only needs to cover that call.  Backend match callbacks must
+ * return false for unused entries.
  ******************************************************************************/
 typedef struct {
   char *entries;
@@ -196,7 +196,6 @@ typedef struct {
   void *last;
   fft_gpu_mpi_plan_match_fn matches;
   fft_gpu_mpi_plan_destroy_fn destroy;
-  void *ctx;
 } fft_gpu_mpi_plan_cache;
 
 /*******************************************************************************
@@ -206,9 +205,10 @@ typedef struct {
  * is returned.  On a miss the round-robin victim is destroyed and cleared
  * and returned with its `used` flag cleared for the caller to initialise.
  * \param cache Plan cache to look up.
+ * \param ctx Lookup context; only used during this call.
  * \return The matching or freshly cleared entry.
  ******************************************************************************/
-void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache);
+void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache, void *ctx);
 
 /*******************************************************************************
  * \brief Whether the cache already holds an entry matching the context.
@@ -217,9 +217,10 @@ void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache);
  * backends can synchronize the cache-miss decision across ranks before any
  * eviction or collective plan creation takes place.
  * \param cache Plan cache to probe.
+ * \param ctx Lookup context; only used during this call.
  * \return True if a matching entry is cached.
  ******************************************************************************/
-bool fft_gpu_mpi_plan_cache_probe(fft_gpu_mpi_plan_cache *cache);
+bool fft_gpu_mpi_plan_cache_probe(fft_gpu_mpi_plan_cache *cache, void *ctx);
 
 /*******************************************************************************
  * \brief Reset a plan cache without releasing its entries.
@@ -254,8 +255,8 @@ typedef void (*fft_gpu_mpi_plan_create_fn)(void *entry, void *ctx,
  * happens): on a global miss every rank calls the create callback --
  * missing ranks create their entry, hitting ranks participate with
  * participate_only=true.  On a global hit the cached entry is returned
- * directly.  The callback context is installed in `cache->ctx` inside the
- * critical region, so concurrent lookups cannot race on it.
+ * directly.  The callback context is only passed to the match/create calls
+ * within the critical region and is never retained by the cache.
  * \param cache Plan cache to look up.
  * \param comm Communicator the creation collectives run over.
  * \param create Backend creation callback.
