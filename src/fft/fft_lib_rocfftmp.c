@@ -171,41 +171,65 @@ static int rocfftmp_effective_ranks(const int rank, const int npts_global[3],
 }
 
 /*******************************************************************************
+ * \brief Report a rocFFT error without aborting; returns true on success.
+ ******************************************************************************/
+static bool rocfftmp_report(const rocfft_status result, const char *what) {
+  if (result == rocfft_status_success)
+    return true;
+  fprintf(stderr, "rocFFT error %d in %s\n", (int)result, what);
+  fflush(stderr);
+  fft_log_printf("rocFFT error %d in %s\n", (int)result, what);
+  return false;
+}
+
+/*******************************************************************************
+ * \brief Report a HIP error without aborting; returns true on success.
+ ******************************************************************************/
+static bool rocfftmp_report_hip(const hipError_t result, const char *what) {
+  if (result == hipSuccess)
+    return true;
+  fprintf(stderr, "HIP error %d (%s) in %s\n", (int)result,
+          hipGetErrorString(result), what);
+  fflush(stderr);
+  fft_log_printf("HIP error %d (%s) in %s\n", (int)result,
+                 hipGetErrorString(result), what);
+  return false;
+}
+
+/*******************************************************************************
+ * \brief Report an MPI error without aborting; returns true on success.
+ ******************************************************************************/
+static bool rocfftmp_report_mpi(const int result, const char *what) {
+  if (result == MPI_SUCCESS)
+    return true;
+  fprintf(stderr, "MPI error %d in %s\n", result, what);
+  fflush(stderr);
+  fft_log_printf("MPI error %d in %s\n", result, what);
+  return false;
+}
+
+/*******************************************************************************
  * \brief Check rocFFT return codes.
  ******************************************************************************/
 static void rocfftmp_check(const rocfft_status result, const char *what) {
-  if (result != rocfft_status_success) {
-    fprintf(stderr, "rocFFT error %d in %s\n", (int)result, what);
-    fflush(stderr);
-    fft_log_printf("rocFFT error %d in %s\n", (int)result, what);
+  if (!rocfftmp_report(result, what))
     cp_assert(0 && "rocFFT call failed.");
-  }
 }
 
 /*******************************************************************************
  * \brief Check HIP return codes.
  ******************************************************************************/
 static void rocfftmp_check_hip(const hipError_t result, const char *what) {
-  if (result != hipSuccess) {
-    fprintf(stderr, "HIP error %d (%s) in %s\n", (int)result,
-            hipGetErrorString(result), what);
-    fflush(stderr);
-    fft_log_printf("HIP error %d (%s) in %s\n", (int)result,
-                   hipGetErrorString(result), what);
+  if (!rocfftmp_report_hip(result, what))
     cp_assert(0 && "HIP call failed.");
-  }
 }
 
 /*******************************************************************************
  * \brief Check MPI return codes.
  ******************************************************************************/
 static void rocfftmp_check_mpi(const int result, const char *what) {
-  if (result != MPI_SUCCESS) {
-    fprintf(stderr, "MPI error %d in %s\n", result, what);
-    fflush(stderr);
-    fft_log_printf("MPI error %d in %s\n", result, what);
+  if (!rocfftmp_report_mpi(result, what))
     cp_assert(0 && "MPI call failed.");
-  }
 }
 
 /*******************************************************************************
@@ -325,26 +349,36 @@ static void rocfftmp_free_entry(void *entry) {
   rocfftmp_plan_entry *e = (rocfftmp_plan_entry *)entry;
   if (!e->used)
     return;
-  /* Executions are stream-ordered and may still be running when a plan is
-   * evicted or the backend is finalized. */
-  rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
-  if (e->exec_info != NULL)
-    rocfft_execution_info_destroy(e->exec_info);
-  if (e->plan != NULL)
-    rocfft_plan_destroy(e->plan);
+  /* Plan eviction/cleanup always runs under execute_lock, and every execution
+   * drains its stream before releasing that lock, so no transform can still
+   * reference this plan.  Keep unwinding all remaining resources even if one
+   * cleanup call fails, then report the failure once. */
+  bool ok = true;
+  if (e->exec_info != NULL &&
+      !rocfftmp_report(rocfft_execution_info_destroy(e->exec_info),
+                       "rocfft_execution_info_destroy"))
+    ok = false;
+  if (e->plan != NULL &&
+      !rocfftmp_report(rocfft_plan_destroy(e->plan), "rocfft_plan_destroy"))
+    ok = false;
   if (e->comm != cp_mpi_get_comm_null())
     cp_mpi_comm_free(&e->comm);
-  rocfftmp_check_mpi(MPI_Group_free(&e->group), "MPI_Group_free");
+  if (!rocfftmp_report_mpi(MPI_Group_free(&e->group), "MPI_Group_free"))
+    ok = false;
   if (!e->uses_shared_staging) {
     if (e->ro != NULL)
       offload_host_free(e->ro);
-    if (e->dev_in != NULL)
-      hipFree(e->dev_in);
-    if (e->dev_out != NULL)
-      hipFree(e->dev_out);
+    if (e->dev_in != NULL &&
+        !rocfftmp_report_hip(hipFree(e->dev_in), "hipFree (dev_in)"))
+      ok = false;
+    if (e->dev_out != NULL &&
+        !rocfftmp_report_hip(hipFree(e->dev_out), "hipFree (dev_out)"))
+      ok = false;
   }
-  if (e->dev_map != NULL)
-    hipFree(e->dev_map);
+  if (e->dev_map != NULL &&
+      !rocfftmp_report_hip(hipFree(e->dev_map), "hipFree (dev_map)"))
+    ok = false;
+  cp_assert(ok && "rocFFTMp plan destruction failed.");
 }
 
 /*******************************************************************************
@@ -408,6 +442,11 @@ static size_t rocfftmp_staging_dev_out_bytes = 0;
 static char *rocfftmp_staging_ro = NULL;
 static size_t rocfftmp_staging_ro_bytes = 0;
 
+/* Dedicated non-blocking stream for the host-buffer interface.  Using an
+ * explicit stream avoids implicit synchronization with the legacy default
+ * stream; the plan's execution info is bound to it in rocfftmp_execute(). */
+static hipStream_t rocfftmp_host_stream = NULL;
+
 /* Serialize plan-cache access/collectives, staging buffers and executions. */
 static fft_gpu_mpi_lock execute_lock;
 
@@ -415,8 +454,8 @@ static void *rocfftmp_ensure_staging_dev(void **shared, size_t *shared_bytes,
                                          const size_t bytes) {
   if (*shared_bytes >= bytes)
     return *shared;
-  /* No execution may be in flight on the old buffer when it is freed. */
-  rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
+  /* All executions drain their stream before releasing execute_lock, so no
+   * transform can still reference the old staging buffer here. */
   if (*shared != NULL) {
     rocfftmp_check_hip(hipFree(*shared), "hipFree (staging buffer)");
     *shared = NULL;
@@ -435,16 +474,22 @@ static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
     /* A peer missed and is entering the creation collectives; take part in
      * them here (discarding the duplicated communicator) so the collective
      * matching cannot diverge between ranks. */
+    bool ok = true;
     cp_mpi_comm_t dummy_comm = cp_mpi_get_comm_null();
-    if (ctx->P_eff < ctx->P)
-      rocfftmp_check_mpi(MPI_Comm_split(ctx->comm,
-                                        ctx->active ? 0 : MPI_UNDEFINED,
-                                        ctx->proc, &dummy_comm),
-                         "MPI_Comm_split");
-    else
-      rocfftmp_check_mpi(MPI_Comm_dup(ctx->comm, &dummy_comm), "MPI_Comm_dup");
+    if (ctx->P_eff < ctx->P) {
+      if (!rocfftmp_report_mpi(
+              MPI_Comm_split(ctx->comm, ctx->active ? 0 : MPI_UNDEFINED,
+                             ctx->proc, &dummy_comm),
+              "MPI_Comm_split"))
+        ok = false;
+    } else {
+      if (!rocfftmp_report_mpi(MPI_Comm_dup(ctx->comm, &dummy_comm),
+                               "MPI_Comm_dup"))
+        ok = false;
+    }
     if (dummy_comm != cp_mpi_get_comm_null())
       cp_mpi_comm_free(&dummy_comm);
+    cp_assert(ok && "rocFFTMp collective participation failed.");
     return;
   }
   const int rank = ctx->rank;
@@ -467,6 +512,11 @@ static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
    * communicator. */
   e->group = ctx->group;
 
+  bool ok = true;
+  rocfft_plan_description desc = NULL;
+  rocfft_field infield = NULL, outfield = NULL;
+  rocfft_brick inbrick = NULL, outbrick = NULL;
+
   /* The plan must outlive the parent communicator, which the caller may free
    * and whose handle may then be reused, so it always gets its own
    * communicator.  When some ranks would own an empty pencil, reduce it to the
@@ -475,13 +525,18 @@ static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
    * cache-miss order, and idle ranks receive a null communicator.  Otherwise
    * the parent communicator is duplicated by all ranks. */
   cp_mpi_comm_t plan_comm = cp_mpi_get_comm_null();
-  if (P_eff < P)
-    rocfftmp_check_mpi(
-        MPI_Comm_split(comm, active ? 0 : MPI_UNDEFINED, proc, &plan_comm),
-        "MPI_Comm_split");
-  else
-    rocfftmp_check_mpi(MPI_Comm_dup(comm, &plan_comm), "MPI_Comm_dup");
+  if (P_eff < P) {
+    if (!rocfftmp_report_mpi(
+            MPI_Comm_split(comm, active ? 0 : MPI_UNDEFINED, proc, &plan_comm),
+            "MPI_Comm_split"))
+      ok = false;
+  } else {
+    if (!rocfftmp_report_mpi(MPI_Comm_dup(comm, &plan_comm), "MPI_Comm_dup"))
+      ok = false;
+  }
   e->comm = plan_comm;
+  if (!ok)
+    goto create_cleanup;
 
   /* Idle ranks own no data in at least one distributed dimension.  They keep
    * the placeholder entry so that future lookups stay in lockstep, but they
@@ -512,12 +567,18 @@ static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
     lengths[1] = (size_t)npts_global[0];
   }
 
-  rocfft_plan_description desc = NULL;
-  rocfftmp_check(rocfft_plan_description_create(&desc),
-                 "rocfft_plan_description_create");
-  rocfftmp_check(
-      rocfft_plan_description_set_comm(desc, rocfft_comm_mpi, (void *)&e->comm),
-      "rocfft_plan_description_set_comm");
+  if (!rocfftmp_report(rocfft_plan_description_create(&desc),
+                       "rocfft_plan_description_create")) {
+    ok = false;
+    goto create_cleanup;
+  }
+  if (!rocfftmp_report(
+          rocfft_plan_description_set_comm(desc, rocfft_comm_mpi,
+                                           (void *)&e->comm),
+          "rocfft_plan_description_set_comm")) {
+    ok = false;
+    goto create_cleanup;
+  }
 
   rocfft_array_type in_type = rocfft_array_type_complex_interleaved;
   rocfft_array_type out_type = rocfft_array_type_complex_interleaved;
@@ -531,10 +592,13 @@ static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
     in_type = rocfft_array_type_hermitian_interleaved;
     out_type = rocfft_array_type_real;
   }
-  rocfftmp_check(
-      rocfft_plan_description_set_data_layout(desc, in_type, out_type, NULL,
-                                              NULL, 0, NULL, 0, 0, NULL, 0),
-      "rocfft_plan_description_set_data_layout");
+  if (!rocfftmp_report(
+          rocfft_plan_description_set_data_layout(
+              desc, in_type, out_type, NULL, NULL, 0, NULL, 0, 0, NULL, 0),
+          "rocfft_plan_description_set_data_layout")) {
+    ok = false;
+    goto create_cleanup;
+  }
 
   /* Whichever layout this transform consumes is the input field; the other
    * one is the output field. */
@@ -551,26 +615,29 @@ static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
   const size_t *prod_stride =
       e->layout.consumed_is_output ? e->layout.in_stride : e->layout.out_stride;
 
-  rocfft_field infield = NULL, outfield = NULL;
-  rocfft_brick inbrick = NULL, outbrick = NULL;
-  rocfftmp_check(rocfft_field_create(&infield), "rocfft_field_create");
-  rocfftmp_check(rocfft_field_create(&outfield), "rocfft_field_create");
-  rocfftmp_check(rocfft_brick_create(&inbrick, cons_lower, cons_upper,
-                                     cons_stride, e->layout.dim_with_batch,
-                                     dev),
-                 "rocfft_brick_create");
-  rocfftmp_check(rocfft_brick_create(&outbrick, prod_lower, prod_upper,
-                                     prod_stride, e->layout.dim_with_batch,
-                                     dev),
-                 "rocfft_brick_create");
-  rocfftmp_check(rocfft_field_add_brick(infield, inbrick),
-                 "rocfft_field_add_brick");
-  rocfftmp_check(rocfft_field_add_brick(outfield, outbrick),
-                 "rocfft_field_add_brick");
-  rocfftmp_check(rocfft_plan_description_add_infield(desc, infield),
-                 "rocfft_plan_description_add_infield");
-  rocfftmp_check(rocfft_plan_description_add_outfield(desc, outfield),
-                 "rocfft_plan_description_add_outfield");
+  if (!rocfftmp_report(rocfft_field_create(&infield),
+                       "rocfft_field_create") ||
+      !rocfftmp_report(rocfft_field_create(&outfield),
+                       "rocfft_field_create") ||
+      !rocfftmp_report(rocfft_brick_create(&inbrick, cons_lower, cons_upper,
+                                           cons_stride,
+                                           e->layout.dim_with_batch, dev),
+                       "rocfft_brick_create") ||
+      !rocfftmp_report(rocfft_brick_create(&outbrick, prod_lower, prod_upper,
+                                           prod_stride,
+                                           e->layout.dim_with_batch, dev),
+                       "rocfft_brick_create") ||
+      !rocfftmp_report(rocfft_field_add_brick(infield, inbrick),
+                       "rocfft_field_add_brick") ||
+      !rocfftmp_report(rocfft_field_add_brick(outfield, outbrick),
+                       "rocfft_field_add_brick") ||
+      !rocfftmp_report(rocfft_plan_description_add_infield(desc, infield),
+                       "rocfft_plan_description_add_infield") ||
+      !rocfftmp_report(rocfft_plan_description_add_outfield(desc, outfield),
+                       "rocfft_plan_description_add_outfield")) {
+    ok = false;
+    goto create_cleanup;
+  }
 
   switch (type) {
   case ROCFFTMP_C2C:
@@ -585,18 +652,60 @@ static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
     break;
   }
 
-  rocfftmp_check(rocfft_plan_create(&e->plan, rocfft_placement_notinplace,
-                                    e->transform_type, rocfft_precision_double,
-                                    (size_t)rank, lengths, 1, desc),
-                 "rocfft_plan_create");
-  rocfftmp_check(rocfft_execution_info_create(&e->exec_info),
-                 "rocfft_execution_info_create");
+  if (!rocfftmp_report(rocfft_plan_create(&e->plan,
+                                          rocfft_placement_notinplace,
+                                          e->transform_type,
+                                          rocfft_precision_double, (size_t)rank,
+                                          lengths, 1, desc),
+                       "rocfft_plan_create") ||
+      !rocfftmp_report(rocfft_execution_info_create(&e->exec_info),
+                       "rocfft_execution_info_create")) {
+    ok = false;
+    goto create_cleanup;
+  }
 
-  rocfft_brick_destroy(inbrick);
-  rocfft_brick_destroy(outbrick);
-  rocfft_field_destroy(infield);
-  rocfft_field_destroy(outfield);
-  rocfft_plan_description_destroy(desc);
+create_cleanup:
+  if (inbrick != NULL &&
+      !rocfftmp_report(rocfft_brick_destroy(inbrick),
+                       "rocfft_brick_destroy"))
+    ok = false;
+  if (outbrick != NULL &&
+      !rocfftmp_report(rocfft_brick_destroy(outbrick),
+                       "rocfft_brick_destroy"))
+    ok = false;
+  if (infield != NULL &&
+      !rocfftmp_report(rocfft_field_destroy(infield),
+                       "rocfft_field_destroy"))
+    ok = false;
+  if (outfield != NULL &&
+      !rocfftmp_report(rocfft_field_destroy(outfield),
+                       "rocfft_field_destroy"))
+    ok = false;
+  if (desc != NULL &&
+      !rocfftmp_report(rocfft_plan_description_destroy(desc),
+                       "rocfft_plan_description_destroy"))
+    ok = false;
+  if (!ok) {
+    /* Unwind every resource that was already allocated before aborting. */
+    if (e->exec_info != NULL) {
+      rocfftmp_report(rocfft_execution_info_destroy(e->exec_info),
+                      "rocfft_execution_info_destroy");
+      e->exec_info = NULL;
+    }
+    if (e->plan != NULL) {
+      rocfftmp_report(rocfft_plan_destroy(e->plan),
+                      "rocfft_plan_destroy");
+      e->plan = NULL;
+    }
+    if (e->comm != cp_mpi_get_comm_null())
+      cp_mpi_comm_free(&e->comm);
+    if (e->group != MPI_GROUP_NULL) {
+      rocfftmp_report_mpi(MPI_Group_free(&e->group), "MPI_Group_free");
+      e->group = MPI_GROUP_NULL;
+    }
+    e->used = false;
+    cp_assert(0 && "rocFFTMp plan creation failed.");
+  }
 }
 
 static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
@@ -691,9 +800,13 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
   e->dev_out_bytes = rocfftmp_staging_dev_out_bytes;
   e->uses_shared_staging = true;
 
-  /* Run on the default stream; the synchronous D2H copy below orders the
-   * unpack with the transform. */
-  rocfftmp_check(rocfft_execution_info_set_stream(e->exec_info, NULL),
+  if (rocfftmp_host_stream == NULL) {
+    rocfftmp_check_hip(
+        hipStreamCreateWithFlags(&rocfftmp_host_stream, hipStreamNonBlocking),
+        "hipStreamCreateWithFlags (host stream)");
+  }
+  hipStream_t s = rocfftmp_host_stream;
+  rocfftmp_check(rocfft_execution_info_set_stream(e->exec_info, (void *)s),
                  "rocfft_execution_info_set_stream");
 
   for (int b = 0; b < number_of_ffts; b++) {
@@ -727,15 +840,20 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
     }
 
     rocfftmp_check_hip(
-        hipMemcpy(e->dev_in, ro, in_bytes, hipMemcpyHostToDevice),
-        "hipMemcpy (H2D)");
+        hipMemcpyAsync(e->dev_in, ro, in_bytes, hipMemcpyHostToDevice, s),
+        "hipMemcpyAsync (H2D)");
+    /* rocFFTMp does not order its first phase after the execution-info stream,
+     * so the staging upload must complete before rocfft_execute starts. */
+    rocfftmp_check_hip(hipStreamSynchronize(s), "hipStreamSynchronize (H2D)");
     void *inbuf[1] = {e->dev_in};
     void *outbuf[1] = {e->dev_out};
     rocfftmp_check(rocfft_execute(e->plan, inbuf, outbuf, e->exec_info),
                    "rocfft_execute");
     rocfftmp_check_hip(
-        hipMemcpy(ro, e->dev_out, out_bytes, hipMemcpyDeviceToHost),
-        "hipMemcpy (D2H)");
+        hipMemcpyAsync(ro, e->dev_out, out_bytes, hipMemcpyDeviceToHost, s),
+        "hipMemcpyAsync (D2H)");
+    rocfftmp_check_hip(hipStreamSynchronize(s),
+                       "hipStreamSynchronize (D2H)");
 
     if (produced_dim1) {
       fft_gpu_mpi_pack_dim1(&(const fft_gpu_mpi_pack_dim1_params){
@@ -815,6 +933,14 @@ void fft_gpu_mpi_finalize_lib(void) {
   fft_gpu_mpi_lock_acquire(&execute_lock);
   fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
   /* Make sure no stream is still using the shared staging buffers. */
+  if (rocfftmp_host_stream != NULL) {
+    rocfftmp_check_hip(hipStreamSynchronize(rocfftmp_host_stream),
+                       "hipStreamSynchronize (host stream)");
+    rocfftmp_check_hip(hipStreamDestroy(rocfftmp_host_stream),
+                       "hipStreamDestroy (host stream)");
+    rocfftmp_host_stream = NULL;
+  }
+  /* Conservative final drain before releasing the process-wide staging pool. */
   rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
   if (rocfftmp_staging_dev_in != NULL)
     rocfftmp_check_hip(hipFree(rocfftmp_staging_dev_in),
@@ -965,9 +1091,10 @@ static void rocfftmp_ensure_maps(rocfftmp_plan_entry *e,
                                  const size_t max_elems, const hipStream_t s) {
   if (e->dev_map_elems < max_elems) {
     if (e->dev_map != NULL) {
-      /* A previous execution may still be using the old index maps. */
-      rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
-      hipFree(e->dev_map);
+      /* Previous executions drained their stream under execute_lock before
+       * releasing it, so no stream still references the old index maps. */
+      rocfftmp_check_hip(hipFree(e->dev_map), "hipFree (map)");
+      e->dev_map = NULL;
     }
     rocfftmp_check_hip(
         hipMalloc((void **)&e->dev_map, 2 * max_elems * sizeof(int)),
@@ -1203,9 +1330,13 @@ rocfftmp_execute_device(const int rank, const int npts_global[3],
     void *inbuf[1] = {consumed_direct ? (void *)dev_in : e->dev_in};
     void *outbuf[1] = {produced_direct ? dev_out : e->dev_out};
     /* rocFFTMp does not order its first phase after the execution-info
-     * stream, so wait for the pack kernels above to finish writing the
-     * staging buffer before handing it to rocFFT. */
-    rocfftmp_check_hip(hipStreamSynchronize(s), "hipStreamSynchronize");
+     * stream.  Waiting here is required for correctness for every batch: it
+     * orders the preceding pack kernels (and any caller kernels on s when the
+     * input is consumed directly) before rocFFT reads the input.  Hoisting
+     * this wait out of the batch loop is not possible with a single shared
+     * staging buffer. */
+    rocfftmp_check_hip(hipStreamSynchronize(s),
+                       "hipStreamSynchronize (before execute)");
     rocfftmp_check(rocfft_execute(e->plan, inbuf, outbuf, e->exec_info),
                    "rocfft_execute");
 

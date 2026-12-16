@@ -987,6 +987,9 @@ static int grid_enable_ray_distribution_internal(
   const int n1 = g->npts_global[1];
   const size_t map_size = (size_t)n0 * (size_t)n1;
 
+  /* The index/ray arrays below may have cached device copies in the GPU map
+   * cache; invalidate them before the host maps are replaced. */
+  fft_gpu_map_cache_flush();
   free(g->gspace.index_to_g);
   free(g->index_to_gsquared);
   free(g->gspace.local_index_to_ref_grid);
@@ -1622,6 +1625,10 @@ static void build_z0_mirror_maps(fft_grid_layout *g) {
   const int fft_timer_handle = fft_timer_start("build_z0_mirror_maps");
 
   cp_assert(g != NULL);
+  /* The z=0 mirror maps may be cached on the device from a previous grid. */
+  if (g->gspace.index_to_cart_z0 != NULL ||
+      g->gspace.index_to_ray_z0 != NULL)
+    fft_gpu_map_cache_flush();
   free(g->gspace.index_to_cart_z0);
   free(g->gspace.index_to_ray_z0);
   g->gspace.index_to_cart_z0 = NULL;
@@ -1819,6 +1826,9 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
     }
   }
 
+  /* The index/ray arrays replaced below may have cached device copies in the
+   * GPU map cache; invalidate them before releasing the old host maps. */
+  fft_gpu_map_cache_flush();
   free(g->gspace.index_to_g);
   free(g->index_to_gsquared);
   g->npts_gs_local = nlocal;

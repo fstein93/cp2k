@@ -80,12 +80,18 @@ double complex *fft_gpu_get_io_buffer_2(void);
  *
  * The caller must hold fft_gpu_driver_lock() across the use of the returned
  * pointer so that concurrent map-cache eviction or flushing cannot free it.
+ * Cache entries are keyed by (host_idx, n) and assume the host array is
+ * immutable for its lifetime; callers must invalidate the cache with
+ * fft_gpu_map_cache_flush() before freeing, reallocating, or modifying a host
+ * index array in place.
  * \author Frederick Stein
  ******************************************************************************/
 int *fft_gpu_get_device_map(const int *host_idx, const size_t n, void *stream);
 
 /*******************************************************************************
- * \brief Drops all cached device index maps.
+ * \brief Drops all cached device index maps.  Must be called before any host
+ *        index array that may have been passed to fft_gpu_get_device_map() is
+ *        freed, reallocated, or modified in place.
  * \author Frederick Stein
  ******************************************************************************/
 void fft_gpu_map_cache_flush(void);

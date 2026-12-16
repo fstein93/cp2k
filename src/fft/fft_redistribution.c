@@ -10,10 +10,10 @@
 #include "fft_lib.h"
 #include "fft_timer.h"
 #include "fft_utils.h"
+#include "gpu/fft_gpu.h"
 #if defined(__OFFLOAD_CUDA) || defined(__OFFLOAD_HIP)
 #include "../offload/offload_library.h"
 #include "../offload/offload_runtime.h"
-#include "gpu/fft_gpu.h"
 #include "gpu/fft_gpu_kernels.h"
 #endif
 
@@ -50,9 +50,18 @@ void cleanup_redistribution(fft_redistribution_t *redistribution) {
   free(redistribution->counts_yz_ray_z);
   free(redistribution->displacements_yz_ray_y);
   free(redistribution->displacements_yz_ray_z);
+  /* The ray maps below are uploaded to the GPU index-map cache.  Drop any
+   * cached device copies before freeing the host arrays, otherwise a later
+   * allocation at the same address and length could receive a stale map. */
+  if (redistribution->xy_to_proc_ray_y != NULL ||
+      redistribution->xy_to_proc_ray_z != NULL ||
+      redistribution->ray_xy_segments != NULL)
+    fft_gpu_map_cache_flush();
   free(redistribution->xy_to_proc_ray_y);
   free(redistribution->xy_to_proc_ray_z);
   free(redistribution->ray_xy_segments);
+  redistribution->xy_to_proc_ray_y = NULL;
+  redistribution->xy_to_proc_ray_z = NULL;
   redistribution->ray_xy_segments = NULL;
   redistribution->ray_xy_segments_count = 0;
   fft_stop_timer(fft_timer_handle);

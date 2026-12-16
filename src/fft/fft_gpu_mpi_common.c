@@ -390,8 +390,9 @@ void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
   if (*buffer_bytes >= bytes)
     return;
   if (*buffer != NULL) {
-    /* Outstanding device copies may still reference the pinned host buffer. */
-    offloadDeviceSynchronize();
+    /* The callers hold the backend operation lock, and every execution drains
+     * its stream before releasing that lock, so no device copy can still
+     * reference the pinned host buffer when it is replaced. */
     offload_host_free(*buffer);
   }
   void *pinned = NULL;

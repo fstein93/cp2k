@@ -2009,6 +2009,9 @@ void fft_3d_gpu_bw_blocked_device(
   int fft_sizes_gs[3] = {proc2local_gs[my_process][0][1],
                          proc2local_gs[my_process][1][1],
                          proc2local_gs[my_process][2][1]};
+  /* The scatter map targets the local g-space box, so only that part of the
+   * grow-only driver buffer needs to be cleared before each transform. */
+  const size_t local_gs_volume = product3(fft_sizes_gs);
 
   // We use different data distribution schemes depending on the availability of
   // a distributed FFT library because FFTW requires the data to the different
@@ -2019,12 +2022,10 @@ void fft_3d_gpu_bw_blocked_device(
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
     const double complex *din = grid_gs;
     if (index_to_cart != NULL) {
-      if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
-        offloadMemsetAsync(
-          grid_buffer_dev_1,
-          0,
-          (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
-          FFT_STREAM);
+      if ((local_gs_volume * sizeof(double complex)) > 0)
+        offloadMemsetAsync(grid_buffer_dev_1, 0,
+                           local_gs_volume * sizeof(double complex),
+                           FFT_STREAM);
       reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_1,
                             index_to_cart, number_of_local_gpts, 1.0, false,
                             fft_stream);
@@ -2087,12 +2088,10 @@ void fft_3d_gpu_bw_blocked_device(
 
     const double complex *din = grid_gs;
     if (index_to_cart != NULL) {
-      if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
-        offloadMemsetAsync(
-          grid_buffer_dev_1,
-          0,
-          (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
-          FFT_STREAM);
+      if ((local_gs_volume * sizeof(double complex)) > 0)
+        offloadMemsetAsync(grid_buffer_dev_1, 0,
+                           local_gs_volume * sizeof(double complex),
+                           FFT_STREAM);
       reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_1,
                             index_to_cart, number_of_local_gpts, 1.0, false,
                             fft_stream);
@@ -2135,12 +2134,10 @@ void fft_3d_gpu_bw_blocked_device(
   } else if (proc_grid[1] > 1) {
     const double complex *din = grid_gs;
     if (index_to_cart != NULL) {
-      if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
-        offloadMemsetAsync(
-          grid_buffer_dev_1,
-          0,
-          (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
-          FFT_STREAM);
+      if ((local_gs_volume * sizeof(double complex)) > 0)
+        offloadMemsetAsync(grid_buffer_dev_1, 0,
+                           local_gs_volume * sizeof(double complex),
+                           FFT_STREAM);
       reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_1,
                             index_to_cart, number_of_local_gpts, 1.0, false,
                             fft_stream);
@@ -2184,12 +2181,10 @@ void fft_3d_gpu_bw_blocked_device(
   } else {
     const double complex *din = grid_gs;
     if (index_to_cart != NULL) {
-      if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
-        offloadMemsetAsync(
-          grid_buffer_dev_1,
-          0,
-          (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
-          FFT_STREAM);
+      if ((local_gs_volume * sizeof(double complex)) > 0)
+        offloadMemsetAsync(grid_buffer_dev_1, 0,
+                           local_gs_volume * sizeof(double complex),
+                           FFT_STREAM);
       reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_1,
                             index_to_cart, number_of_local_gpts, 1.0, false,
                             fft_stream);
@@ -2314,12 +2309,10 @@ void fft_3d_gpu_bw_c2r_blocked_device(
                             &gb_dev_2);
       const double complex *din = grid_gs;
       if (index_to_cart_pos != NULL) {
-        if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
-          offloadMemsetAsync(
-            gb_dev_1,
-            0,
-            (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
-            (offloadStream_t)stream);
+        if ((gs_vol_w * sizeof(double complex)) > 0)
+          offloadMemsetAsync(gb_dev_1, 0,
+                             gs_vol_w * sizeof(double complex),
+                             (offloadStream_t)stream);
         if (npos > 0)
           reorder_scatter_pairs_reverse((const double complex *)grid_gs,
                                         gb_dev_1, index_to_cart_pos, npos, 1.0,
@@ -3905,6 +3898,9 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
           max_size_t(product3(npts_global),
                      product3(fft_sizes_rs)),
           &gb_dev_1, &gb_dev_2);
+      /* The ray-local 3D FFT consumes the full global grid; every point not
+       * written by the local scatter must be zero, so clearing the full
+       * product3(npts_global) input volume is required here. */
       if ((product3(npts_global) * sizeof(double complex)) > 0)
         offloadMemsetAsync(
           gb_dev_2,
@@ -4128,6 +4124,9 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
   } else {
     // Ray distribution
 
+    /* The ray-local 3D FFT consumes the full global grid; every point not
+     * written by the local scatter must be zero, so clearing the full
+     * product3(npts_global) input volume is required here. */
     if ((product3(npts_global) * sizeof(double complex)) > 0)
       offloadMemsetAsync(
         grid_buffer_dev_2,

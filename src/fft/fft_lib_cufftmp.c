@@ -141,23 +141,39 @@ static size_t cufftmp_staging_ro_bytes = 0;
 static fft_gpu_mpi_lock execute_lock;
 
 /*******************************************************************************
+ * \brief Report a cuFFT(Mp) error without aborting; returns true on success.
+ ******************************************************************************/
+static bool cufftmp_report(const cufftResult result, const char *what) {
+  if (result == CUFFT_SUCCESS)
+    return true;
+  fft_log_printf("cuFFTMp error %d in %s\n", (int)result, what);
+  return false;
+}
+
+/*******************************************************************************
+ * \brief Report an MPI error without aborting; returns true on success.
+ ******************************************************************************/
+static bool cufftmp_report_mpi(const int result, const char *what) {
+  if (result == MPI_SUCCESS)
+    return true;
+  fft_log_printf("MPI error %d in %s\n", result, what);
+  return false;
+}
+
+/*******************************************************************************
  * \brief Check cuFFT(Mp) return codes.
  ******************************************************************************/
 static void cufftmp_check(const cufftResult result, const char *what) {
-  if (result != CUFFT_SUCCESS) {
-    fft_log_printf("cuFFTMp error %d in %s\n", (int)result, what);
+  if (!cufftmp_report(result, what))
     cp_assert(0 && "cuFFTMp call failed.");
-  }
 }
 
 /*******************************************************************************
  * \brief Check MPI return codes.
  ******************************************************************************/
 static void cufftmp_check_mpi(const int result, const char *what) {
-  if (result != MPI_SUCCESS) {
-    fft_log_printf("MPI error %d in %s\n", result, what);
+  if (!cufftmp_report_mpi(result, what))
     cp_assert(0 && "MPI call failed.");
-  }
 }
 
 /*******************************************************************************
@@ -260,14 +276,19 @@ static void cufftmp_free_entry(void *entry) {
     cufftmp_dev_map_owner = NULL;
     cufftmp_dev_map_number_of_ffts = 0;
   }
-  /* Make sure no stream still references this plan's resources. */
-  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+  /* Plan eviction/cleanup always runs under execute_lock, and every execution
+   * drains its stream before releasing that lock, so no work still references
+   * this plan.  Unwind all resources even if one destroy call fails. */
+  bool ok = true;
   if (!e->uses_shared_staging && e->ro != NULL)
     offload_host_free(e->ro);
-  cufftDestroy(e->plan);
+  if (!cufftmp_report(cufftDestroy(e->plan), "cufftDestroy"))
+    ok = false;
   if (e->comm != cp_mpi_get_comm_null())
     cp_mpi_comm_free(&e->comm);
-  cufftmp_check_mpi(MPI_Group_free(&e->group), "MPI_Group_free");
+  if (!cufftmp_report_mpi(MPI_Group_free(&e->group), "MPI_Group_free"))
+    ok = false;
+  cp_assert(ok && "cuFFTMp plan destruction failed.");
 }
 
 /*******************************************************************************
@@ -329,37 +350,64 @@ static void cufftmp_create_entry(void *entry_ptr, void *ctx_ptr,
      * collective matching cannot diverge between ranks. */
     if (offload_get_chosen_device() >= 0)
       offload_activate_chosen_device();
+    bool ok = true;
+    bool dummy_created = false;
     cp_mpi_comm_t dummy_comm = cp_mpi_get_comm_null();
-    cufftmp_check_mpi(MPI_Comm_dup(comm, &dummy_comm), "MPI_Comm_dup");
     cufftHandle dummy = NULL;
     size_t dummy_workspace = 0;
-    cufftmp_check(cufftCreate(&dummy), "cufftCreate");
-    cufftmp_check(cufftMpAttachComm(dummy, CUFFT_COMM_MPI, (void *)&dummy_comm),
-                  "cufftMpAttachComm");
-    cufftmp_check(cufftXtSetDistribution(
-                      dummy, e->rank, e->layout.lower_in, e->layout.upper_in,
-                      e->layout.lower_out, e->layout.upper_out,
-                      e->layout.strides_in, e->layout.strides_out),
-                  "cufftXtSetDistribution");
-    if (e->rank == 3) {
-      cufftmp_check(cufftMakePlan3d(dummy, npts_global[0], npts_global[1],
-                                    npts_global[2], e->fft_type,
-                                    &dummy_workspace),
-                    "cufftMakePlan3d");
-    } else {
-      cufftmp_check(cufftMakePlan2d(dummy, npts_global[0], npts_global[1],
-                                    e->fft_type, &dummy_workspace),
-                    "cufftMakePlan2d");
+    if (!cufftmp_report_mpi(MPI_Comm_dup(comm, &dummy_comm),
+                            "MPI_Comm_dup")) {
+      ok = false;
+      goto dummy_cleanup;
     }
-    cufftmp_check(cufftDestroy(dummy), "cufftDestroy");
+    if (!cufftmp_report(cufftCreate(&dummy), "cufftCreate")) {
+      ok = false;
+      goto dummy_cleanup;
+    }
+    dummy_created = true;
+    if (!cufftmp_report(
+            cufftMpAttachComm(dummy, CUFFT_COMM_MPI, (void *)&dummy_comm),
+            "cufftMpAttachComm") ||
+        !cufftmp_report(
+            cufftXtSetDistribution(
+                dummy, e->rank, e->layout.lower_in, e->layout.upper_in,
+                e->layout.lower_out, e->layout.upper_out,
+                e->layout.strides_in, e->layout.strides_out),
+            "cufftXtSetDistribution")) {
+      ok = false;
+      goto dummy_cleanup;
+    }
+    if (e->rank == 3) {
+      if (!cufftmp_report(cufftMakePlan3d(dummy, npts_global[0],
+                                          npts_global[1], npts_global[2],
+                                          e->fft_type, &dummy_workspace),
+                          "cufftMakePlan3d")) {
+        ok = false;
+        goto dummy_cleanup;
+      }
+    } else if (!cufftmp_report(cufftMakePlan2d(dummy, npts_global[0],
+                                               npts_global[1], e->fft_type,
+                                               &dummy_workspace),
+                               "cufftMakePlan2d")) {
+      ok = false;
+      goto dummy_cleanup;
+    }
+
+  dummy_cleanup:
+    if (dummy_created &&
+        !cufftmp_report(cufftDestroy(dummy), "cufftDestroy"))
+      ok = false;
     if (dummy_comm != cp_mpi_get_comm_null())
       cp_mpi_comm_free(&dummy_comm);
+    cp_assert(ok && "cuFFTMp dummy plan creation failed.");
     return;
   }
 
   const int proc = ctx->proc;
   const int P = ctx->P;
 
+  bool ok = true;
+  bool plan_created = false;
   e->used = true;
   e->rank = rank;
   for (int d = 0; d < rank; d++)
@@ -374,7 +422,10 @@ static void cufftmp_create_entry(void *entry_ptr, void *ctx_ptr,
    * MPI_Comm_dup is collective over the communicator; hitting ranks take part
    * with participate_only=true above so all ranks call it in lockstep. */
   cp_mpi_comm_t plan_comm = cp_mpi_get_comm_null();
-  cufftmp_check_mpi(MPI_Comm_dup(comm, &plan_comm), "MPI_Comm_dup");
+  if (!cufftmp_report_mpi(MPI_Comm_dup(comm, &plan_comm), "MPI_Comm_dup")) {
+    ok = false;
+    goto create_fail;
+  }
   e->comm = plan_comm;
 
   cufftmp_compute_layout(proc, P, npts_global, ctx->type, ctx->direction,
@@ -395,24 +446,58 @@ static void cufftmp_create_entry(void *entry_ptr, void *ctx_ptr,
 
   if (offload_get_chosen_device() >= 0)
     offload_activate_chosen_device();
-  cufftmp_check(cufftCreate(&e->plan), "cufftCreate");
-  cufftmp_check(cufftMpAttachComm(e->plan, CUFFT_COMM_MPI, (void *)&e->comm),
-                "cufftMpAttachComm");
-  cufftmp_check(cufftXtSetDistribution(
-                    e->plan, e->rank, e->layout.lower_in, e->layout.upper_in,
-                    e->layout.lower_out, e->layout.upper_out,
-                    e->layout.strides_in, e->layout.strides_out),
-                "cufftXtSetDistribution");
+  if (!cufftmp_report(cufftCreate(&e->plan), "cufftCreate")) {
+    ok = false;
+    goto create_fail;
+  }
+  plan_created = true;
+  if (!cufftmp_report(
+          cufftMpAttachComm(e->plan, CUFFT_COMM_MPI, (void *)&e->comm),
+          "cufftMpAttachComm") ||
+      !cufftmp_report(
+          cufftXtSetDistribution(
+              e->plan, e->rank, e->layout.lower_in, e->layout.upper_in,
+              e->layout.lower_out, e->layout.upper_out, e->layout.strides_in,
+              e->layout.strides_out),
+          "cufftXtSetDistribution")) {
+    ok = false;
+    goto create_fail;
+  }
   size_t workspace = 0;
   if (e->rank == 3) {
-    cufftmp_check(cufftMakePlan3d(e->plan, npts_global[0], npts_global[1],
-                                  npts_global[2], e->fft_type, &workspace),
-                  "cufftMakePlan3d");
-  } else {
-    cufftmp_check(cufftMakePlan2d(e->plan, npts_global[0], npts_global[1],
-                                  e->fft_type, &workspace),
-                  "cufftMakePlan2d");
+    if (!cufftmp_report(cufftMakePlan3d(e->plan, npts_global[0],
+                                        npts_global[1], npts_global[2],
+                                        e->fft_type, &workspace),
+                        "cufftMakePlan3d")) {
+      ok = false;
+      goto create_fail;
+    }
+  } else if (!cufftmp_report(cufftMakePlan2d(e->plan, npts_global[0],
+                                             npts_global[1], e->fft_type,
+                                             &workspace),
+                             "cufftMakePlan2d")) {
+    ok = false;
+    goto create_fail;
   }
+  return;
+
+create_fail:
+  /* Unwind every resource allocated before this failure, then report it. */
+  if (plan_created) {
+    if (!cufftmp_report(cufftDestroy(e->plan), "cufftDestroy"))
+      ok = false;
+    e->plan = NULL;
+  }
+  if (e->comm != cp_mpi_get_comm_null())
+    cp_mpi_comm_free(&e->comm);
+  if (e->group != MPI_GROUP_NULL) {
+    if (!cufftmp_report_mpi(MPI_Group_free(&e->group), "MPI_Group_free"))
+      ok = false;
+  }
+  e->comm = cp_mpi_get_comm_null();
+  e->group = MPI_GROUP_NULL;
+  e->used = false;
+  cp_assert(0 && "cuFFTMp plan creation failed.");
 }
 
 static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
@@ -464,6 +549,10 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
   fft_gpu_mpi_lock_acquire(&execute_lock);
   cufftmp_plan_entry *e =
       cufftmp_get_plan(rank, npts_global, type, direction, comm);
+  /* This path uses the synchronous host descriptor copy API.  Bind the plan
+   * to the default stream explicitly (a prior device call may have bound it to
+   * the caller's stream, which has already drained under execute_lock). */
+  cufftmp_check(cufftSetStream(e->plan, 0), "cufftSetStream (host)");
 
   const cufftXtSubFormat consumed_format =
       e->layout.consumed_is_output ? CUFFT_XT_FORMAT_DISTRIBUTED_OUTPUT
@@ -528,7 +617,10 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
         "cufftXtMemcpy (H2D)");
     cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
                   "cufftXtExecDescriptor");
-    cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+    /* The execution runs on the default stream bound above.  Wait only for
+     * that stream rather than for the whole device, so unrelated non-blocking
+     * streams are not disturbed. */
+    cp_assert(cudaStreamSynchronize(0) == cudaSuccess);
     cufftmp_check(
         cufftXtMemcpy(e->plan, ro, (void *)desc, CUFFT_COPY_DEVICE_TO_HOST),
         "cufftXtMemcpy (D2H)");
@@ -791,7 +883,9 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
 
   if (!dim3) {
     if (cufftmp_dev_map_elems < max_elems) {
-      cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+      /* Previous executions drained their stream under execute_lock before
+       * releasing it, and cudaFree itself synchronizes before reclaiming the
+       * old map. */
       if (cufftmp_dev_map != NULL) {
         cp_assert(cudaFree(cufftmp_dev_map) == cudaSuccess);
         cufftmp_dev_map = NULL;
@@ -879,8 +973,11 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
 
     cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, fft_direction),
                   "cufftXtExecDescriptor");
-    if (!exec_on_stream)
+    if (!exec_on_stream) {
+      /* Fallback when cuFFTMp rejects the stream binding: conservatively wait
+       * for the whole device since cuFFTMp may use internal streams. */
       cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+    }
 
     if (dim3) {
       if (produced_dim1) {
@@ -966,8 +1063,10 @@ void fft_gpu_mpi_3d_r2c_distributed_device(const int npts_global[3],
 
   cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, CUFFT_FORWARD),
                 "cufftXtExecDescriptor");
-  if (!exec_on_stream)
+  if (!exec_on_stream) {
+    /* Stream binding failed; conservatively wait for the whole device. */
     cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+  }
 
   cp_assert(e->layout.produced_elems ==
             (size_t)e->layout.n0 * e->layout.local1 * e->layout.seg_out);
@@ -1020,8 +1119,10 @@ void fft_gpu_mpi_3d_c2r_distributed_device(const int npts_global[3],
 
   cufftmp_check(cufftXtExecDescriptor(e->plan, desc, desc, CUFFT_INVERSE),
                 "cufftXtExecDescriptor");
-  if (!exec_on_stream)
+  if (!exec_on_stream) {
+    /* Stream binding failed; conservatively wait for the whole device. */
     cp_assert(cudaDeviceSynchronize() == cudaSuccess);
+  }
 
   /* Unpack the real-space result and apply the inverse axis permutation:
    * (z,y,x) -> (x,y,z). */

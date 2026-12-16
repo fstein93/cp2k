@@ -52,7 +52,9 @@ static size_t io_buffer_size = 0;
 /* Cache of index/ray maps that have been uploaded to the device. The driver
  * reuses the same host-side index arrays for every transform, so uploading them
  * once per (host pointer, length) avoids repeatedly shipping hundreds of
- * megabytes of index data over PCIe. */
+ * megabytes of index data over PCIe.  An entry is only valid while the host
+ * array is alive and unchanged: callers must call fft_gpu_map_cache_flush()
+ * whenever a mapped host array is freed, reallocated, or modified in place. */
 #define FFT_GPU_MAP_CACHE_SIZE 32
 typedef struct {
   const int *host_ptr; // NULL while the slot is unused
