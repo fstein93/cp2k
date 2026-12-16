@@ -24,7 +24,8 @@ void fft_gpu_finalize(void);
  * \brief Whether the current grid size is supported by the distributed GPU
  *        FFT backend.
  ******************************************************************************/
-bool fft_gpu_mpi_supported(const int npts_global[3], int P);
+bool fft_gpu_mpi_supported(const int npts_global[3], const int proc_grid[2],
+                           const bool axis0_half_spectrum);
 
 /*******************************************************************************
  * \brief Whether the distributed GPU FFT backend is initialized by the GPU

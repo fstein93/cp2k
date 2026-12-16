@@ -412,8 +412,9 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
 
   bool gpu_mpi_layout_ok = true;
   if (fft_lib_use_gpu_driver() && fft_lib_use_mpi()) {
-    gpu_mpi_layout_ok = fft_gpu_mpi_supported(
-        my_fft_grid->npts_global, cp_mpi_comm_size(my_fft_grid->comm));
+    gpu_mpi_layout_ok =
+        fft_gpu_mpi_supported(my_fft_grid->npts_global, my_fft_grid->proc_grid,
+                              my_fft_grid->use_halfspace);
   }
 
   my_fft_grid->props.use_mpi_backend =

@@ -101,9 +101,10 @@ transpose_2d_or_block(const double *src, double *dst,
                                 total_columns_src, total_columns_dst,
                                 element_doubles, FFT_STREAM);
   } else {
+    const long long total_block = (long long)block_size * element_doubles;
     fft_gpu_launch_transpose_2d_block(
         src, dst, number_of_columns, number_of_rows, block_size,
-        total_columns_src, block_size, total_columns_dst, block_size,
+        total_columns_src, total_block, total_columns_dst, total_block,
         element_doubles, FFT_STREAM);
   }
 }
@@ -820,7 +821,7 @@ void fft_3d_gpu_fw_blocked_device(
     cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   }
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm)) &&
+      fft_gpu_mpi_supported(npts_global, proc_grid, false) &&
       (proc_grid[0] > 1 || proc_grid[1] > 1)) {
     const int handle = fft_timer_start("3d_fw_b");
     const int handle2 =
@@ -1295,8 +1296,7 @@ void fft_3d_gpu_fw_r2c_blocked_device(
     cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   }
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm)) &&
-      proc_grid[0] > 1) {
+      fft_gpu_mpi_supported(npts_global, proc_grid, true) && proc_grid[0] > 1) {
     const int handle = fft_timer_start("3d_fw_r2c_b");
     const int handle2 =
         fft_timer_start("3d_fw_r2c_b_%i_%i_%i_%i", npts_global[0],
@@ -1736,7 +1736,7 @@ void fft_3d_gpu_bw_blocked_device(
     cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   }
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm)) &&
+      fft_gpu_mpi_supported(npts_global, proc_grid, false) &&
       (proc_grid[0] > 1 || proc_grid[1] > 1)) {
     const int handle = fft_timer_start("3d_bw_b");
     const int handle2 =
@@ -2184,8 +2184,7 @@ void fft_3d_gpu_bw_c2r_blocked_device(
     cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   }
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm)) &&
-      proc_grid[0] > 1) {
+      fft_gpu_mpi_supported(npts_global, proc_grid, true) && proc_grid[0] > 1) {
     const int handle = fft_timer_start("3d_bw_c2r_b");
     const int handle2 =
         fft_timer_start("3d_bw_c2r_b_%i_%i_%i_%i", npts_global[0],
@@ -2719,7 +2718,7 @@ void fft_3d_gpu_fw_ray_device(const double complex *grid_rs, bool is_complex,
   int my_coord[2];
   cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm))) {
+      fft_gpu_mpi_supported(npts_global, proc_grid, false)) {
     const int handle = fft_timer_start("3d_fw_r");
     const int handle2 =
         fft_timer_start("3d_fw_r_%i_%i_%i_%i", npts_global[0], npts_global[1],
@@ -3120,7 +3119,7 @@ void fft_3d_gpu_fw_r2c_ray_device(
   int my_coord[2];
   cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm))) {
+      fft_gpu_mpi_supported(npts_global, proc_grid, true)) {
     const int handle = fft_timer_start("3d_fw_r2c_r");
     const int handle2 =
         fft_timer_start("3d_fw_r2c_r_%i_%i_%i_%i", npts_global[0],
@@ -3574,7 +3573,7 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
   int my_coord[2];
   cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm))) {
+      fft_gpu_mpi_supported(npts_global, proc_grid, false)) {
     const int handle = fft_timer_start("3d_bw_r");
     const int handle2 =
         fft_timer_start("3d_bw_r_%i_%i_%i_%i", npts_global[0], npts_global[1],
@@ -3997,7 +3996,7 @@ void fft_3d_gpu_bw_c2r_ray_device(
   int my_coord[2];
   cp_mpi_cart_get(comm, 2, proc_grid, periods, my_coord);
   if ((fft_lib_use_gpu_driver() && fft_lib_use_mpi()) &&
-      fft_gpu_mpi_supported(npts_global, cp_mpi_comm_size(comm))) {
+      fft_gpu_mpi_supported(npts_global, proc_grid, true)) {
     const int handle = fft_timer_start("3d_bw_c2r_r");
     const int handle2 =
         fft_timer_start("3d_bw_c2r_r_%i_%i_%i_%i", npts_global[0],
