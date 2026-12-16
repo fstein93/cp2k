@@ -3736,11 +3736,13 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
       double complex *dev1, *dev2;
       ensure_driver_buffers(max_size_t(rs_vol, req), &dev1, &dev2);
 
-      if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
+      if (((size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+           sizeof(double complex)) > 0)
         offloadMemsetAsync(
           dev1,
           0,
-          (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+          (size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+              sizeof(double complex),
           FFT_STREAM);
       reorder_scatter_index((const double complex *)grid_gs, dev1, index_to_ray,
                             number_of_local_gpts, 1.0, false, fft_stream);
@@ -3770,11 +3772,13 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
       double complex *grid_buffer_dev_2 = fft_gpu_get_buffer_2();
       void *fft_stream = stream;
 
-      if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
+      if (((size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+           sizeof(double complex)) > 0)
         offloadMemsetAsync(
           grid_buffer_dev_1,
           0,
-          (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+          (size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+              sizeof(double complex),
           FFT_STREAM);
       reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_1,
                             index_to_ray, number_of_local_gpts, 1.0, false,
@@ -3818,11 +3822,13 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
       double complex *dev1, *dev2;
       ensure_driver_buffers(max_size_t(rs_vol, req), &dev1, &dev2);
 
-      if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
+      if (((size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+           sizeof(double complex)) > 0)
         offloadMemsetAsync(
           dev1,
           0,
-          (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+          (size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+              sizeof(double complex),
           FFT_STREAM);
       reorder_scatter_index((const double complex *)grid_gs, dev1, index_to_ray,
                             number_of_local_gpts, 1.0, false, fft_stream);
@@ -3854,11 +3860,11 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
           max_size_t(product3(npts_global),
                      product3(fft_sizes_rs)),
           &gb_dev_1, &gb_dev_2);
-      if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
+      if ((product3(npts_global) * sizeof(double complex)) > 0)
         offloadMemsetAsync(
           gb_dev_2,
           0,
-          (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+          product3(npts_global) * sizeof(double complex),
           (offloadStream_t)stream);
       gpu_scatter_index_device(grid_gs, index_to_ray, gb_dev_2,
                                number_of_local_gpts, stream);
@@ -3911,11 +3917,13 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
   // with all implementations of the FFTW interface
   if (proc_grid[0] > 1 && proc_grid[1] > 1) {
 
-    if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
+    if (((size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+         sizeof(double complex)) > 0)
       offloadMemsetAsync(
         grid_buffer_dev_1,
         0,
-        (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+        (size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+            sizeof(double complex),
         FFT_STREAM);
     reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_1,
                           index_to_ray, number_of_local_gpts, 1.0, false,
@@ -3970,11 +3978,13 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
 
   } else if (proc_grid[0] > 1) {
 
-    if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
+    if (((size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+         sizeof(double complex)) > 0)
       offloadMemsetAsync(
         grid_buffer_dev_1,
         0,
-        (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+        (size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+            sizeof(double complex),
         FFT_STREAM);
     reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_1,
                           index_to_ray, number_of_local_gpts, 1.0, false,
@@ -4010,11 +4020,13 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
     }
   } else if (proc_grid[1] > 1) {
 
-    if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
+    if (((size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+         sizeof(double complex)) > 0)
       offloadMemsetAsync(
         grid_buffer_dev_1,
         0,
-        (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+        (size_t)number_of_local_xy_rays * (size_t)npts_global[2] *
+            sizeof(double complex),
         FFT_STREAM);
     reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_1,
                           index_to_ray, number_of_local_gpts, 1.0, false,
@@ -4070,11 +4082,11 @@ void fft_3d_gpu_bw_ray_device(const double complex *grid_gs, int *index_to_ray,
   } else {
     // Ray distribution
 
-    if (((size_t)fft_gpu_get_buffer_size() * sizeof(double complex)) > 0)
+    if ((product3(npts_global) * sizeof(double complex)) > 0)
       offloadMemsetAsync(
         grid_buffer_dev_2,
         0,
-        (size_t)fft_gpu_get_buffer_size() * sizeof(double complex),
+        product3(npts_global) * sizeof(double complex),
         FFT_STREAM);
     reorder_scatter_index((const double complex *)grid_gs, grid_buffer_dev_2,
                           index_to_ray, number_of_local_gpts, 1.0, false,
