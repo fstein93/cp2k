@@ -339,6 +339,7 @@ void *fft_gpu_mpi_get_or_create_plan(fft_gpu_mpi_plan_cache *cache,
   void *result = NULL;
 #pragma omp critical(fft_gpu_mpi_plan_cache)
   {
+    cache->ctx = ctx;
     const bool local_hit = fft_gpu_mpi_plan_cache_probe(cache);
     int global_miss = local_hit ? 0 : 1;
     cp_mpi_max_int(&global_miss, 1, comm);

@@ -254,12 +254,12 @@ typedef void (*fft_gpu_mpi_plan_create_fn)(void *entry, void *ctx,
  * happens): on a global miss every rank calls the create callback --
  * missing ranks create their entry, hitting ranks participate with
  * participate_only=true.  On a global hit the cached entry is returned
- * directly.  The cache context (`cache->ctx`) must be set by the caller
- * before the call, as for fft_gpu_mpi_plan_cache_lookup().
+ * directly.  The callback context is installed in `cache->ctx` inside the
+ * critical region, so concurrent lookups cannot race on it.
  * \param cache Plan cache to look up.
  * \param comm Communicator the creation collectives run over.
  * \param create Backend creation callback.
- * \param ctx Callback context (also stored in cache->ctx by the caller).
+ * \param ctx Callback context.
  * \return The cached or freshly created entry.
  ******************************************************************************/
 void *fft_gpu_mpi_get_or_create_plan(fft_gpu_mpi_plan_cache *cache,

@@ -259,6 +259,7 @@ void fft_gpu_finalize(void) {
   }
   plan_count = 0;
   offloadStreamSynchronize(gpu_stream);
+  offloadDeviceSynchronize();
   for (int i = 0; i < map_cache_count; i++) {
     if (map_cache[i].dev_ptr != NULL) {
       offloadFree(map_cache[i].dev_ptr);
@@ -489,14 +490,14 @@ int *fft_gpu_get_device_map(const int *host_idx, const size_t n,
   } else {
     slot = map_cache_next;
     map_cache_next = (map_cache_next + 1) % FFT_GPU_MAP_CACHE_SIZE;
-    /* The slot may still be referenced by previously enqueued work. Wait for
-     * the stream to drain before recycling its device buffer. */
-    offloadStreamSynchronize(s);
+    /* The slot may still be referenced by previously enqueued work on any
+     * stream. Wait for the device to drain before recycling its buffer. */
+    offloadDeviceSynchronize();
   }
   map_cache_entry *entry = &map_cache[slot];
   if (n > entry->capacity) {
     if (entry->dev_ptr != NULL) {
-      offloadStreamSynchronize(s);
+      offloadDeviceSynchronize();
       offloadFree(entry->dev_ptr);
     }
     offloadMalloc((void **)&entry->dev_ptr, n * sizeof(int));
@@ -523,7 +524,8 @@ void fft_gpu_map_cache_flush(void) {
   }
   offload_activate_chosen_device();
   omp_set_lock(&map_lock);
-  offloadStreamSynchronize(gpu_stream);
+  /* Maps can be uploaded and consumed on streams other than gpu_stream. */
+  offloadDeviceSynchronize();
   for (int i = 0; i < map_cache_count; i++) {
     if (map_cache[i].dev_ptr != NULL) {
       offloadFree(map_cache[i].dev_ptr);

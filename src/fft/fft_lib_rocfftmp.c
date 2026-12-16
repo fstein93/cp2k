@@ -330,6 +330,9 @@ static void rocfftmp_free_entry(void *entry, void *ctx) {
   (void)ctx;
   if (!e->used)
     return;
+  /* Executions are stream-ordered and may still be running when a plan is
+   * evicted or the backend is finalized. */
+  rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
   if (e->exec_info != NULL)
     rocfft_execution_info_destroy(e->exec_info);
   if (e->plan != NULL)
@@ -622,7 +625,6 @@ static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
                            .P = P,
                            .P_eff = P_eff,
                            .active = active};
-  plan_cache_obj.ctx = &ctx;
   rocfftmp_plan_entry *e =
       (rocfftmp_plan_entry *)fft_gpu_mpi_get_or_create_plan(
           &plan_cache_obj, comm, rocfftmp_create_entry, &ctx);
@@ -800,6 +802,8 @@ int fft_gpu_mpi_init_lib(void) {
  ******************************************************************************/
 void fft_gpu_mpi_finalize_lib(void) {
   fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
+  /* Make sure no stream is still using the shared staging buffers. */
+  rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
   if (rocfftmp_staging_dev_in != NULL)
     rocfftmp_check_hip(hipFree(rocfftmp_staging_dev_in),
                        "hipFree (staging buffer)");
@@ -946,8 +950,11 @@ static void rocfftmp_ensure_maps(rocfftmp_plan_entry *e,
                                  const size_t in_elems, const size_t out_elems,
                                  const size_t max_elems, const hipStream_t s) {
   if (e->dev_map_elems < max_elems) {
-    if (e->dev_map != NULL)
+    if (e->dev_map != NULL) {
+      /* A previous execution may still be using the old index maps. */
+      rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
       hipFree(e->dev_map);
+    }
     rocfftmp_check_hip(
         hipMalloc((void **)&e->dev_map, 2 * max_elems * sizeof(int)),
         "hipMalloc");

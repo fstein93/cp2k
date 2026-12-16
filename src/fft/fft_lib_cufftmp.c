@@ -242,6 +242,15 @@ static void cufftmp_free_entry(void *entry, void *ctx) {
   (void)ctx;
   if (!e->used)
     return;
+  /* The shared 2D index maps are only valid for the entry recorded as their
+   * owner.  The cache slot may be reused for a different plan (and even have
+   * the same address), so invalidate the maps when the owner is destroyed. */
+  if (cufftmp_dev_map_owner == (const void *)e) {
+    cufftmp_dev_map_owner = NULL;
+    cufftmp_dev_map_number_of_ffts = 0;
+  }
+  /* Make sure no stream still references this plan's resources. */
+  cp_assert(cudaDeviceSynchronize() == cudaSuccess);
   if (!e->uses_shared_staging && e->ro != NULL)
     offload_host_free(e->ro);
   cufftDestroy(e->plan);
@@ -417,7 +426,6 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
                           .comm = comm,
                           .proc = proc,
                           .P = P};
-  plan_cache_obj.ctx = &ctx;
   cufftmp_plan_entry *e = (cufftmp_plan_entry *)fft_gpu_mpi_get_or_create_plan(
       &plan_cache_obj, comm, cufftmp_create_entry, &ctx);
   /* On a miss the entry took ownership of cur_group; on a hit it is ours to
