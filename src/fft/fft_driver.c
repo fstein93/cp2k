@@ -919,7 +919,7 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
                                         fft_sizes_rs[0], fft_sizes_rs[2]);
         } else {
           const double *grid_rs_double = (const double *)grid_rs;
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
           transpose_local_complex_block(
               grid_buffer_1, grid_buffer_2, fft_sizes_rs[1], fft_sizes_rs[0],
@@ -947,7 +947,7 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
           const double *grid_rs_double = (const double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_buffer_1, grid_rs_double)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
         }
 
@@ -1007,7 +1007,7 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
                           fft_sizes_rs[2], fft_sizes_rs[1], fft_sizes_rs[0]);
       } else {
         const double *grid_rs_double = (const double *)grid_rs;
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
+        for (size_t i = 0; i < product3(fft_sizes_rs); i++)
           grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
         transpose_xyz2zyx(grid_buffer_1, grid_buffer_2, fft_sizes_rs[0],
                           fft_sizes_rs[1], fft_sizes_rs[2], fft_sizes_rs[1],
@@ -1040,7 +1040,7 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
         const double *grid_rs_double = (const double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_buffer_2, grid_rs_double)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
+        for (size_t i = 0; i < product3(fft_sizes_rs); i++)
           grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
       }
 
@@ -1083,7 +1083,7 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
                                         fft_sizes_rs[0], fft_sizes_rs[2]);
         } else {
           const double *grid_rs_double = (const double *)grid_rs;
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
           transpose_local_complex_block(
               grid_buffer_1, grid_buffer_2, fft_sizes_rs[1], fft_sizes_rs[0],
@@ -1107,7 +1107,7 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
           const double *grid_rs_double = (const double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_buffer_1, grid_rs_double)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
         }
 
@@ -1152,7 +1152,7 @@ void fft_3d_fw_blocked(const double complex *restrict grid_rs, bool is_complex,
       const double *grid_rs_double = (const double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_buffer_1, grid_rs_double)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
+      for (size_t i = 0; i < product3(fft_sizes_rs); i++)
         grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
     }
 
@@ -1642,7 +1642,7 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
           double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_rs_double[i] = creal(grid_buffer_2[i]);
         }
       } else {
@@ -1673,7 +1673,7 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
           double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_rs_double[i] = creal(grid_buffer_2[i]);
         }
       }
@@ -1712,7 +1712,7 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
         double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
+        for (size_t i = 0; i < product3(fft_sizes_rs); i++)
           grid_rs_double[i] = creal(grid_buffer_2[i]);
       }
     } else {
@@ -1752,7 +1752,7 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
         double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
+        for (size_t i = 0; i < product3(fft_sizes_rs); i++)
           grid_rs_double[i] = creal(grid_buffer_1[i]);
       }
     }
@@ -1792,7 +1792,7 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
           double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_rs_double[i] = creal(grid_buffer_1[i]);
         }
       } else {
@@ -1820,7 +1820,7 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
           double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_rs_double[i] = creal(grid_buffer_1[i]);
         }
       }
@@ -1845,7 +1845,7 @@ void fft_3d_bw_blocked(const double complex *restrict grid_gs,
       double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
+      for (size_t i = 0; i < product3(fft_sizes_rs); i++)
         grid_rs_double[i] = creal(grid_buffer_2[i]);
     }
   }
@@ -2225,7 +2225,7 @@ void fft_3d_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                                         fft_sizes_rs[0], fft_sizes_rs[2]);
         } else {
           const double *grid_rs_double = (const double *)grid_rs;
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
           transpose_local_complex_block(
               grid_buffer_2, grid_buffer_1, fft_sizes_rs[1], fft_sizes_rs[0],
@@ -2256,7 +2256,7 @@ void fft_3d_fw_ray(const double complex *restrict grid_rs, bool is_complex,
         const double *grid_rs_double = (const double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_buffer_2, grid_rs_double)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
+        for (size_t i = 0; i < product3(fft_sizes_rs); i++)
           grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
       }
 
@@ -2304,7 +2304,7 @@ void fft_3d_fw_ray(const double complex *restrict grid_rs, bool is_complex,
       const double *grid_rs_double = (const double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_buffer_1, grid_rs_double)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
+      for (size_t i = 0; i < product3(fft_sizes_rs); i++)
         grid_buffer_1[i] = CMPLX(grid_rs_double[i], 0.0);
     }
 
@@ -2343,7 +2343,7 @@ void fft_3d_fw_ray(const double complex *restrict grid_rs, bool is_complex,
                                         fft_sizes_rs[0], fft_sizes_rs[2]);
         } else {
           const double *grid_rs_double = (const double *)grid_rs;
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
           transpose_local_complex_block(
               grid_buffer_2, grid_buffer_1, fft_sizes_rs[1], fft_sizes_rs[0],
@@ -2374,7 +2374,7 @@ void fft_3d_fw_ray(const double complex *restrict grid_rs, bool is_complex,
         const double *grid_rs_double = (const double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_buffer_2, grid_rs_double)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
+        for (size_t i = 0; i < product3(fft_sizes_rs); i++)
           grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
       }
 
@@ -2422,7 +2422,7 @@ void fft_3d_fw_ray(const double complex *restrict grid_rs, bool is_complex,
       const double *grid_rs_double = (const double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_buffer_2, grid_rs_double)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
+      for (size_t i = 0; i < product3(fft_sizes_rs); i++)
         grid_buffer_2[i] = CMPLX(grid_rs_double[i], 0.0);
     }
 
@@ -2834,7 +2834,7 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
           double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_rs_double[i] = creal(grid_buffer_1[i]);
         }
       }
@@ -2876,7 +2876,7 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
         double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
+        for (size_t i = 0; i < product3(fft_sizes_rs); i++)
           grid_rs_double[i] = creal(grid_buffer_1[i]);
       }
     }
@@ -2908,7 +2908,7 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
       double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_2)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
+      for (size_t i = 0; i < product3(fft_sizes_rs); i++)
         grid_rs_double[i] = creal(grid_buffer_2[i]);
     }
   } else if (proc_grid[1] > 1) {
@@ -2956,7 +2956,7 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
           double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-          for (int i = 0; i < product3(fft_sizes_rs); i++)
+          for (size_t i = 0; i < product3(fft_sizes_rs); i++)
             grid_rs_double[i] = creal(grid_buffer_1[i]);
         }
       }
@@ -2997,7 +2997,7 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
         double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-        for (int i = 0; i < product3(fft_sizes_rs); i++)
+        for (size_t i = 0; i < product3(fft_sizes_rs); i++)
           grid_rs_double[i] = creal(grid_buffer_1[i]);
       }
     }
@@ -3019,7 +3019,7 @@ void fft_3d_bw_ray(const double complex *restrict grid_gs, int *index_to_ray,
       double *grid_rs_double = (double *)grid_rs;
 #pragma omp parallel for default(none)                                         \
     shared(fft_sizes_rs, grid_rs_double, grid_buffer_1)
-      for (int i = 0; i < product3(fft_sizes_rs); i++)
+      for (size_t i = 0; i < product3(fft_sizes_rs); i++)
         grid_rs_double[i] = creal(grid_buffer_1[i]);
     }
   }

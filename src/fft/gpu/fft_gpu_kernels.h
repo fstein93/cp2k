@@ -9,6 +9,7 @@
 #define FFT_GPU_KERNELS_H
 
 #include "../../offload/offload_runtime.h"
+#include <stddef.h>
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 
 #ifdef __cplusplus
@@ -20,21 +21,21 @@ extern "C" {
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_launch_real_to_complex(const double *din, double *zout,
-                                    const int ngpts, offloadStream_t stream);
+                                    const size_t ngpts, offloadStream_t stream);
 
 /*******************************************************************************
  * \brief Launcher for pw_complex_to_real kernel.
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_launch_complex_to_real(const double *zin, double *dout,
-                                    const int ngpts, offloadStream_t stream);
+                                    const size_t ngpts, offloadStream_t stream);
 
 /*******************************************************************************
  * \brief Launcher for pw_gather kernel.
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_launch_gather(double *pwcc, const double *c, const double scale,
-                           const int ngpts, const int *ghatmap,
+                           const size_t ngpts, const int *ghatmap,
                            offloadStream_t stream);
 
 /*******************************************************************************
@@ -42,18 +43,18 @@ void fft_gpu_launch_gather(double *pwcc, const double *c, const double scale,
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_launch_scatter(double *c, const double *pwcc, const double scale,
-                            const int ngpts, const int nmaps,
+                            const size_t ngpts, const int nmaps,
                             const int *ghatmap, offloadStream_t stream);
 
 void fft_gpu_launch_half_gather(double *pw, const double *spectrum,
-                                double scale, int ngpts, const int *map, int nx,
-                                offloadStream_t stream);
+                                double scale, size_t ngpts, const int *map,
+                                int nx, offloadStream_t stream);
 void fft_gpu_launch_half_scatter(double *spectrum, const double *pw,
-                                 double scale, int ngpts, const int *map,
+                                 double scale, size_t ngpts, const int *map,
                                  int nx, offloadStream_t stream);
 
 void fft_gpu_launch_full_gather(double *pw, const double *spectrum,
-                                double scale, int ngpts, const int *map,
+                                double scale, size_t ngpts, const int *map,
                                 const int *npts, offloadStream_t stream);
 void fft_gpu_launch_project(double *spectrum, const double *full,
                             const int *npts, offloadStream_t stream);
@@ -74,27 +75,27 @@ void fft_gpu_launch_ray_segment_copy(const double *src, double *dst,
                                      const int o0_is_source,
                                      offloadStream_t stream);
 
-void fft_gpu_launch_scale(double *data, const double scale, const int ngpts,
+void fft_gpu_launch_scale(double *data, const double scale, const size_t ngpts,
                           offloadStream_t stream);
 
 void fft_gpu_launch_gather_index(const double *src, double *dst, const int *idx,
-                                 const int n, const double scale,
+                                 const size_t n, const double scale,
                                  const bool conj, offloadStream_t stream);
 
 void fft_gpu_launch_gather_index_ed(const double *src, double *dst,
-                                    const int *idx, const int n,
+                                    const int *idx, const size_t n,
                                     const double scale, const bool conj,
                                     const int element_doubles,
                                     const int idx_offset,
                                     offloadStream_t stream);
 
 void fft_gpu_launch_scatter_index(const double *src, double *dst,
-                                  const int *idx, const int n,
+                                  const int *idx, const size_t n,
                                   const double scale, const bool conj,
                                   offloadStream_t stream);
 
 void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
-                                     const int *idx, const int n,
+                                     const int *idx, const size_t n,
                                      const double scale, const bool conj,
                                      const int element_doubles,
                                      const int idx_offset,
@@ -106,13 +107,13 @@ void fft_gpu_launch_packed_block_transpose(
     const int a_is_ro, offloadStream_t stream);
 
 void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
-                                  const int *pairs, const int n,
+                                  const int *pairs, const size_t n,
                                   const double scale, const bool conj,
                                   const bool reverse, offloadStream_t stream);
 void fft_gpu_launch_scatter_pairs_multi(
-    const double *src, double *dst, const int *pairs0, const int n0,
-    const bool conj0, const int *pairs1, const int n1, const bool conj1,
-    const int *pairs2, const int n2, const bool conj2, const double scale,
+    const double *src, double *dst, const int *pairs0, const size_t n0,
+    const bool conj0, const int *pairs1, const size_t n1, const bool conj1,
+    const int *pairs2, const size_t n2, const bool conj2, const double scale,
     const bool reverse, offloadStream_t stream);
 
 void fft_gpu_launch_transpose_2d(const double *src, double *dst,

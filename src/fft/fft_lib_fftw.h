@@ -23,6 +23,7 @@ typedef struct {
 } fft_iodim;
 #endif
 #include <stdbool.h>
+#include <stddef.h>
 
 typedef enum {
   FFT_ESTIMATE,
@@ -63,13 +64,13 @@ bool fft_fftw_lib_has_guru_interface(void);
  * \brief Allocate buffer of type double.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_fftw_allocate_double(const int length, double **buffer);
+void fft_fftw_allocate_double(const size_t length, double **buffer);
 
 /*******************************************************************************
  * \brief Allocate buffer of type double complex.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_fftw_allocate_complex(const int length, double complex **buffer);
+void fft_fftw_allocate_complex(const size_t length, double complex **buffer);
 
 /*******************************************************************************
  * \brief Free buffer of type double.
@@ -426,7 +427,7 @@ void fft_fftw_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
  * \brief Returns sizes and starts of distributed C2C 2D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_fftw_2d_distributed_sizes(const int npts_global[2],
+ptrdiff_t fft_fftw_2d_distributed_sizes(const int npts_global[2],
                                   const int number_of_ffts,
                                   const cp_mpi_comm_t comm, int *local_n0,
                                   int *local_n0_start, int *local_n1,
@@ -436,7 +437,7 @@ int fft_fftw_2d_distributed_sizes(const int npts_global[2],
  * \brief Returns sizes and starts of distributed R2C/C2R 2D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_fftw_2d_distributed_sizes_r2c(const int npts_global[2],
+ptrdiff_t fft_fftw_2d_distributed_sizes_r2c(const int npts_global[2],
                                       const int number_of_ffts,
                                       const cp_mpi_comm_t comm, int *local_n0,
                                       int *local_n0_start, int *local_n1,
@@ -446,7 +447,7 @@ int fft_fftw_2d_distributed_sizes_r2c(const int npts_global[2],
  * \brief Returns sizes and starts of distributed C2C 3D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_fftw_3d_distributed_sizes(const int npts_global[3],
+ptrdiff_t fft_fftw_3d_distributed_sizes(const int npts_global[3],
                                   const cp_mpi_comm_t comm, int *local_n0,
                                   int *local_n0_start, int *local_n1,
                                   int *local_n1_start);
@@ -455,7 +456,7 @@ int fft_fftw_3d_distributed_sizes(const int npts_global[3],
  * \brief Returns sizes and starts of distributed R2C/C2R 3D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_fftw_3d_distributed_sizes_r2c(const int npts_global[3],
+ptrdiff_t fft_fftw_3d_distributed_sizes_r2c(const int npts_global[3],
                                       const cp_mpi_comm_t comm, int *local_n0,
                                       int *local_n0_start, int *local_n1,
                                       int *local_n1_start);

@@ -14,11 +14,20 @@
 #include "gpu/fft_gpu.h"
 
 #include "../base/cp_assert.h"
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Grid layout map values and counts are stored as int. Compute wide products
+ * in size_t and reject values that would be truncated. */
+static inline int fft_grid_layout_checked_int(const size_t value) {
+  cp_assert(value <= (size_t)INT_MAX &&
+            "FFT grid layout count or index exceeds int range");
+  return (int)value;
+}
 
 static void build_z0_mirror_maps(fft_grid_layout *g);
 
@@ -423,7 +432,8 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
 
   // With distributed FFT libraries, we thereby determine a buffer size which is
   // refined later
-  int buffer_size = 0, my_bounds[2] = {0, 0};
+  size_t buffer_size = 0;
+  int my_bounds[2] = {0, 0};
   if (my_fft_grid->props.use_mpi_backend) {
     // The data distribution is taken optimized for use with FFTW
     // The first index is distributed, the others are not
@@ -451,13 +461,13 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
       // Determine a maximum buffer size
       // With half-space, we need different routines
       if (my_fft_grid->use_halfspace) {
-        my_fft_grid->buffer_size = fft_2d_distributed_sizes_r2c(
+        my_fft_grid->buffer_size = (size_t)fft_2d_distributed_sizes_r2c(
             (const int[2]){my_fft_grid->npts_global[1],
                            my_fft_grid->npts_global[0]},
             block_size_z_rs, my_fft_grid->sub_comm[1], &local_y_rs,
             &local_y_start_rs, &local_x_gs, &local_x_start_gs);
       } else {
-        my_fft_grid->buffer_size = fft_2d_distributed_sizes(
+        my_fft_grid->buffer_size = (size_t)fft_2d_distributed_sizes(
             (const int[2]){my_fft_grid->npts_global[1],
                            my_fft_grid->npts_global[0]},
             block_size_z_rs, my_fft_grid->sub_comm[1], &local_y_rs,
@@ -532,14 +542,14 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
       } else {
         // In blocked distribution, we use a distributed 3d FFT
         if (my_fft_grid->use_halfspace) {
-          my_fft_grid->buffer_size = fft_3d_distributed_sizes_r2c(
+          my_fft_grid->buffer_size = (size_t)fft_3d_distributed_sizes_r2c(
               (const int[3]){my_fft_grid->npts_global[2],
                              my_fft_grid->npts_global[1],
                              my_fft_grid->npts_global[0]},
               my_fft_grid->sub_comm[0], &local_z_rs, &local_z_start_rs,
               &local_y_gs, &local_y_start_gs);
         } else {
-          my_fft_grid->buffer_size = fft_3d_distributed_sizes(
+          my_fft_grid->buffer_size = (size_t)fft_3d_distributed_sizes(
               (const int[3]){my_fft_grid->npts_global[2],
                              my_fft_grid->npts_global[1],
                              my_fft_grid->npts_global[0]},
@@ -690,18 +700,21 @@ static void setup_proc2local(fft_grid_layout *my_fft_grid,
   }
 
   // Finally, we determine the buffer size
-  buffer_size =
-      imax(buffer_size, GRID_NPTS_GSPACE(my_fft_grid)[0] *
-                            my_fft_grid->proc2local_rs[my_process][1][1] *
-                            my_fft_grid->proc2local_rs[my_process][2][1]);
-  buffer_size =
-      imax(buffer_size, my_fft_grid->proc2local_ms[my_process][0][1] *
-                            GRID_NPTS_GSPACE(my_fft_grid)[1] *
-                            my_fft_grid->proc2local_ms[my_process][2][1]);
-  buffer_size =
-      imax(buffer_size, my_fft_grid->proc2local_gs[my_process][0][1] *
-                            my_fft_grid->proc2local_gs[my_process][1][1] *
-                            GRID_NPTS_GSPACE(my_fft_grid)[2]);
+  buffer_size = max_size_t(
+      buffer_size,
+      (size_t)GRID_NPTS_GSPACE(my_fft_grid)[0] *
+          (size_t)my_fft_grid->proc2local_rs[my_process][1][1] *
+          (size_t)my_fft_grid->proc2local_rs[my_process][2][1]);
+  buffer_size = max_size_t(
+      buffer_size,
+      (size_t)my_fft_grid->proc2local_ms[my_process][0][1] *
+          (size_t)GRID_NPTS_GSPACE(my_fft_grid)[1] *
+          (size_t)my_fft_grid->proc2local_ms[my_process][2][1]);
+  buffer_size = max_size_t(
+      buffer_size,
+      (size_t)my_fft_grid->proc2local_gs[my_process][0][1] *
+          (size_t)my_fft_grid->proc2local_gs[my_process][1][1] *
+          (size_t)GRID_NPTS_GSPACE(my_fft_grid)[2]);
   my_fft_grid->buffer_size = buffer_size;
 
   fft_stop_timer(fft_timer_handle);
@@ -890,7 +903,8 @@ static void build_final_yzp(fft_grid_layout *g) {
   int max_nray = local_nray;
   cp_mpi_max_int(&max_nray, 1, g->comm);
 
-  int *local_yzp = calloc((size_t)2 * max_nray * nproc, sizeof(int));
+  int *local_yzp =
+      calloc((size_t)2 * (size_t)max_nray * (size_t)nproc, sizeof(int));
   cp_assert(local_yzp != NULL);
   int is = 0;
   for (int i = 1; i <= nz; i++) {
@@ -898,11 +912,17 @@ static void build_final_yzp(fft_grid_layout *g) {
       if (yz[(size_t)(i - 1) * ny + j - 1] == 0)
         continue;
       is++;
-      local_yzp[(size_t)2 * (me * max_nray + (is - 1))] = j;
-      local_yzp[(size_t)2 * (me * max_nray + (is - 1)) + 1] = i;
+      const size_t slot =
+          (size_t)2 * ((size_t)me * (size_t)max_nray + (size_t)(is - 1));
+      local_yzp[slot] = j;
+      local_yzp[slot + 1] = i;
     }
   }
-  cp_mpi_sum_int(local_yzp, 2 * max_nray * nproc, g->comm);
+  cp_mpi_sum_int(
+      local_yzp,
+      fft_grid_layout_checked_int((size_t)2 * (size_t)max_nray *
+                                  (size_t)nproc),
+      g->comm);
   free(yz);
   free(g->dist.yzp);
   g->dist.yzp = local_yzp;
@@ -934,12 +954,12 @@ static void update_buffer_size_from_redistribution(fft_grid_layout *g) {
                        g->proc_grid[0],
                        np,
                        np};
-  int need = g->buffer_size;
+  size_t need = g->buffer_size;
   for (int a = 0; a < 6; a++) {
     if (counts[a] == NULL || disps[a] == NULL)
       continue;
     for (int p = 0; p < lens[a]; p++) {
-      const int end = disps[a][p] + counts[a][p];
+      const size_t end = (size_t)disps[a][p] + (size_t)counts[a][p];
       if (end > need)
         need = end;
     }
@@ -1000,23 +1020,27 @@ static int grid_enable_ray_distribution_internal(
   for (size_t i = 0; i < map_size; i++) {
     const int p = g->xy_to_process[i];
     cp_assert(p >= 0 && p < number_of_processes);
+    cp_assert(g->rays_per_process[p] < INT_MAX);
     g->rays_per_process[p]++;
   }
-  int total_number_of_rays = 0;
-  int *ray_offsets = calloc(number_of_processes, sizeof(int));
+  size_t total_number_of_rays = 0;
+  size_t *ray_offsets = calloc(number_of_processes, sizeof(size_t));
   int *ray_index_per_process = calloc(number_of_processes, sizeof(int));
   for (int p = 0; p < number_of_processes; p++) {
     ray_offsets[p] = total_number_of_rays;
-    total_number_of_rays += g->rays_per_process[p];
+    total_number_of_rays += (size_t)g->rays_per_process[p];
   }
-  g->dist.ray_to_xy = malloc((size_t)total_number_of_rays * sizeof(int[2]));
+  g->dist.ray_to_xy = malloc(total_number_of_rays * sizeof(int[2]));
   g->dist.xy_to_ray = malloc(map_size * sizeof(int));
   for (int c0 = 0; c0 < n0; c0++) {
     for (int c1 = 0; c1 < n1; c1++) {
       const int p = g->xy_to_process[(size_t)c0 * n1 + c1];
-      const int idx = ray_index_per_process[p]++;
-      g->dist.ray_to_xy[ray_offsets[p] + idx][0] = c0;
-      g->dist.ray_to_xy[ray_offsets[p] + idx][1] = c1;
+      const int idx = ray_index_per_process[p];
+      cp_assert(idx < INT_MAX);
+      ray_index_per_process[p]++;
+      const size_t ray = ray_offsets[p] + (size_t)idx;
+      g->dist.ray_to_xy[ray][0] = c0;
+      g->dist.ray_to_xy[ray][1] = c1;
       g->dist.xy_to_ray[(size_t)c0 * n1 + c1] = idx;
     }
   }
@@ -1086,18 +1110,23 @@ static int grid_enable_ray_distribution_internal(
           bc2 = (g->npts_global[2] - bc2) % g->npts_global[2];
         }
         g->gspace.index_to_ray_pos[slot][0] = index;
+        const size_t ray =
+            (size_t)g->dist.xy_to_ray[(size_t)index_g[0] * (size_t)n1 + bc1] *
+                (size_t)g->npts_global[2] +
+            (size_t)bc2;
         g->gspace.index_to_ray_pos[slot][1] =
-            g->dist.xy_to_ray[(size_t)index_g[0] * n1 + bc1] *
-                g->npts_global[2] +
-            bc2;
+            fft_grid_layout_checked_int(ray);
       } else {
         g->gspace.index_to_ray_neg[negative_index][0] = index;
+        const size_t ray_index =
+            (size_t)(g->npts_global[0] - index_g[0]) * (size_t)n1 +
+            (size_t)((g->npts_global[1] - index_g[1]) % g->npts_global[1]);
+        const size_t ray =
+            (size_t)g->dist.xy_to_ray[ray_index] *
+                (size_t)g->npts_global[2] +
+            (size_t)((g->npts_global[2] - index_g[2]) % g->npts_global[2]);
         g->gspace.index_to_ray_neg[negative_index][1] =
-            g->dist.xy_to_ray[((size_t)(g->npts_global[0] - index_g[0])) * n1 +
-                              (g->npts_global[1] - index_g[1]) %
-                                  g->npts_global[1]] *
-                g->npts_global[2] +
-            (g->npts_global[2] - index_g[2]) % g->npts_global[2];
+            fft_grid_layout_checked_int(ray);
         negative_index++;
       }
     }
@@ -1111,14 +1140,17 @@ static int grid_enable_ray_distribution_internal(
   } else {
     for (int index = 0; index < g->npts_gs_local; index++) {
       int *index_g = g->gspace.index_to_g[index];
-      g->gspace.index_to_ray[index] =
-          g->dist.xy_to_ray[(size_t)index_g[0] * n1 + index_g[1]] *
-              g->npts_global[2] +
-          index_g[2];
+      const size_t ray =
+          (size_t)g->dist.xy_to_ray[(size_t)index_g[0] * (size_t)n1 +
+                                    index_g[1]] *
+              (size_t)g->npts_global[2] +
+          (size_t)index_g[2];
+      g->gspace.index_to_ray[index] = fft_grid_layout_checked_int(ray);
     }
   }
 
-  g->buffer_size = imax(g->buffer_size, nlocal);
+  g->buffer_size = max_size_t(
+      g->buffer_size, nlocal > 0 ? (size_t)nlocal : (size_t)0);
   g->redistribution = calloc(1, sizeof(fft_redistribution_t));
   prepare_redistribution(g->redistribution, GRID_NPTS_GSPACE(g),
                          g->proc2local_ms, g->proc2local_x_gs,
@@ -1306,7 +1338,8 @@ int grid_get_yzp_max(const fft_grid_layout *g) {
 void grid_get_yzp(const fft_grid_layout *g, int *yzp) {
   cp_assert(g != NULL && yzp != NULL);
   const int nproc = cp_mpi_comm_size(g->comm);
-  memcpy(yzp, g->dist.yzp, (size_t)2 * g->dist.yzp_max * nproc * sizeof(int));
+  memcpy(yzp, g->dist.yzp,
+         (size_t)2 * (size_t)g->dist.yzp_max * (size_t)nproc * sizeof(int));
 }
 
 /*******************************************************************************
@@ -1359,13 +1392,19 @@ static void grid_get_index_to_fft(const fft_grid_layout *g, const int *g_hat,
     const int lp = l < 0 ? l + nx : l;
     const int mp = m < 0 ? m + ny : m;
     const int np = n < 0 ? n + nz : n;
-    index_to_fft[2 * i] = lp + nx * yzq[(size_t)np * ny + mp];
+    const size_t fft_index =
+        (size_t)nx * (size_t)yzq[(size_t)np * ny + mp] + (size_t)lp;
+    cp_assert(fft_index <= (size_t)INT_MAX);
+    index_to_fft[2 * i] = (int)fft_index;
     index_to_fft[2 * i + 1] = -1;
     if (g->use_halfspace) {
       const int ln = l <= 0 ? -l : nx - l;
       const int mn = m <= 0 ? -m : ny - m;
       const int nn = n <= 0 ? -n : nz - n;
-      index_to_fft[2 * i + 1] = ln + nx * yzq[(size_t)nn * ny + mn];
+      const size_t mirror_index =
+          (size_t)nx * (size_t)yzq[(size_t)nn * ny + mn] + (size_t)ln;
+      cp_assert(mirror_index <= (size_t)INT_MAX);
+      index_to_fft[2 * i + 1] = (int)mirror_index;
     }
   }
 
@@ -1544,12 +1583,14 @@ static void grid_get_local_ghatmap(const int *g_hat, const int ng,
     int lp = l < 0 ? l + nx : l;
     int mp = m < 0 ? m + ny : m;
     int np = n < 0 ? n + nz : n;
-    ghatmap[p] = lp + nx * (mp + ny * np);
+    ghatmap[p] = fft_grid_layout_checked_int(
+        (size_t)lp + (size_t)nx * ((size_t)mp + (size_t)ny * (size_t)np));
     if (nmaps > 1) {
       lp = (l <= 0) ? -l : nx - l;
       mp = (m <= 0) ? -m : ny - m;
       np = (n <= 0) ? -n : nz - n;
-      ghatmap[ng + p] = lp + nx * (mp + ny * np);
+      ghatmap[ng + p] = fft_grid_layout_checked_int(
+          (size_t)lp + (size_t)nx * ((size_t)mp + (size_t)ny * (size_t)np));
     }
   }
   fft_stop_timer(fft_timer_handle);
@@ -1630,9 +1671,10 @@ static void build_z0_mirror_maps(fft_grid_layout *g) {
         continue;
       if (stored[(size_t)c1p * nx + c2p])
         continue;
-      const int ray = g->dist.xy_to_ray[(size_t)c1p];
+      const size_t ray = (size_t)g->dist.xy_to_ray[(size_t)c1p];
       z0[nz0][0] = i;
-      z0[nz0][1] = ray * nx + c2p;
+      z0[nz0][1] = fft_grid_layout_checked_int(ray * (size_t)nx +
+                                               (size_t)c2p);
       nz0++;
     }
     free(stored);
@@ -1821,23 +1863,29 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
       int *index_g = g->gspace.index_to_g[index];
       if (index_g[0] < n0) {
         g->gspace.index_to_cart_pos[positive_index][0] = index;
+        const size_t cart =
+          ((size_t)(index_g[0] - bounds_gs[0][0]) *
+               (size_t)bounds_gs[1][1] +
+           (size_t)(index_g[1] - bounds_gs[1][0])) *
+              (size_t)bounds_gs[2][1] +
+          (size_t)(index_g[2] - bounds_gs[2][0]);
         g->gspace.index_to_cart_pos[positive_index][1] =
-            ((index_g[0] - bounds_gs[0][0]) * bounds_gs[1][1] +
-             (index_g[1] - bounds_gs[1][0])) *
-                bounds_gs[2][1] +
-            (index_g[2] - bounds_gs[2][0]);
+            fft_grid_layout_checked_int(cart);
         positive_index++;
       } else {
         g->gspace.index_to_cart_neg[negative_index][0] = index;
+        const size_t cart =
+            ((size_t)((g->npts_global[0] - index_g[0]) % g->npts_global[0] -
+                      bounds_gs[0][0]) *
+                 (size_t)bounds_gs[1][1] +
+             (size_t)((g->npts_global[1] - index_g[1]) % g->npts_global[1] -
+                      bounds_gs[1][0])) *
+                (size_t)bounds_gs[2][1] +
+            (size_t)((g->npts_global[2] - index_g[2]) %
+                         g->npts_global[2] -
+                     bounds_gs[2][0]);
         g->gspace.index_to_cart_neg[negative_index][1] =
-            (((g->npts_global[0] - index_g[0]) % g->npts_global[0] -
-              bounds_gs[0][0]) *
-                 bounds_gs[1][1] +
-             ((g->npts_global[1] - index_g[1]) % g->npts_global[1] -
-              bounds_gs[1][0])) *
-                bounds_gs[2][1] +
-            ((g->npts_global[2] - index_g[2]) % g->npts_global[2] -
-             bounds_gs[2][0]);
+            fft_grid_layout_checked_int(cart);
         negative_index++;
       }
     }
@@ -1848,11 +1896,13 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
     g->gspace.index_to_cart_neg = NULL;
     for (int index = 0; index < nlocal; index++) {
       int *index_g = g->gspace.index_to_g[index];
-      g->gspace.index_to_cart[index] =
-          ((index_g[0] - bounds_gs[0][0]) * bounds_gs[1][1] +
-           (index_g[1] - bounds_gs[1][0])) *
-              bounds_gs[2][1] +
-          (index_g[2] - bounds_gs[2][0]);
+      const size_t cart =
+          ((size_t)(index_g[0] - bounds_gs[0][0]) *
+               (size_t)bounds_gs[1][1] +
+           (size_t)(index_g[1] - bounds_gs[1][0])) *
+              (size_t)bounds_gs[2][1] +
+          (size_t)(index_g[2] - bounds_gs[2][0]);
+      g->gspace.index_to_cart[index] = fft_grid_layout_checked_int(cart);
     }
   }
 
@@ -2291,9 +2341,10 @@ static void grid_create_fft_grid_layout_internal(
   if (!defer_gspace) {
     int (*bounds_gs)[2] = my_fft_grid->proc2local_gs[my_process];
 
-    int number_of_positive_gs_points =
-        bounds_gs[0][1] * bounds_gs[1][1] * bounds_gs[2][1];
-    int number_of_negative_gs_points = 0;
+    const size_t positive_gs_points =
+        (size_t)bounds_gs[0][1] * (size_t)bounds_gs[1][1] *
+        (size_t)bounds_gs[2][1];
+    size_t negative_gs_points = 0;
     if (use_halfspace) {
       // If this process carries data from the first element or independently
       // the half index in x-direction, we need to subtract the number of
@@ -2306,18 +2357,24 @@ static void grid_create_fft_grid_layout_internal(
             bounds_gs[0][0] + bounds_gs[0][1] - 1 == npts_global[0] / 2)
           number_of_x_elements--;
       }
-      number_of_negative_gs_points =
-          number_of_x_elements * bounds_gs[1][1] * bounds_gs[2][1];
+      negative_gs_points = (size_t)number_of_x_elements *
+                           (size_t)bounds_gs[1][1] *
+                           (size_t)bounds_gs[2][1];
     }
+    const int number_of_positive_gs_points =
+        fft_grid_layout_checked_int(positive_gs_points);
+    const int number_of_negative_gs_points =
+        fft_grid_layout_checked_int(negative_gs_points);
     my_fft_grid->gspace.number_of_positive_gs_points =
         number_of_positive_gs_points;
     my_fft_grid->gspace.number_of_negative_gs_points =
         number_of_negative_gs_points;
 
+    const size_t local_gs_points = positive_gs_points + negative_gs_points;
     my_fft_grid->npts_gs_local =
-        number_of_positive_gs_points + number_of_negative_gs_points;
+        fft_grid_layout_checked_int(local_gs_points);
     my_fft_grid->buffer_size =
-        imax(my_fft_grid->buffer_size, my_fft_grid->npts_gs_local);
+        max_size_t(my_fft_grid->buffer_size, local_gs_points);
 
     my_fft_grid->xy_to_process = NULL;
     my_fft_grid->dist.ray_to_xy = NULL;
@@ -2326,9 +2383,9 @@ static void grid_create_fft_grid_layout_internal(
     // process (y length * z length), so the counts can always be fetched.
     my_fft_grid->rays_per_process = calloc(number_of_processes, sizeof(int));
     for (int process = 0; process < number_of_processes; process++)
-      my_fft_grid->rays_per_process[process] =
-          my_fft_grid->proc2local_gs[process][0][1] *
-          my_fft_grid->proc2local_gs[process][1][1];
+      my_fft_grid->rays_per_process[process] = fft_grid_layout_checked_int(
+          (size_t)my_fft_grid->proc2local_gs[process][0][1] *
+          (size_t)my_fft_grid->proc2local_gs[process][1][1]);
     my_fft_grid->gspace.index_to_g =
         calloc(my_fft_grid->npts_gs_local, sizeof(int[3]));
     if (use_halfspace) {
@@ -2413,23 +2470,28 @@ static void grid_create_fft_grid_layout_internal(
           int *index_g = my_fft_grid->gspace.index_to_g[index];
           if (index_g[0] < GRID_NPTS_GSPACE(my_fft_grid)[0]) {
             my_fft_grid->gspace.index_to_cart_pos[positive_index][0] = index;
+            const size_t cart =
+                ((size_t)(index_g[1] - bounds_gs[1][0]) *
+                     (size_t)bounds_gs[2][1] +
+                 (size_t)(index_g[2] - bounds_gs[2][0])) *
+                    (size_t)bounds_gs[0][1] +
+                (size_t)(index_g[0] - bounds_gs[0][0]);
             my_fft_grid->gspace.index_to_cart_pos[positive_index][1] =
-                ((index_g[1] - bounds_gs[1][0]) * bounds_gs[2][1] +
-                 (index_g[2] - bounds_gs[2][0])) *
-                    bounds_gs[0][1] +
-                (index_g[0] - bounds_gs[0][0]);
+                fft_grid_layout_checked_int(cart);
             positive_index++;
           } else {
             my_fft_grid->gspace.index_to_cart_neg[negative_index][0] = index;
+            const size_t cart =
+                ((size_t)((npts_global[1] - index_g[1]) % npts_global[1] -
+                          bounds_gs[1][0]) *
+                     (size_t)bounds_gs[2][1] +
+                 (size_t)((npts_global[2] - index_g[2]) % npts_global[2] -
+                          bounds_gs[2][0])) *
+                    (size_t)bounds_gs[0][1] +
+                (size_t)((npts_global[0] - index_g[0]) % npts_global[0] -
+                         bounds_gs[0][0]);
             my_fft_grid->gspace.index_to_cart_neg[negative_index][1] =
-                (((npts_global[1] - index_g[1]) % npts_global[1] -
-                  bounds_gs[1][0]) *
-                     bounds_gs[2][1] +
-                 ((npts_global[2] - index_g[2]) % npts_global[2] -
-                  bounds_gs[2][0])) *
-                    bounds_gs[0][1] +
-                ((npts_global[0] - index_g[0]) % npts_global[0] -
-                 bounds_gs[0][0]);
+                fft_grid_layout_checked_int(cart);
             negative_index++;
           }
         }
@@ -2438,23 +2500,28 @@ static void grid_create_fft_grid_layout_internal(
           int *index_g = my_fft_grid->gspace.index_to_g[index];
           if (index_g[0] < GRID_NPTS_GSPACE(my_fft_grid)[0]) {
             my_fft_grid->gspace.index_to_cart_pos[positive_index][0] = index;
+            const size_t cart =
+                ((size_t)(index_g[0] - bounds_gs[0][0]) *
+                     (size_t)bounds_gs[1][1] +
+                 (size_t)(index_g[1] - bounds_gs[1][0])) *
+                    (size_t)bounds_gs[2][1] +
+                (size_t)(index_g[2] - bounds_gs[2][0]);
             my_fft_grid->gspace.index_to_cart_pos[positive_index][1] =
-                ((index_g[0] - bounds_gs[0][0]) * bounds_gs[1][1] +
-                 (index_g[1] - bounds_gs[1][0])) *
-                    bounds_gs[2][1] +
-                (index_g[2] - bounds_gs[2][0]);
+                fft_grid_layout_checked_int(cart);
             positive_index++;
           } else {
             my_fft_grid->gspace.index_to_cart_neg[negative_index][0] = index;
+            const size_t cart =
+                ((size_t)((npts_global[0] - index_g[0]) % npts_global[0] -
+                          bounds_gs[0][0]) *
+                     (size_t)bounds_gs[1][1] +
+                 (size_t)((npts_global[1] - index_g[1]) % npts_global[1] -
+                          bounds_gs[1][0])) *
+                    (size_t)bounds_gs[2][1] +
+                (size_t)((npts_global[2] - index_g[2]) % npts_global[2] -
+                         bounds_gs[2][0]);
             my_fft_grid->gspace.index_to_cart_neg[negative_index][1] =
-                (((npts_global[0] - index_g[0]) % npts_global[0] -
-                  bounds_gs[0][0]) *
-                     bounds_gs[1][1] +
-                 ((npts_global[1] - index_g[1]) % npts_global[1] -
-                  bounds_gs[1][0])) *
-                    bounds_gs[2][1] +
-                ((npts_global[2] - index_g[2]) % npts_global[2] -
-                 bounds_gs[2][0]);
+                fft_grid_layout_checked_int(cart);
             negative_index++;
           }
         }
@@ -2468,20 +2535,26 @@ static void grid_create_fft_grid_layout_internal(
           my_fft_grid->proc_grid[1] == 1) {
         for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
           int *index_g = my_fft_grid->gspace.index_to_g[index];
+          const size_t cart =
+              ((size_t)(index_g[1] - bounds_gs[1][0]) *
+                   (size_t)bounds_gs[2][1] +
+               (size_t)(index_g[2] - bounds_gs[2][0])) *
+                  (size_t)bounds_gs[0][1] +
+              (size_t)(index_g[0] - bounds_gs[0][0]);
           my_fft_grid->gspace.index_to_cart[index] =
-              ((index_g[1] - bounds_gs[1][0]) * bounds_gs[2][1] +
-               (index_g[2] - bounds_gs[2][0])) *
-                  bounds_gs[0][1] +
-              (index_g[0] - bounds_gs[0][0]);
+              fft_grid_layout_checked_int(cart);
         }
       } else {
         for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
           int *index_g = my_fft_grid->gspace.index_to_g[index];
+          const size_t cart =
+              ((size_t)(index_g[0] - bounds_gs[0][0]) *
+                   (size_t)bounds_gs[1][1] +
+               (size_t)(index_g[1] - bounds_gs[1][0])) *
+                  (size_t)bounds_gs[2][1] +
+              (size_t)(index_g[2] - bounds_gs[2][0]);
           my_fft_grid->gspace.index_to_cart[index] =
-              ((index_g[0] - bounds_gs[0][0]) * bounds_gs[1][1] +
-               (index_g[1] - bounds_gs[1][0])) *
-                  bounds_gs[2][1] +
-              (index_g[2] - bounds_gs[2][0]);
+              fft_grid_layout_checked_int(cart);
         }
       }
     }
@@ -2740,15 +2813,15 @@ void grid_create_fft_grid_layout_from_reference(
 
   // Assign the (xy)-rays of the reference grid which are also on the current
   // grid to each process
-  my_fft_grid->xy_to_process =
-      malloc(GRID_NPTS_GSPACE(my_fft_grid)[0] *
-             GRID_NPTS_GSPACE(my_fft_grid)[1] * sizeof(int));
-  memset(my_fft_grid->xy_to_process, -1,
-         GRID_NPTS_GSPACE(my_fft_grid)[0] * GRID_NPTS_GSPACE(my_fft_grid)[1] *
-             sizeof(int));
+  const size_t xy_map_size =
+      (size_t)GRID_NPTS_GSPACE(my_fft_grid)[0] *
+      (size_t)GRID_NPTS_GSPACE(my_fft_grid)[1];
+  my_fft_grid->xy_to_process = malloc(xy_map_size * sizeof(int));
+  cp_assert(my_fft_grid->xy_to_process != NULL);
+  memset(my_fft_grid->xy_to_process, -1, xy_map_size * sizeof(int));
   // Count the number of rays on each process
   my_fft_grid->rays_per_process = calloc(number_of_processes, sizeof(int));
-  int total_number_of_rays = 0;
+  size_t total_number_of_rays = 0;
 #pragma omp parallel for default(none)                                         \
     shared(my_fft_grid, fft_grid_ref, npts_global, number_of_processes)        \
     reduction(+ : total_number_of_rays)
@@ -2779,10 +2852,12 @@ void grid_create_fft_grid_layout_from_reference(
           continue;
         const int index_y_new =
             convert_shifted_index_to_c_index(index_y_shifted, npts_global[1]);
-        const int xy_index =
-            index_x_new * GRID_NPTS_GSPACE(my_fft_grid)[1] + index_y_new;
+        const size_t xy_index =
+            (size_t)index_x_new * (size_t)GRID_NPTS_GSPACE(my_fft_grid)[1] +
+            (size_t)index_y_new;
         cp_assert(my_fft_grid->xy_to_process[xy_index] < 0);
         my_fft_grid->xy_to_process[xy_index] = process;
+        cp_assert(my_fft_grid->rays_per_process[process] < INT_MAX);
         my_fft_grid->rays_per_process[process]++;
         total_number_of_rays++;
       }
@@ -2839,25 +2914,28 @@ void grid_create_fft_grid_layout_from_reference(
   cp_assert(my_fft_grid->npts_gs_local ==
             my_fft_grid->gspace.number_of_positive_gs_points +
                 my_fft_grid->gspace.number_of_negative_gs_points);
-  my_fft_grid->buffer_size =
-      imax(my_fft_grid->buffer_size, my_fft_grid->npts_gs_local);
+  my_fft_grid->buffer_size = max_size_t(
+      my_fft_grid->buffer_size,
+      my_fft_grid->npts_gs_local > 0 ? (size_t)my_fft_grid->npts_gs_local
+                                     : (size_t)0);
 
-  int *ray_offsets = calloc(number_of_processes, sizeof(int));
+  size_t *ray_offsets = calloc(number_of_processes, sizeof(size_t));
   int *ray_index_per_process = calloc(number_of_processes, sizeof(int));
   for (int process = 1; process < number_of_processes; process++) {
     ray_offsets[process] =
-        ray_offsets[process - 1] + my_fft_grid->rays_per_process[process - 1];
+        ray_offsets[process - 1] +
+        (size_t)my_fft_grid->rays_per_process[process - 1];
   }
   cp_assert(ray_offsets[number_of_processes - 1] +
-                my_fft_grid->rays_per_process[number_of_processes - 1] ==
+                (size_t)my_fft_grid->rays_per_process[number_of_processes - 1] ==
             total_number_of_rays);
 
   // Create the map of yz index to the yz coordinates and the x-values required
   // for the mixed space
   my_fft_grid->dist.ray_to_xy = malloc(total_number_of_rays * sizeof(int[2]));
   my_fft_grid->dist.xy_to_ray =
-      malloc(GRID_NPTS_GSPACE(my_fft_grid)[0] *
-             GRID_NPTS_GSPACE(my_fft_grid)[1] * sizeof(int[2]));
+      malloc((size_t)GRID_NPTS_GSPACE(my_fft_grid)[0] *
+             (size_t)GRID_NPTS_GSPACE(my_fft_grid)[1] * sizeof(int[2]));
   memset(my_fft_grid->dist.ray_to_xy, -1,
          total_number_of_rays * sizeof(int[2]));
   for (int index_x = 0; index_x < GRID_NPTS_GSPACE(fft_grid_ref)[0];
@@ -2877,19 +2955,18 @@ void grid_create_fft_grid_layout_from_reference(
         continue;
       const int index_y_new =
           convert_shifted_index_to_c_index(index_y_shifted, npts_global[1]);
-      const int current_process =
-          my_fft_grid
-              ->xy_to_process[index_x_new * GRID_NPTS_GSPACE(my_fft_grid)[1] +
-                              index_y_new];
+      const size_t xy_index =
+          (size_t)index_x_new * (size_t)GRID_NPTS_GSPACE(my_fft_grid)[1] +
+          (size_t)index_y_new;
+      const int current_process = my_fft_grid->xy_to_process[xy_index];
       const int current_ray_index = ray_index_per_process[current_process];
-      const int current_ray_offset = ray_offsets[current_process];
-      my_fft_grid->dist.ray_to_xy[current_ray_offset + current_ray_index][0] =
-          index_x_new;
-      my_fft_grid->dist.ray_to_xy[current_ray_offset + current_ray_index][1] =
-          index_y_new;
-      my_fft_grid->dist
-          .xy_to_ray[index_x_new * GRID_NPTS_GSPACE(my_fft_grid)[1] +
-                     index_y_new] = current_ray_index;
+      cp_assert(current_ray_index < INT_MAX);
+      const size_t current_ray_offset = ray_offsets[current_process];
+      my_fft_grid->dist.ray_to_xy[current_ray_offset +
+                                   (size_t)current_ray_index][0] = index_x_new;
+      my_fft_grid->dist.ray_to_xy[current_ray_offset +
+                                   (size_t)current_ray_index][1] = index_y_new;
+      my_fft_grid->dist.xy_to_ray[xy_index] = current_ray_index;
       ray_index_per_process[current_process]++;
     }
   }
@@ -2897,16 +2974,16 @@ void grid_create_fft_grid_layout_from_reference(
     cp_assert(ray_index_per_process[process] ==
                   my_fft_grid->rays_per_process[process] &&
               "The number of rays does not match the expected number of rays!");
-    const int current_ray_offset = ray_offsets[process];
+    const size_t current_ray_offset = ray_offsets[process];
     for (int ray_index = 0; ray_index < my_fft_grid->rays_per_process[process];
          ray_index++) {
-      cp_assert(
-          my_fft_grid->dist.ray_to_xy[current_ray_offset + ray_index][0] >= 0 &&
-          my_fft_grid->dist.ray_to_xy[current_ray_offset + ray_index][1] >= 0 &&
-          "The ray has to be assigned to a valid yz index!");
-      cp_assert(my_fft_grid->dist.ray_to_xy[current_ray_offset + ray_index][0] <
+      const size_t ray = current_ray_offset + (size_t)ray_index;
+      cp_assert(my_fft_grid->dist.ray_to_xy[ray][0] >= 0 &&
+                my_fft_grid->dist.ray_to_xy[ray][1] >= 0 &&
+                "The ray has to be assigned to a valid yz index!");
+      cp_assert(my_fft_grid->dist.ray_to_xy[ray][0] <
                     GRID_NPTS_GSPACE(my_fft_grid)[0] &&
-                my_fft_grid->dist.ray_to_xy[current_ray_offset + ray_index][1] <
+                my_fft_grid->dist.ray_to_xy[ray][1] <
                     GRID_NPTS_GSPACE(my_fft_grid)[1] &&
                 "The ray has to be assigned to a valid yz index!");
     }
@@ -2989,18 +3066,26 @@ void grid_create_fft_grid_layout_from_reference(
           bc2 = (npts_global[2] - bc2) % npts_global[2];
         }
         my_fft_grid->gspace.index_to_ray_pos[slot][0] = index;
+        const size_t xy_index =
+            (size_t)index_g[0] * (size_t)npts_global[1] + (size_t)bc1;
+        const size_t ray =
+            (size_t)my_fft_grid->dist.xy_to_ray[xy_index] *
+                (size_t)npts_global[2] +
+            (size_t)bc2;
         my_fft_grid->gspace.index_to_ray_pos[slot][1] =
-            my_fft_grid->dist.xy_to_ray[index_g[0] * npts_global[1] + bc1] *
-                npts_global[2] +
-            bc2;
+            fft_grid_layout_checked_int(ray);
       } else {
         my_fft_grid->gspace.index_to_ray_neg[negative_index][0] = index;
+        const size_t xy_index =
+            (size_t)(npts_global[0] - index_g[0]) *
+                (size_t)npts_global[1] +
+            (size_t)((npts_global[1] - index_g[1]) % npts_global[1]);
+        const size_t ray =
+            (size_t)my_fft_grid->dist.xy_to_ray[xy_index] *
+                (size_t)npts_global[2] +
+            (size_t)((npts_global[2] - index_g[2]) % npts_global[2]);
         my_fft_grid->gspace.index_to_ray_neg[negative_index][1] =
-            my_fft_grid->dist
-                    .xy_to_ray[(npts_global[0] - index_g[0]) * npts_global[1] +
-                               (npts_global[1] - index_g[1]) % npts_global[1]] *
-                npts_global[2] +
-            (npts_global[2] - index_g[2]) % npts_global[2];
+            fft_grid_layout_checked_int(ray);
         negative_index++;
       }
     }
@@ -3015,11 +3100,14 @@ void grid_create_fft_grid_layout_from_reference(
   } else {
     for (int index = 0; index < my_fft_grid->npts_gs_local; index++) {
       int *index_g = my_fft_grid->gspace.index_to_g[index];
+      const size_t xy_index =
+          (size_t)index_g[0] * (size_t)npts_global[1] + (size_t)index_g[1];
+      const size_t ray =
+          (size_t)my_fft_grid->dist.xy_to_ray[xy_index] *
+              (size_t)npts_global[2] +
+          (size_t)index_g[2];
       my_fft_grid->gspace.index_to_ray[index] =
-          my_fft_grid->dist
-                  .xy_to_ray[index_g[0] * npts_global[1] + index_g[1]] *
-              npts_global[2] +
-          index_g[2];
+          fft_grid_layout_checked_int(ray);
     }
   }
 

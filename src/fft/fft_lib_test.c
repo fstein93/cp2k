@@ -2800,7 +2800,7 @@ static int fft_test_2d_distributed_low(const int fft_size[2],
 
   int local_n0, local_n0_start;
   int local_n1, local_n1_start;
-  const int buffer_size =
+  const ptrdiff_t buffer_size =
       fft_2d_distributed_sizes(fft_size, number_of_ffts, comm, &local_n0,
                                &local_n0_start, &local_n1, &local_n1_start);
 
@@ -2942,7 +2942,7 @@ static int fft_test_2d_distributed_r2c_low(const int fft_size[2],
 
   int local_n0, local_n0_start;
   int local_n1, local_n1_start;
-  const int buffer_size =
+  const ptrdiff_t buffer_size =
       fft_2d_distributed_sizes_r2c(fft_size, number_of_ffts, comm, &local_n0,
                                    &local_n0_start, &local_n1, &local_n1_start);
 
@@ -3103,7 +3103,7 @@ static int fft_test_3d_distributed_low(const int fft_size[3],
 
   int local_n2, local_n2_start;
   int local_n1, local_n1_start;
-  const int buffer_size = fft_3d_distributed_sizes(
+  const ptrdiff_t buffer_size = fft_3d_distributed_sizes(
       (const int[3]){fft_size[2], fft_size[1], fft_size[0]}, comm, &local_n2,
       &local_n2_start, &local_n1, &local_n1_start);
 
@@ -3255,7 +3255,7 @@ static int fft_test_3d_distributed_r2c_low(const int fft_size[3],
 
   int local_n0, local_n0_start;
   int local_n1, local_n1_start;
-  const int buffer_size = fft_3d_distributed_sizes_r2c(
+  const ptrdiff_t buffer_size = fft_3d_distributed_sizes_r2c(
       fft_size, comm, &local_n0, &local_n0_start, &local_n1, &local_n1_start);
 
   double *real_buffer = NULL;

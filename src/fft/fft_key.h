@@ -12,6 +12,8 @@
 // cp_mpi.h on its own.
 #include "fft_utils.h"
 
+#include <limits.h>
+
 #if defined(__FFTW3)
 #include <fftw3.h>
 #if defined(__parallel) && defined(__FFTW3_MPI)
@@ -22,6 +24,14 @@
 
 #define KEY_SIZE 15
 typedef int fft_key_t[KEY_SIZE];
+
+/* Plan keys and the underlying FFTW/hipFFT/cuFFT interfaces store dimensions
+ * and strides as int.  Validate widened products before narrowing them. */
+static inline int fft_key_checked_int(const size_t value) {
+  cp_assert(value <= (size_t)INT_MAX &&
+            "FFT key dimension or stride exceeds int range");
+  return (int)value;
+}
 // Meaning of the elements:
 // 0: rank, r2c, inplace, forward (see below)
 // 1: communicator (currently only the null-communicator -> local FFTs, to be
@@ -71,14 +81,17 @@ static inline void set_nd_key(int *key, const int rank, const int fft_size[3],
   }
   if (is_r2c && rank > 0) {
     const int r = rank - 1;
+    const size_t half = (size_t)fft_size[r] / 2 + 1;
+    const int padded_half = fft_key_checked_int(2 * half);
+    const int half_int = (int)half;
     if (direction) {
-      onembed[r] = fft_size[r] / 2 + 1;
+      onembed[r] = half_int;
       if (inplace)
-        inembed[r] = 2 * (fft_size[r] / 2 + 1);
+        inembed[r] = padded_half;
     } else {
-      inembed[r] = fft_size[r] / 2 + 1;
+      inembed[r] = half_int;
       if (inplace)
-        onembed[r] = 2 * (fft_size[r] / 2 + 1);
+        onembed[r] = padded_half;
     }
   }
   for (int d = 0; d < 4; d++) {
@@ -91,11 +104,13 @@ static inline void set_nd_key(int *key, const int rank, const int fft_size[3],
   key[3 + rank] = number_of_ffts;
   key[7] = istride;
   for (int d = 1; d < rank; d++)
-    key[7 + d] = key[7 + d - 1] * inembed[d - 1];
+    key[7 + d] = fft_key_checked_int((size_t)key[7 + d - 1] *
+                                     (size_t)inembed[d - 1]);
   key[7 + rank] = idist;
   key[11] = ostride;
   for (int d = 1; d < rank; d++)
-    key[11 + d] = key[11 + d - 1] * onembed[d - 1];
+    key[11 + d] = fft_key_checked_int((size_t)key[11 + d - 1] *
+                                      (size_t)onembed[d - 1]);
   key[11 + rank] = odist;
 }
 
@@ -208,7 +223,9 @@ static inline void get_key_3d(const bool direction, const int fft_size[3],
                               int *key) {
   cp_assert((!inplace || (transpose_in == transpose_out)) &&
             "Inplace plans need the same strides for input and output arrays!");
-  const int volume = fft_size[0] * fft_size[1] * fft_size[2];
+  const int volume = fft_key_checked_int((size_t)fft_size[0] *
+                                         (size_t)fft_size[1] *
+                                         (size_t)fft_size[2]);
   const int istride = transpose_in ? number_of_ffts : 1;
   const int idist = transpose_in ? 1 : volume;
   const int ostride = transpose_out ? number_of_ffts : 1;
@@ -232,16 +249,20 @@ static inline void get_key_3d_r2c(const bool direction, const int fft_size[3],
                                   const bool inplace, int *key) {
   cp_assert((!inplace || (transpose_in == transpose_out)) &&
             "Inplace plans need the same strides for input and output arrays!");
-  const int real_volume = fft_size[0] * fft_size[1] * fft_size[2];
-  const int complex_volume = fft_size[0] * fft_size[1] * (fft_size[2] / 2 + 1);
-  const int input_volume =
+  const size_t real_volume = (size_t)fft_size[0] * (size_t)fft_size[1] *
+                             (size_t)fft_size[2];
+  const size_t complex_volume = (size_t)fft_size[0] * (size_t)fft_size[1] *
+                                ((size_t)fft_size[2] / 2 + 1);
+  const size_t input_volume =
       direction ? (inplace ? 2 * complex_volume : real_volume) : complex_volume;
-  const int output_volume =
+  const size_t output_volume =
       direction ? complex_volume : (inplace ? 2 * complex_volume : real_volume);
+  const int input_volume_int = fft_key_checked_int(input_volume);
+  const int output_volume_int = fft_key_checked_int(output_volume);
   const int istride = transpose_in ? number_of_ffts : 1;
-  const int idist = transpose_in ? 1 : input_volume;
+  const int idist = transpose_in ? 1 : input_volume_int;
   const int ostride = transpose_out ? number_of_ffts : 1;
-  const int odist = transpose_out ? 1 : output_volume;
+  const int odist = transpose_out ? 1 : output_volume_int;
   key[0] =
       3 + FFT_KEY_R2C + FFT_KEY_INPLACE * inplace + direction * FFT_KEY_FORWARD;
   key[1] = cp_mpi_comm_c2f(cp_mpi_get_comm_null());
@@ -319,7 +340,7 @@ static inline void get_key_guru_r2c(const bool direction, int rank,
  * \brief Determine buffer size for a local FFT from a key
  * \author Frederick Stein
  ******************************************************************************/
-static inline int get_buffer_size_from_key(const fft_key_t key) {
+static inline size_t get_buffer_size_from_key(const fft_key_t key) {
   const int rank = key[0] % 4;
   const bool is_r2c = (key[0] & FFT_KEY_R2C) == FFT_KEY_R2C;
   const bool direction = (key[0] & FFT_KEY_FORWARD) == FFT_KEY_FORWARD;
@@ -329,23 +350,23 @@ static inline int get_buffer_size_from_key(const fft_key_t key) {
     used--;
   if (used == 0)
     return 0;
-  int max_span = 1;
+  size_t max_span = 1;
   for (int side = 0; side < 2; side++) {
     const int *strides = (side == 0) ? &key[7] : &key[11];
-    int span = 1;
+    size_t span = 1;
     for (int d = 0; d < used; d++) {
-      int n = key[3 + d];
+      size_t extent = (size_t)key[3 + d];
       const bool complex_side =
           (side == 0 && !direction) || (side == 1 && direction);
       if (is_r2c && d == rank - 1) {
-        const int half = n / 2 + 1;
+        const size_t half = extent / 2 + 1;
         if (complex_side)
-          n = inplace ? 2 * half : half;
+          extent = inplace ? 2 * half : half;
         else
-          n = inplace ? 2 * half : n;
+          extent = inplace ? 2 * half : extent;
       }
-      if (n > 1)
-        span += (n - 1) * strides[d];
+      if (extent > 1)
+        span += (extent - 1) * (size_t)strides[d];
     }
     if (span > max_span)
       max_span = span;
@@ -386,12 +407,14 @@ static inline void fetch_data_from_key_nd(
       inembed[r] = key[3 + r];
       onembed[r] = key[3 + r];
     } else {
+      const int padded = fft_key_checked_int(2 * ((size_t)key[3 + r] / 2 + 1));
+      const int half = key[3 + r] / 2 + 1;
       if (*direction) {
-        inembed[r] = is_r2c && *inplace ? 2 * (key[3 + r] / 2 + 1) : key[3 + r];
-        onembed[r] = is_r2c ? key[3 + r] / 2 + 1 : key[3 + r];
+        inembed[r] = is_r2c && *inplace ? padded : key[3 + r];
+        onembed[r] = is_r2c ? half : key[3 + r];
       } else {
-        inembed[r] = is_r2c ? key[3 + r] / 2 + 1 : key[3 + r];
-        onembed[r] = is_r2c && *inplace ? 2 * (key[3 + r] / 2 + 1) : key[3 + r];
+        inembed[r] = is_r2c ? half : key[3 + r];
+        onembed[r] = is_r2c && *inplace ? padded : key[3 + r];
       }
     }
   }
@@ -522,7 +545,7 @@ static inline void get_key_3d_r2c_distributed(const bool direction,
  * \brief Determine buffer size for a local FFT from a key
  * \author Frederick Stein
  ******************************************************************************/
-static inline int get_buffer_size_from_key_mpi(const fft_key_t key) {
+static inline ptrdiff_t get_buffer_size_from_key_mpi(const fft_key_t key) {
   const int rank = key[0] % 4;
   const int *fft_size = key + 3;
   const int number_of_ffts = key[3 + rank];
@@ -531,17 +554,17 @@ static inline int get_buffer_size_from_key_mpi(const fft_key_t key) {
   if (number_of_ffts == 0 || fft_size[0] == 0 || fft_size[1] == 0 ||
       fft_size[2] == 0)
     return 1;
-  const int block_size_0 =
-      (fft_size[0] + cp_mpi_comm_size(comm) - 1) / cp_mpi_comm_size(comm);
-  const int block_size_1 =
-      (((rank == 2 && is_r2c) ? fft_size[1] / 2 + 1 : fft_size[1]) +
-       cp_mpi_comm_size(comm) - 1) /
-      cp_mpi_comm_size(comm);
+  const ptrdiff_t nproc = cp_mpi_comm_size(comm);
+  const ptrdiff_t n1 = (rank == 2 && is_r2c)
+                           ? (ptrdiff_t)fft_size[1] / 2 + 1
+                           : (ptrdiff_t)fft_size[1];
+  const ptrdiff_t block_size_0 = ((ptrdiff_t)fft_size[0] + nproc - 1) / nproc;
+  const ptrdiff_t block_size_1 = (n1 + nproc - 1) / nproc;
   ptrdiff_t local_n0, local_0_start;
   ptrdiff_t local_n1, local_1_start;
   const ptrdiff_t n[3] = {
-      fft_size[0], (rank == 2 && is_r2c) ? fft_size[1] / 2 + 1 : fft_size[1],
-      (rank == 3 && is_r2c) ? fft_size[2] / 2 + 1 : fft_size[2]};
+      fft_size[0], n1,
+      (rank == 3 && is_r2c) ? (ptrdiff_t)fft_size[2] / 2 + 1 : fft_size[2]};
   const ptrdiff_t howmany = number_of_ffts;
   return fftw_mpi_local_size_many_transposed(
       rank, n, howmany, block_size_0, block_size_1, comm, &local_n0,

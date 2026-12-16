@@ -544,7 +544,7 @@ static void cufftmp_execute(const int rank, const int npts_global[3],
 /*******************************************************************************
  * \brief Common implementation of the distributed sizes routines.
  ******************************************************************************/
-static int cufftmp_sizes_impl(const int rank, const int npts_global[3],
+static ptrdiff_t cufftmp_sizes_impl(const int rank, const int npts_global[3],
                               const int number_of_ffts, const bool r2c,
                               const cp_mpi_comm_t comm, int *local_n0,
                               int *local_n0_start, int *local_n1,
@@ -837,7 +837,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
     } else {
       fft_gpu_launch_gather_index_ed(
           (const double *)dev_in, (double *)desc_data, dev_map_in,
-          (int)in_elems, 1.0, false, consumed_ed, b, s);
+          in_elems, 1.0, false, consumed_ed, b, s);
     }
     if (!exec_on_stream)
       cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
@@ -867,7 +867,7 @@ static void cufftmp_execute_device(const int rank, const int npts_global[3],
     } else {
       fft_gpu_launch_scatter_index_ed(
           (const double *)desc_data, (double *)dev_out, dev_map_out,
-          (int)out_elems, 1.0, false, produced_ed, b, s);
+          out_elems, 1.0, false, produced_ed, b, s);
     }
   }
   cp_assert(cudaStreamSynchronize(s) == cudaSuccess);
@@ -1068,7 +1068,7 @@ void fft_gpu_mpi_3d_c2r_distributed(const int npts_global[3],
  * \brief Return the local buffer sizes of a distributed 2D C2C FFT.
  * \return Return value.
  ******************************************************************************/
-int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
+ptrdiff_t fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
                                      const int number_of_ffts,
                                      const cp_mpi_comm_t comm, int *local_n0,
                                      int *local_n0_start, int *local_n1,
@@ -1082,7 +1082,7 @@ int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
  * \brief Return the local buffer sizes of a distributed 2D R2C FFT.
  * \return Return value.
  ******************************************************************************/
-int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
+ptrdiff_t fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
                                          const int number_of_ffts,
                                          const cp_mpi_comm_t comm,
                                          int *local_n0, int *local_n0_start,
@@ -1096,7 +1096,7 @@ int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
  * \brief Return the local buffer sizes of a distributed 3D C2C FFT.
  * \return Return value.
  ******************************************************************************/
-int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
+ptrdiff_t fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
                                      const cp_mpi_comm_t comm, int *local_n0,
                                      int *local_n0_start, int *local_n1,
                                      int *local_n1_start) {
@@ -1108,7 +1108,7 @@ int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
  * \brief Return the local buffer sizes of a distributed 3D R2C FFT.
  * \return Return value.
  ******************************************************************************/
-int fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
+ptrdiff_t fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
                                          const cp_mpi_comm_t comm,
                                          int *local_n0, int *local_n0_start,
                                          int *local_n1, int *local_n1_start) {

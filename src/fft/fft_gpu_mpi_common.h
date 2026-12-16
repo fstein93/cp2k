@@ -140,7 +140,7 @@ void fft_gpu_mpi_build_map_dim1(int *map, const int n0, const int l1,
  * \param local1 Local extent along the distributed output axis 1.
  * \return Required buffer size in complex elements.
  ******************************************************************************/
-int fft_gpu_mpi_distributed_size(const int rank, const int npts_global[3],
+size_t fft_gpu_mpi_distributed_size(const int rank, const int npts_global[3],
                                  const int number_of_ffts, const bool r2c,
                                  const int local0, const int local1);
 
@@ -326,7 +326,7 @@ void fft_gpu_mpi_compute_layout(const int npts_global[3], const int type,
  * \param local_n1_start Start index along axis 1 (output).
  * \return Required buffer size in complex elements.
  ******************************************************************************/
-int fft_gpu_mpi_sizes_impl(const int rank, const int npts_global[3],
+ptrdiff_t fft_gpu_mpi_sizes_impl(const int rank, const int npts_global[3],
                            const int number_of_ffts, const bool r2c,
                            const cp_mpi_comm_t comm, const int P_eff,
                            const bool even_distribution, int *local_n0,

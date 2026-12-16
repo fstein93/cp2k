@@ -39,10 +39,10 @@ bool fft_lib_initialized = false;
 
 double complex *buffer_1 = NULL;
 double complex *buffer_2 = NULL;
-int buffer_size = -1;
+size_t buffer_size = 0;
 // Capacity of the host-side buffers (may exceed buffer_size when they were
 // grown for host staging without touching the device buffers).
-int host_buffer_size = -1;
+size_t host_buffer_size = 0;
 
 /*******************************************************************************
  * \brief Forward a void FFT call to the selected backend.
@@ -178,8 +178,8 @@ void fft_finalize_lib(const char *wisdom_file) {
     fft_free_complex(buffer_2);
   buffer_1 = NULL;
   buffer_2 = NULL;
-  buffer_size = -1;
-  host_buffer_size = -1;
+  buffer_size = 0;
+  host_buffer_size = 0;
   fft_fftw_finalize_lib(wisdom_file);
   fft_finalize_acc_lib();
   fft_lib_initialized = false;
@@ -241,7 +241,7 @@ bool fft_lib_has_guru_interface(void) {
  * \brief Ensure that buffers have a required size (in units of complex numbers)
  * \author Frederick Stein
  ******************************************************************************/
-void ensure_buffer_size(const int size) {
+void ensure_buffer_size(const size_t size) {
   if (buffer_size < size) {
     if (buffer_1 != NULL) {
       fft_free_complex(buffer_1);
@@ -270,7 +270,7 @@ void ensure_buffer_size(const int size) {
  *        touching the device buffers (used for host staging).
  * \author Frederick Stein
  ******************************************************************************/
-void ensure_host_buffer_size(const int size) {
+void ensure_host_buffer_size(const size_t size) {
   if (host_buffer_size < size) {
     if (buffer_1 != NULL)
       fft_free_complex(buffer_1);
@@ -298,7 +298,7 @@ double complex *get_buffer_2(void) { return buffer_2; }
  * \param buffer Buffer pointer.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_allocate_double(const int length, double **buffer) {
+void fft_allocate_double(const size_t length, double **buffer) {
   if (fft_lib_choice == FFT_LIB_FFTW) {
     fft_fftw_allocate_double(length, buffer);
   } else if (fft_lib_choice == FFT_LIB_GPU) {
@@ -314,11 +314,12 @@ void fft_allocate_double(const int length, double **buffer) {
  * \param buffer Buffer pointer.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_allocate_complex(const int length, double complex **buffer) {
+void fft_allocate_complex(const size_t length, double complex **buffer) {
+  const size_t allocated_length = length > 0 ? length : 1;
   if (fft_lib_choice == FFT_LIB_FFTW) {
-    fft_fftw_allocate_complex(imax(1, length), buffer);
+    fft_fftw_allocate_complex(allocated_length, buffer);
   } else if (fft_lib_choice == FFT_LIB_GPU) {
-    fft_gpu_allocate_complex(imax(1, length), buffer);
+    fft_gpu_allocate_complex(allocated_length, buffer);
   } else {
     cp_assert(0 && "Unknown FFT library.");
   }
@@ -1285,7 +1286,7 @@ void fft_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
  * \brief Return buffer size, local sizes and start for distributed 2D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_2d_distributed_sizes(const int npts_global[2], const int number_of_ffts,
+ptrdiff_t fft_2d_distributed_sizes(const int npts_global[2], const int number_of_ffts,
                              const cp_mpi_comm_t comm, int *local_n0,
                              int *local_n0_start, int *local_n1,
                              int *local_n1_start) {
@@ -1311,7 +1312,7 @@ int fft_2d_distributed_sizes(const int npts_global[2], const int number_of_ffts,
  * \brief Return buffer size, local sizes and start for distributed 2D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_2d_distributed_sizes_r2c(const int npts_global[2],
+ptrdiff_t fft_2d_distributed_sizes_r2c(const int npts_global[2],
                                  const int number_of_ffts,
                                  const cp_mpi_comm_t comm, int *local_n0,
                                  int *local_n0_start, int *local_n1,
@@ -1338,7 +1339,7 @@ int fft_2d_distributed_sizes_r2c(const int npts_global[2],
  * \brief Return buffer size, local sizes and start for distributed 3D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_3d_distributed_sizes(const int npts_global[3], const cp_mpi_comm_t comm,
+ptrdiff_t fft_3d_distributed_sizes(const int npts_global[3], const cp_mpi_comm_t comm,
                              int *local_n2, int *local_n2_start, int *local_n1,
                              int *local_n1_start) {
   if (fft_lib_choice == FFT_LIB_FFTW) {
@@ -1361,7 +1362,7 @@ int fft_3d_distributed_sizes(const int npts_global[3], const cp_mpi_comm_t comm,
  * \brief Return buffer size, local sizes and start for distributed 3D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_3d_distributed_sizes_r2c(const int npts_global[3],
+ptrdiff_t fft_3d_distributed_sizes_r2c(const int npts_global[3],
                                  const cp_mpi_comm_t comm, int *local_n0,
                                  int *local_n0_start, int *local_n1,
                                  int *local_n1_start) {

@@ -11,6 +11,7 @@
 
 #include <complex.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 /* Whether a distributed GPU FFT backend (cuFFTMp or rocFFTMp) is compiled
  * in.  The shared FFT drivers use this macro instead of testing the backend
@@ -193,7 +194,7 @@ void fft_gpu_mpi_2d_c2r_distributed_device(const int npts_global[2],
 /*******************************************************************************
  * \brief Sizes of the local buffers of a distributed 2D C2C FFT.
  ******************************************************************************/
-int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
+ptrdiff_t fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
                                      const int number_of_ffts,
                                      const cp_mpi_comm_t comm, int *local_n0,
                                      int *local_n0_start, int *local_n1,
@@ -202,7 +203,7 @@ int fft_gpu_mpi_2d_distributed_sizes(const int npts_global[2],
 /*******************************************************************************
  * \brief Sizes of the local buffers of a distributed 2D R2C FFT.
  ******************************************************************************/
-int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
+ptrdiff_t fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
                                          const int number_of_ffts,
                                          const cp_mpi_comm_t comm,
                                          int *local_n0, int *local_n0_start,
@@ -211,7 +212,7 @@ int fft_gpu_mpi_2d_distributed_sizes_r2c(const int npts_global[2],
 /*******************************************************************************
  * \brief Sizes of the local buffers of a distributed 3D C2C FFT.
  ******************************************************************************/
-int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
+ptrdiff_t fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
                                      const cp_mpi_comm_t comm, int *local_n0,
                                      int *local_n0_start, int *local_n1,
                                      int *local_n1_start);
@@ -219,7 +220,7 @@ int fft_gpu_mpi_3d_distributed_sizes(const int npts_global[3],
 /*******************************************************************************
  * \brief Sizes of the local buffers of a distributed 3D R2C FFT.
  ******************************************************************************/
-int fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
+ptrdiff_t fft_gpu_mpi_3d_distributed_sizes_r2c(const int npts_global[3],
                                          const cp_mpi_comm_t comm,
                                          int *local_n0, int *local_n0_start,
                                          int *local_n1, int *local_n1_start);

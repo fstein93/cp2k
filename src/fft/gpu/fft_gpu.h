@@ -38,7 +38,7 @@ bool fft_gpu_mpi_is_initialized(void);
  *        them if necessary.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_gpu_ensure_buffer_size(const int size);
+void fft_gpu_ensure_buffer_size(const size_t size);
 
 /*******************************************************************************
  * \brief Get the first GPU-resident driver buffer.
@@ -56,13 +56,13 @@ double complex *fft_gpu_get_buffer_2(void);
  * \brief Get the size of the GPU-resident driver buffers in elements.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_gpu_get_buffer_size(void);
+size_t fft_gpu_get_buffer_size(void);
 
 /*******************************************************************************
  * \brief Checks the size of the host-wrapper staging device buffers and
  *        re-allocates them if necessary.
  ******************************************************************************/
-void fft_gpu_ensure_io_buffer_size(const int size);
+void fft_gpu_ensure_io_buffer_size(const size_t size);
 
 /*******************************************************************************
  * \brief Get the first host-wrapper staging device buffer.
@@ -79,7 +79,7 @@ double complex *fft_gpu_get_io_buffer_2(void);
  *        map, uploading it only if it is not already cached.
  * \author Frederick Stein
  ******************************************************************************/
-int *fft_gpu_get_device_map(const int *host_idx, const int n, void *stream);
+int *fft_gpu_get_device_map(const int *host_idx, const size_t n, void *stream);
 
 /*******************************************************************************
  * \brief Drops all cached device index maps.
@@ -97,13 +97,13 @@ void *fft_gpu_get_stream(void);
  * \brief Allocate buffer of type double.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_gpu_allocate_double(const int length, double **buffer);
+void fft_gpu_allocate_double(const size_t length, double **buffer);
 
 /*******************************************************************************
  * \brief Allocate buffer of type double complex.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_gpu_allocate_complex(const int length, double complex **buffer);
+void fft_gpu_allocate_complex(const size_t length, double complex **buffer);
 
 /*******************************************************************************
  * \brief Allocate buffer of type double.
@@ -121,11 +121,11 @@ void fft_gpu_free_complex(double complex *buffer);
  * \brief   Performs a (double precision complex) 1D-FFT on the GPU.
  * \author  Andreas Gloess, Ole Schuett
  ******************************************************************************/
-void fft_gpu_register_1d_local(const bool dir, const int n, const int m,
+void fft_gpu_register_1d_local(const bool dir, const int n, const size_t m,
                                const bool transpose_in,
                                const bool transpose_out,
-                               const int leading_dimension_in,
-                               const int leading_dimension_out,
+                               const size_t leading_dimension_in,
+                               const size_t leading_dimension_out,
                                double complex *grid_in,
                                double complex *grid_out);
 
@@ -133,29 +133,29 @@ void fft_gpu_register_1d_local(const bool dir, const int n, const int m,
  * \brief   Performs a (double precision complex) R2C 1D-FFT on the GPU.
  * \author  Andreas Gloess, Ole Schuett
  ******************************************************************************/
-void fft_gpu_register_1d_r2c_local(const int n, const int m,
+void fft_gpu_register_1d_r2c_local(const int n, const size_t m,
                                    const bool transpose_in,
                                    const bool transpose_out,
-                                   const int leading_dimension_in,
-                                   const int leading_dimension_out,
+                                   const size_t leading_dimension_in,
+                                   const size_t leading_dimension_out,
                                    double *grid_in, double complex *grid_out);
 
 /*******************************************************************************
  * \brief   Performs a (double precision complex) C2R 1D-FFT on the GPU.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_register_1d_c2r_local(const int n, const int m,
+void fft_gpu_register_1d_c2r_local(const int n, const size_t m,
                                    const bool transpose_in,
                                    const bool transpose_out,
-                                   const int leading_dimension_in,
-                                   const int leading_dimension_out,
+                                   const size_t leading_dimension_in,
+                                   const size_t leading_dimension_out,
                                    double complex *grid_in, double *grid_out);
 
 /*******************************************************************************
  * \brief   Performs a (double precision complex) 1D-FFT on the GPU.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_register_2d_local(const bool dir, const int n[2], const int m,
+void fft_gpu_register_2d_local(const bool dir, const int n[2], const size_t m,
                                const bool transpose_in,
                                const bool transpose_out,
                                double complex *grid_in,
@@ -165,8 +165,8 @@ void fft_gpu_register_2d_local(const bool dir, const int n[2], const int m,
  * \brief   Performs a (double precision complex) R2C 1D-FFT on the GPU.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_register_2d_r2c_local(const bool dir, const int n[2], const int m,
-                                   const bool transpose_in,
+void fft_gpu_register_2d_r2c_local(const bool dir, const int n[2],
+                                   const size_t m, const bool transpose_in,
                                    const bool transpose_out,
                                    const bool inplace);
 
@@ -194,37 +194,37 @@ void fft_gpu_register_3d_r2c_local(const bool dir, const int *npts,
  * \brief   Performs a (double precision complex) 1D-FFT on the GPU.
  * \author  Andreas Gloess, Ole Schuett
  ******************************************************************************/
-void fft_gpu_1d_local(const bool dir, const int n, const int m,
+void fft_gpu_1d_local(const bool dir, const int n, const size_t m,
                       const bool transpose_in, const bool transpose_out,
-                      const int leading_dimension_in,
-                      const int leading_dimension_out,
+                      const size_t leading_dimension_in,
+                      const size_t leading_dimension_out,
                       const double complex *zin, double complex *zout);
 
 /*******************************************************************************
  * \brief   Performs a (double precision complex) R2C 1D-FFT on the GPU.
  * \author  Andreas Gloess, Ole Schuett
  ******************************************************************************/
-void fft_gpu_1d_r2c_local(const int n, const int m, const bool transpose_in,
-                          const bool transpose_out,
-                          const int leading_dimension_in,
-                          const int leading_dimension_out, const double *zin,
+void fft_gpu_1d_r2c_local(const int n, const size_t m,
+                          const bool transpose_in, const bool transpose_out,
+                          const size_t leading_dimension_in,
+                          const size_t leading_dimension_out, const double *zin,
                           double complex *zout);
 
 /*******************************************************************************
  * \brief   Performs a (double precision complex) C2R 1D-FFT on the GPU.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_1d_c2r_local(const int n, const int m, const bool transpose_in,
-                          const bool transpose_out,
-                          const int leading_dimension_in,
-                          const int leading_dimension_out,
+void fft_gpu_1d_c2r_local(const int n, const size_t m,
+                          const bool transpose_in, const bool transpose_out,
+                          const size_t leading_dimension_in,
+                          const size_t leading_dimension_out,
                           const double complex *zin, double *zout);
 
 /*******************************************************************************
  * \brief   Performs a (double precision complex) 1D-FFT on the GPU.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_2d_local(const bool dir, const int n[2], const int m,
+void fft_gpu_2d_local(const bool dir, const int n[2], const size_t m,
                       const bool transpose_in, const bool transpose_out,
                       const double complex *zin, double complex *zout);
 
@@ -233,8 +233,8 @@ void fft_gpu_2d_local(const bool dir, const int n[2], const int m,
  * \author  Frederick Stein
  ******************************************************************************/
 void fft_gpu_2d_r2c_local(const double *zin, double *zout, const bool dir,
-                          const int n[2], const int m, const bool transpose_in,
-                          const bool transpose_out);
+                          const int n[2], const size_t m,
+                          const bool transpose_in, const bool transpose_out);
 
 /*******************************************************************************
  * \brief   Performs a (double precision complex) 3D-FFT on the GPU.
@@ -256,10 +256,10 @@ void fft_gpu_3d_r2c_local(const double *zin, double *zout, const bool dir,
  * \brief   Performs a 1D-FFT on the GPU using GPU-resident buffers.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_1d_local_device(const bool dir, const int n, const int m,
+void fft_gpu_1d_local_device(const bool dir, const int n, const size_t m,
                              const bool transpose_in, const bool transpose_out,
-                             const int leading_dimension_in,
-                             const int leading_dimension_out,
+                             const size_t leading_dimension_in,
+                             const size_t leading_dimension_out,
                              const double complex *zin, double complex *zout,
                              void *stream);
 
@@ -268,24 +268,26 @@ void fft_gpu_1d_local_device(const bool dir, const int n, const int m,
  * \author  Frederick Stein
  ******************************************************************************/
 void fft_gpu_1d_r2c_local_device(
-    const int n, const int m, const bool transpose_in, const bool transpose_out,
-    const int leading_dimension_in, const int leading_dimension_out,
-    const double *zin, double complex *zout, void *stream);
+    const int n, const size_t m, const bool transpose_in,
+    const bool transpose_out, const size_t leading_dimension_in,
+    const size_t leading_dimension_out, const double *zin,
+    double complex *zout, void *stream);
 
 /*******************************************************************************
  * \brief   Performs a C2R 1D-FFT on the GPU using GPU-resident buffers.
  * \author  Frederick Stein
  ******************************************************************************/
 void fft_gpu_1d_c2r_local_device(
-    const int n, const int m, const bool transpose_in, const bool transpose_out,
-    const int leading_dimension_in, const int leading_dimension_out,
-    const double complex *zin, double *zout, void *stream);
+    const int n, const size_t m, const bool transpose_in,
+    const bool transpose_out, const size_t leading_dimension_in,
+    const size_t leading_dimension_out, const double complex *zin, double *zout,
+    void *stream);
 
 /*******************************************************************************
  * \brief   Performs a 2D-FFT on the GPU using GPU-resident buffers.
  * \author  Frederick Stein
  ******************************************************************************/
-void fft_gpu_2d_local_device(const bool dir, const int n[2], const int m,
+void fft_gpu_2d_local_device(const bool dir, const int n[2], const size_t m,
                              const bool transpose_in, const bool transpose_out,
                              const double complex *zin, double complex *zout,
                              void *stream);

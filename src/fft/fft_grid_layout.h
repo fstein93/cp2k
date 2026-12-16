@@ -74,7 +74,7 @@ typedef struct {
   // redistribution object
   fft_redistribution_t *redistribution;
   // Buffers for FFTs
-  int buffer_size;
+  size_t buffer_size;
   // Info on the cell
   fft_cell_info cell_info;
   // Reference counter for shared/referenced grids.

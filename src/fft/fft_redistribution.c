@@ -19,10 +19,17 @@
 
 #include "../base/cp_assert.h"
 #include <complex.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static inline int fft_redistribution_checked_int(const size_t value) {
+  cp_assert(value <= (size_t)INT_MAX &&
+            "Redistribution count, offset, or extent exceeds int range");
+  return (int)value;
+}
 
 /*******************************************************************************
  * \brief Cleanup the redistribution type
@@ -86,29 +93,35 @@ void prepare_redistribution(
   redistribution->displacements_xy_y = calloc(process_grid[1], sizeof(int));
   redistribution->counts_xy_x = calloc(process_grid[1], sizeof(int));
   redistribution->counts_xy_y = calloc(process_grid[1], sizeof(int));
-  int send_offset = 0;
-  int recv_offset = 0;
+  size_t send_offset = 0;
+  size_t recv_offset = 0;
   for (int process = 0; process < process_grid[1]; process++) {
     // Setup arrays
-    redistribution->displacements_xy_x[process] = send_offset;
-    redistribution->displacements_xy_y[process] = recv_offset;
-    const int current_send_count = proc2local_x_gs[process][1] *
-                                   redistribution->my_size_y_rs *
-                                   redistribution->my_size_z_rs;
-    redistribution->counts_xy_x[process] = current_send_count;
-    const int current_recv_count = redistribution->my_size_x_gs *
-                                   proc2local_y_rs[process][1] *
-                                   redistribution->my_size_z_rs;
-    redistribution->counts_xy_y[process] = current_recv_count;
+    redistribution->displacements_xy_x[process] =
+        fft_redistribution_checked_int(send_offset);
+    redistribution->displacements_xy_y[process] =
+        fft_redistribution_checked_int(recv_offset);
+    const size_t current_send_count =
+        (size_t)proc2local_x_gs[process][1] *
+        (size_t)redistribution->my_size_y_rs *
+        (size_t)redistribution->my_size_z_rs;
+    redistribution->counts_xy_x[process] =
+        fft_redistribution_checked_int(current_send_count);
+    const size_t current_recv_count =
+        (size_t)redistribution->my_size_x_gs *
+        (size_t)proc2local_y_rs[process][1] *
+        (size_t)redistribution->my_size_z_rs;
+    redistribution->counts_xy_y[process] =
+        fft_redistribution_checked_int(current_recv_count);
     send_offset += current_send_count;
     recv_offset += current_recv_count;
   }
-  cp_assert(send_offset == npts_global_gspace[0] *
-                               redistribution->my_size_y_rs *
-                               redistribution->my_size_z_rs);
-  cp_assert(recv_offset == redistribution->my_size_x_gs *
-                               npts_global_gspace[1] *
-                               redistribution->my_size_z_rs);
+  cp_assert(send_offset == (size_t)npts_global_gspace[0] *
+                               (size_t)redistribution->my_size_y_rs *
+                               (size_t)redistribution->my_size_z_rs);
+  cp_assert(recv_offset == (size_t)redistribution->my_size_x_gs *
+                               (size_t)npts_global_gspace[1] *
+                               (size_t)redistribution->my_size_z_rs);
 
   // yz redistribution non-transposed
   redistribution->displacements_yz_y = calloc(process_grid[0], sizeof(int));
@@ -120,25 +133,31 @@ void prepare_redistribution(
   recv_offset = 0;
   for (int process = 0; process < process_grid[0]; process++) {
     // Setup arrays
-    redistribution->displacements_yz_y[process] = send_offset;
-    redistribution->displacements_yz_z[process] = recv_offset;
-    const int current_send_count = redistribution->my_size_x_gs *
-                                   proc2local_y_gs[process][1] *
-                                   redistribution->my_size_z_rs;
-    redistribution->counts_yz_y[process] = current_send_count;
+    redistribution->displacements_yz_y[process] =
+        fft_redistribution_checked_int(send_offset);
+    redistribution->displacements_yz_z[process] =
+        fft_redistribution_checked_int(recv_offset);
+    const size_t current_send_count =
+        (size_t)redistribution->my_size_x_gs *
+        (size_t)proc2local_y_gs[process][1] *
+        (size_t)redistribution->my_size_z_rs;
+    redistribution->counts_yz_y[process] =
+        fft_redistribution_checked_int(current_send_count);
     send_offset += current_send_count;
-    const int current_recv_count = redistribution->my_size_x_gs *
-                                   redistribution->my_size_y_gs *
-                                   proc2local_z_rs[process][1];
-    redistribution->counts_yz_z[process] = current_recv_count;
+    const size_t current_recv_count =
+        (size_t)redistribution->my_size_x_gs *
+        (size_t)redistribution->my_size_y_gs *
+        (size_t)proc2local_z_rs[process][1];
+    redistribution->counts_yz_z[process] =
+        fft_redistribution_checked_int(current_recv_count);
     recv_offset += current_recv_count;
   }
-  cp_assert(send_offset == redistribution->my_size_x_gs *
-                               npts_global_gspace[1] *
-                               redistribution->my_size_z_rs);
-  cp_assert(recv_offset == redistribution->my_size_x_gs *
-                               redistribution->my_size_y_gs *
-                               npts_global_gspace[2]);
+  cp_assert(send_offset == (size_t)redistribution->my_size_x_gs *
+                               (size_t)npts_global_gspace[1] *
+                               (size_t)redistribution->my_size_z_rs);
+  cp_assert(recv_offset == (size_t)redistribution->my_size_x_gs *
+                               (size_t)redistribution->my_size_y_gs *
+                               (size_t)npts_global_gspace[2]);
 
   // Prepare Ray-based distribution
   if (rays_per_process != NULL && ray_to_xy != NULL) {
@@ -158,8 +177,10 @@ void prepare_redistribution(
     redistribution->displacements_yz_ray_z =
         calloc(number_of_processes, sizeof(int));
     redistribution->xy_to_proc_ray_y =
-        calloc(my_bounds[0][1] * my_bounds[1][1], sizeof(int));
-    redistribution->rays_z = my_number_of_rays * cp_mpi_comm_size(sub_comm[0]);
+        calloc((size_t)my_bounds[0][1] * (size_t)my_bounds[1][1],
+               sizeof(int));
+    redistribution->rays_z = fft_redistribution_checked_int(
+        (size_t)my_number_of_rays * (size_t)cp_mpi_comm_size(sub_comm[0]));
     redistribution->xy_to_proc_ray_z =
         calloc(redistribution->rays_z, sizeof(int[3]));
     for (int process_shift = 0; process_shift < number_of_processes;
@@ -184,7 +205,8 @@ void prepare_redistribution(
         }
       }
       redistribution->counts_yz_ray_z[recv_process] =
-          number_of_rays_to_recv * proc2local_recv[2][1];
+          fft_redistribution_checked_int((size_t)number_of_rays_to_recv *
+                                         (size_t)proc2local_recv[2][1]);
 
       // Determine the number of rays to send to the given process
       const int number_of_rays_send = rays_per_process[send_process];
@@ -200,15 +222,18 @@ void prepare_redistribution(
         }
       }
       redistribution->counts_yz_ray_y[send_process] =
-          number_of_rays_to_send * my_bounds[2][1];
+          fft_redistribution_checked_int((size_t)number_of_rays_to_send *
+                                         (size_t)my_bounds[2][1]);
     }
     for (int process = 1; process < number_of_processes; process++) {
       redistribution->displacements_yz_ray_y[process] =
-          redistribution->displacements_yz_ray_y[process - 1] +
-          redistribution->counts_yz_ray_y[process - 1];
+          fft_redistribution_checked_int(
+              (size_t)redistribution->displacements_yz_ray_y[process - 1] +
+              (size_t)redistribution->counts_yz_ray_y[process - 1]);
       redistribution->displacements_yz_ray_z[process] =
-          redistribution->displacements_yz_ray_z[process - 1] +
-          redistribution->counts_yz_ray_z[process - 1];
+          fft_redistribution_checked_int(
+              (size_t)redistribution->displacements_yz_ray_z[process - 1] +
+              (size_t)redistribution->counts_yz_ray_z[process - 1]);
     }
     int ray_position = 0;
     for (int process = 0; process < number_of_processes; process++) {
@@ -221,10 +246,13 @@ void prepare_redistribution(
         if (index_x >= proc2local_recv[0][0] &&
             index_x <= proc2local_recv[0][0] + proc2local_recv[0][1] - 1) {
           redistribution->xy_to_proc_ray_z[ray_position][0] =
-              ray * npts_global_gspace[2] + proc2local_recv[2][0];
+              fft_redistribution_checked_int((size_t)ray *
+                                                 (size_t)npts_global_gspace[2] +
+                                             (size_t)proc2local_recv[2][0]);
           redistribution->xy_to_proc_ray_z[ray_position][1] =
-              redistribution->displacements_yz_ray_z[process] +
-              recv_ray * proc2local_recv[2][1],
+              fft_redistribution_checked_int(
+                  (size_t)redistribution->displacements_yz_ray_z[process] +
+                  (size_t)recv_ray * (size_t)proc2local_recv[2][1]);
           redistribution->xy_to_proc_ray_z[ray_position][2] =
               proc2local_recv[2][1];
           ray_position++;
@@ -250,7 +278,8 @@ void prepare_redistribution(
         }
       }
       redistribution->counts_yz_ray_y[process] =
-          number_of_rays_to_send * my_bounds[2][1];
+          fft_redistribution_checked_int((size_t)number_of_rays_to_send *
+                                         (size_t)my_bounds[2][1]);
       // Determine the index map for the xy-pairs
       int ray_position = 0;
       for (int ray = 0; ray < number_of_rays_send; ray++) {
@@ -266,29 +295,35 @@ void prepare_redistribution(
                         my_bounds[2][1]
                   : 0;
           for (int index_z = 0; index_z < my_bounds[2][1]; index_z++) {
-            redistribution->xy_to_proc_ray_y[(index_x - my_bounds[0][0]) *
-                                                 my_bounds[1][1] +
-                                             index_y] =
+            redistribution->xy_to_proc_ray_y[(size_t)(index_x -
+                                                       my_bounds[0][0]) *
+                                                 (size_t)my_bounds[1][1] +
+                                             (size_t)index_y] =
                 previous_rays + ray_position;
           }
           ray_position++;
         }
       }
-      cp_assert(ray_position * my_bounds[2][1] ==
-                redistribution->counts_yz_ray_y[process]);
+      cp_assert((size_t)ray_position * (size_t)my_bounds[2][1] ==
+                (size_t)redistribution->counts_yz_ray_y[process]);
     }
 
-    const int number_of_xy =
-        redistribution->my_size_x_gs * redistribution->npts_global_gspace[1];
-    redistribution->ray_xy_segments_count = number_of_xy;
+    const size_t number_of_xy =
+        (size_t)redistribution->my_size_x_gs *
+        (size_t)redistribution->npts_global_gspace[1];
+    redistribution->ray_xy_segments_count =
+        fft_redistribution_checked_int(number_of_xy);
     redistribution->ray_xy_segments =
-        malloc((size_t)number_of_xy * 3 * sizeof(int));
+        malloc(number_of_xy * 3 * sizeof(int));
     cp_assert(redistribution->ray_xy_segments != NULL);
-    for (int xy = 0; xy < number_of_xy; xy++) {
+    for (size_t xy = 0; xy < number_of_xy; xy++) {
       redistribution->ray_xy_segments[3 * xy] =
-          xy * redistribution->my_size_z_rs;
+          fft_redistribution_checked_int((size_t)xy *
+                                         (size_t)redistribution->my_size_z_rs);
       redistribution->ray_xy_segments[3 * xy + 1] =
-          redistribution->xy_to_proc_ray_y[xy] * redistribution->my_size_z_rs;
+          fft_redistribution_checked_int(
+              (size_t)redistribution->xy_to_proc_ray_y[xy] *
+              (size_t)redistribution->my_size_z_rs);
       redistribution->ray_xy_segments[3 * xy + 2] =
           redistribution->my_size_z_rs;
     }
@@ -307,15 +342,15 @@ void collect_y_and_distribute_x_blocked_pack(
   const int number_of_processes = redistribution->process_grid[1];
 
   // Reorder the input data to enable MPI_alltoall
-  const int number_of_yz_pairs =
-      redistribution->my_size_y_rs * redistribution->my_size_z_rs;
+  const size_t number_of_yz_pairs = (size_t)redistribution->my_size_y_rs *
+                                    (size_t)redistribution->my_size_z_rs;
 #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     const int current_send_size_0 = proc2local_x_ms[process][1];
     double complex *send_buffer =
         grid_packed + redistribution->displacements_xy_x[process];
     const double complex *grid_ptr = grid + proc2local_x_ms[process][0];
-    for (int index_yz = 0; index_yz < number_of_yz_pairs; index_yz++) {
+    for (size_t index_yz = 0; index_yz < number_of_yz_pairs; index_yz++) {
       memcpy(send_buffer + index_yz * current_send_size_0,
              grid_ptr + index_yz * redistribution->npts_global_gspace[0],
              current_send_size_0 * sizeof(double complex));
@@ -366,8 +401,8 @@ void collect_x_and_distribute_y_blocked_unpack(
   const int handle = fft_timer_start("coll_x_dist_y_b_unpack");
   const int number_of_processes = redistribution->process_grid[1];
 
-  const int number_of_yz_pairs =
-      redistribution->my_size_y_rs * redistribution->my_size_z_rs;
+  const size_t number_of_yz_pairs = (size_t)redistribution->my_size_y_rs *
+                                    (size_t)redistribution->my_size_z_rs;
 
 #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
@@ -375,7 +410,7 @@ void collect_x_and_distribute_y_blocked_unpack(
     double complex *transposed_ptr = grid + proc2local_x_ms[process][0];
     const double complex *recv_buffer =
         grid_packed + redistribution->displacements_xy_x[process];
-    for (int index_yz = 0; index_yz < number_of_yz_pairs; index_yz++) {
+    for (size_t index_yz = 0; index_yz < number_of_yz_pairs; index_yz++) {
       memcpy(transposed_ptr + index_yz * redistribution->npts_global_gspace[0],
              recv_buffer + index_yz * current_recv_size_0,
              current_recv_size_0 * sizeof(double complex));
@@ -396,8 +431,9 @@ void collect_z_and_distribute_y_blocked_transpose_pack(
   const int number_of_processes = redistribution->process_grid[0];
 
   memset(grid_packed, 0,
-         redistribution->my_size_x_gs * redistribution->npts_global_gspace[1] *
-             redistribution->my_size_z_rs * sizeof(double complex));
+         (size_t)redistribution->my_size_x_gs *
+             (size_t)redistribution->npts_global_gspace[1] *
+             (size_t)redistribution->my_size_z_rs * sizeof(double complex));
 
 #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
@@ -406,16 +442,19 @@ void collect_z_and_distribute_y_blocked_transpose_pack(
     double complex *send_buffer =
         grid_packed + redistribution->displacements_yz_y[process];
     double complex *grid_ptr =
-        grid + proc2local_y_gs[process][0] * redistribution->my_size_z_rs;
+        grid + (size_t)proc2local_y_gs[process][0] *
+                   (size_t)redistribution->my_size_z_rs;
     // Use an explicit loop because we need all values in x-direction but not
     // all in y-direction
     for (int index_x = 0; index_x < redistribution->my_size_x_gs; index_x++) {
       transpose_local_complex(
-          grid_ptr + index_x * redistribution->npts_global_gspace[1] *
-                         redistribution->my_size_z_rs,
-          send_buffer + index_x * send_size_1, redistribution->my_size_z_rs,
-          send_size_1, redistribution->my_size_z_rs,
-          send_size_1 * redistribution->my_size_x_gs);
+          grid_ptr + (size_t)index_x *
+                         (size_t)redistribution->npts_global_gspace[1] *
+                         (size_t)redistribution->my_size_z_rs,
+          send_buffer + (size_t)index_x * (size_t)send_size_1,
+          redistribution->my_size_z_rs, send_size_1,
+          redistribution->my_size_z_rs,
+          (size_t)send_size_1 * (size_t)redistribution->my_size_x_gs);
     }
   }
 
@@ -436,16 +475,18 @@ void collect_y_and_distribute_z_blocked_transpose_unpack(
   for (int process = 0; process < number_of_processes; process++) {
     const int recv_size_1 = proc2local_y_gs[process][1];
     double complex *transposed_ptr =
-        transposed + proc2local_y_gs[process][0] * redistribution->my_size_z_rs;
+        transposed + (size_t)proc2local_y_gs[process][0] *
+                         (size_t)redistribution->my_size_z_rs;
     double complex *recv_buffer =
         grid + redistribution->displacements_yz_y[process];
     for (int index_x = 0; index_x < redistribution->my_size_x_gs; index_x++) {
       transpose_local_complex(
-          recv_buffer + index_x * recv_size_1,
-          transposed_ptr + index_x * redistribution->npts_global_gspace[1] *
-                               redistribution->my_size_z_rs,
+          recv_buffer + (size_t)index_x * (size_t)recv_size_1,
+          transposed_ptr + (size_t)index_x *
+                               (size_t)redistribution->npts_global_gspace[1] *
+                               (size_t)redistribution->my_size_z_rs,
           recv_size_1, redistribution->my_size_z_rs,
-          redistribution->my_size_x_gs * recv_size_1,
+          (size_t)redistribution->my_size_x_gs * (size_t)recv_size_1,
           redistribution->my_size_z_rs);
     }
   }
@@ -464,20 +505,24 @@ void collect_z_and_distribute_y_blocked_pack(
   const int number_of_processes = redistribution->process_grid[0];
 
   memset(transposed, 0,
-         redistribution->my_size_x_gs * redistribution->npts_global_gspace[1] *
-             redistribution->my_size_z_rs * sizeof(double complex));
+         (size_t)redistribution->my_size_x_gs *
+             (size_t)redistribution->npts_global_gspace[1] *
+             (size_t)redistribution->my_size_z_rs * sizeof(double complex));
 
 #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     const double complex *grid_ptr = grid + proc2local_y_gs[process][0];
     double complex *send_buffer =
         transposed + redistribution->displacements_yz_y[process];
-    for (int index_xz = 0;
-         index_xz < redistribution->my_size_x_gs * redistribution->my_size_z_rs;
-         index_xz++) {
-      memcpy(send_buffer + index_xz * proc2local_y_gs[process][1],
-             grid_ptr + index_xz * redistribution->npts_global_gspace[1],
-             proc2local_y_gs[process][1] * sizeof(double complex));
+    const size_t number_of_xz_pairs =
+        (size_t)redistribution->my_size_x_gs *
+        (size_t)redistribution->my_size_z_rs;
+    for (size_t index_xz = 0; index_xz < number_of_xz_pairs; index_xz++) {
+      memcpy(send_buffer +
+                 index_xz * (size_t)proc2local_y_gs[process][1],
+             grid_ptr +
+                 index_xz * (size_t)redistribution->npts_global_gspace[1],
+             (size_t)proc2local_y_gs[process][1] * sizeof(double complex));
     }
   }
 
@@ -530,18 +575,19 @@ void collect_y_and_distribute_z_blocked_unpack(
   const int handle = fft_timer_start("coll_y_dist_z_b");
   const int number_of_processes = redistribution->process_grid[0];
 
-  const int number_of_xz_pairs =
-      redistribution->my_size_x_gs * redistribution->my_size_z_rs;
+  const size_t number_of_xz_pairs = (size_t)redistribution->my_size_x_gs *
+                                    (size_t)redistribution->my_size_z_rs;
 #pragma omp parallel for
   for (int process = 0; process < number_of_processes; process++) {
     const int recv_size_1 = proc2local_y_gs[process][1];
     double complex *transp = grid + proc2local_y_gs[process][0];
     const double complex *received_data =
         grid_packed + redistribution->displacements_yz_y[process];
-    for (int index_xz = 0; index_xz < number_of_xz_pairs; index_xz++) {
-      memcpy(transp + index_xz * redistribution->npts_global_gspace[1],
-             received_data + index_xz * recv_size_1,
-             recv_size_1 * sizeof(double complex));
+    for (size_t index_xz = 0; index_xz < number_of_xz_pairs; index_xz++) {
+      memcpy(transp +
+                 index_xz * (size_t)redistribution->npts_global_gspace[1],
+             received_data + index_xz * (size_t)recv_size_1,
+             (size_t)recv_size_1 * sizeof(double complex));
     }
   }
 
@@ -557,17 +603,18 @@ void collect_z_and_distribute_xy_ray_pack(
     const fft_redistribution_t *redistribution) {
   const int handle = fft_timer_start("coll_z_dist_xy_r_pack");
 
+  const size_t number_of_xy = (size_t)redistribution->my_size_x_gs *
+                              (size_t)redistribution->npts_global_gspace[1];
 #pragma omp parallel for
-  for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
-                                      redistribution->npts_global_gspace[1];
-       xy_pair++) {
+  for (size_t xy_pair = 0; xy_pair < number_of_xy; xy_pair++) {
 #pragma omp simd
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
-      send_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
-                      redistribution->my_size_z_rs +
-                  index_z] = grid[index_z * redistribution->my_size_x_gs *
-                                      redistribution->npts_global_gspace[1] +
-                                  xy_pair];
+      send_buffer[(size_t)redistribution->xy_to_proc_ray_y[xy_pair] *
+                      (size_t)redistribution->my_size_z_rs +
+                  (size_t)index_z] =
+          grid[(size_t)index_z * (size_t)redistribution->my_size_x_gs *
+                   (size_t)redistribution->npts_global_gspace[1] +
+               xy_pair];
     }
   }
 
@@ -663,18 +710,18 @@ void collect_xy_and_distribute_z_ray_unpack(
     const fft_redistribution_t *redistribution) {
   const int handle = fft_timer_start("coll_xy_dist_z_r_unpack");
 
+  const size_t number_of_xy = (size_t)redistribution->my_size_x_gs *
+                              (size_t)redistribution->npts_global_gspace[1];
 #pragma omp parallel for
-  for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
-                                      redistribution->npts_global_gspace[1];
-       xy_pair++) {
+  for (size_t xy_pair = 0; xy_pair < number_of_xy; xy_pair++) {
 #pragma omp simd
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
-      transposed[index_z * redistribution->my_size_x_gs *
-                     redistribution->npts_global_gspace[1] +
+      transposed[(size_t)index_z * (size_t)redistribution->my_size_x_gs *
+                     (size_t)redistribution->npts_global_gspace[1] +
                  xy_pair] =
-          recv_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
-                          redistribution->my_size_z_rs +
-                      index_z];
+          recv_buffer[(size_t)redistribution->xy_to_proc_ray_y[xy_pair] *
+                          (size_t)redistribution->my_size_z_rs +
+                      (size_t)index_z];
     }
   }
 
@@ -690,16 +737,17 @@ void collect_z_and_distribute_xy_ray_pack_transposed(
     const fft_redistribution_t *redistribution) {
   const int handle = fft_timer_start("coll_z_dist_xy_rt_pack");
 
+  const size_t number_of_xy = (size_t)redistribution->my_size_x_gs *
+                              (size_t)redistribution->npts_global_gspace[1];
 #pragma omp parallel for
-  for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
-                                      redistribution->npts_global_gspace[1];
-       xy_pair++) {
+  for (size_t xy_pair = 0; xy_pair < number_of_xy; xy_pair++) {
 #pragma omp simd
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
-      send_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
-                      redistribution->my_size_z_rs +
-                  index_z] =
-          grid[index_z + xy_pair * redistribution->my_size_z_rs];
+      send_buffer[(size_t)redistribution->xy_to_proc_ray_y[xy_pair] *
+                      (size_t)redistribution->my_size_z_rs +
+                  (size_t)index_z] =
+          grid[(size_t)index_z +
+               xy_pair * (size_t)redistribution->my_size_z_rs];
     }
   }
 
@@ -716,16 +764,17 @@ void collect_xy_and_distribute_z_ray_unpack_transposed(
     const fft_redistribution_t *redistribution) {
   const int handle = fft_timer_start("coll_xy_dist_z_rt_unpack");
 
+  const size_t number_of_xy = (size_t)redistribution->my_size_x_gs *
+                              (size_t)redistribution->npts_global_gspace[1];
 #pragma omp parallel for
-  for (int xy_pair = 0; xy_pair < redistribution->my_size_x_gs *
-                                      redistribution->npts_global_gspace[1];
-       xy_pair++) {
+  for (size_t xy_pair = 0; xy_pair < number_of_xy; xy_pair++) {
 #pragma omp simd
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
-      transposed[index_z + xy_pair * redistribution->my_size_z_rs] =
-          recv_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
-                          redistribution->my_size_z_rs +
-                      index_z];
+      transposed[(size_t)index_z +
+                 xy_pair * (size_t)redistribution->my_size_z_rs] =
+          recv_buffer[(size_t)redistribution->xy_to_proc_ray_y[xy_pair] *
+                          (size_t)redistribution->my_size_z_rs +
+                      (size_t)index_z];
     }
   }
 
@@ -766,7 +815,7 @@ staged_alltoallv(const double complex *send_buffer, const int *send_counts,
   const size_t need = send_total > recv_total ? send_total : recv_total;
   // Keep valid host buffers even when this rank sends/receives nothing, and
   // skip zero-sized device transfers.
-  ensure_host_buffer_size((int)(need > 0 ? need : 1));
+  ensure_host_buffer_size(need > 0 ? need : 1);
   double complex *host_send = get_buffer_1();
   double complex *host_recv = get_buffer_2();
   offloadStream_t stream = (offloadStream_t)stream_arg;
@@ -922,8 +971,8 @@ void collect_y_and_distribute_x_blocked_pack_device(
   const int fft_timer_handle = fft_timer_start("coll_y_distr_x_b_pack_dev");
 
   const int number_of_processes = redistribution->process_grid[1];
-  const int number_of_yz_pairs =
-      redistribution->my_size_y_rs * redistribution->my_size_z_rs;
+  const size_t number_of_yz_pairs = (size_t)redistribution->my_size_y_rs *
+                                    (size_t)redistribution->my_size_z_rs;
   const size_t element_size = sizeof(double complex);
   for (int process = 0; process < number_of_processes; process++) {
     const int current_send_size_0 = proc2local_x_ms[process][1];
@@ -933,7 +982,7 @@ void collect_y_and_distribute_x_blocked_pack_device(
     FFT_D2D_MEMCPY2D(
         send_buffer, (size_t)current_send_size_0 * element_size, grid_ptr,
         (size_t)redistribution->npts_global_gspace[0] * element_size,
-        (size_t)current_send_size_0 * element_size, (size_t)number_of_yz_pairs);
+        (size_t)current_send_size_0 * element_size, number_of_yz_pairs);
   }
   fft_stop_timer(fft_timer_handle);
 }
@@ -948,8 +997,8 @@ void collect_x_and_distribute_y_blocked_unpack_device(
   const int fft_timer_handle = fft_timer_start("coll_x_distr_y_b_unpack_dev");
 
   const int number_of_processes = redistribution->process_grid[1];
-  const int number_of_yz_pairs =
-      redistribution->my_size_y_rs * redistribution->my_size_z_rs;
+  const size_t number_of_yz_pairs = (size_t)redistribution->my_size_y_rs *
+                                    (size_t)redistribution->my_size_z_rs;
   const size_t element_size = sizeof(double complex);
   for (int process = 0; process < number_of_processes; process++) {
     const int current_recv_size_0 = proc2local_x_ms[process][1];
@@ -960,7 +1009,7 @@ void collect_x_and_distribute_y_blocked_unpack_device(
         transposed_ptr,
         (size_t)redistribution->npts_global_gspace[0] * element_size,
         recv_buffer, (size_t)current_recv_size_0 * element_size,
-        (size_t)current_recv_size_0 * element_size, (size_t)number_of_yz_pairs);
+        (size_t)current_recv_size_0 * element_size, number_of_yz_pairs);
   }
   fft_stop_timer(fft_timer_handle);
 }
@@ -1003,8 +1052,8 @@ void collect_y_and_distribute_z_blocked_unpack_device(
   const int fft_timer_handle = fft_timer_start("coll_y_distr_z_b_unpack_dev");
 
   const int number_of_processes = redistribution->process_grid[0];
-  const int number_of_xz_pairs =
-      redistribution->my_size_x_gs * redistribution->my_size_z_rs;
+  const size_t number_of_xz_pairs = (size_t)redistribution->my_size_x_gs *
+                                    (size_t)redistribution->my_size_z_rs;
   const size_t element_size = sizeof(double complex);
   for (int process = 0; process < number_of_processes; process++) {
     const int recv_size_1 = proc2local_y_gs[process][1];
@@ -1014,7 +1063,7 @@ void collect_y_and_distribute_z_blocked_unpack_device(
     FFT_D2D_MEMCPY2D(
         transp, (size_t)redistribution->npts_global_gspace[1] * element_size,
         received_data, (size_t)recv_size_1 * element_size,
-        (size_t)recv_size_1 * element_size, (size_t)number_of_xz_pairs);
+        (size_t)recv_size_1 * element_size, number_of_xz_pairs);
   }
   fft_stop_timer(fft_timer_handle);
 }
@@ -1040,12 +1089,14 @@ void collect_z_and_distribute_y_blocked_transpose_pack_device(
     double complex *send_buffer =
         grid_packed + redistribution->displacements_yz_y[process];
     const double complex *grid_ptr =
-        grid + proc2local_y_gs[process][0] * my_size_z_rs;
+        grid + (size_t)proc2local_y_gs[process][0] * (size_t)my_size_z_rs;
     for (int index_x = 0; index_x < my_size_x_gs; index_x++) {
       fft_gpu_launch_transpose_2d(
-          (const double *)(grid_ptr + index_x * gspace_1 * my_size_z_rs),
-          (double *)(send_buffer + index_x * send_size_1), my_size_z_rs,
-          send_size_1, my_size_z_rs, send_size_1 * my_size_x_gs, 2, FFT_STREAM);
+          (const double *)(grid_ptr + (size_t)index_x * (size_t)gspace_1 *
+                                             (size_t)my_size_z_rs),
+          (double *)(send_buffer + (size_t)index_x * (size_t)send_size_1),
+          my_size_z_rs, send_size_1, my_size_z_rs,
+          (long long)send_size_1 * my_size_x_gs, 2, FFT_STREAM);
     }
   }
   fft_stop_timer(fft_timer_handle);
@@ -1067,15 +1118,18 @@ void collect_y_and_distribute_z_blocked_transpose_unpack_device(
   for (int process = 0; process < number_of_processes; process++) {
     const int recv_size_1 = proc2local_y_gs[process][1];
     double complex *transposed_ptr =
-        transposed + proc2local_y_gs[process][0] * my_size_z_rs;
+        transposed + (size_t)proc2local_y_gs[process][0] *
+                         (size_t)my_size_z_rs;
     const double complex *recv_buffer =
         grid + redistribution->displacements_yz_y[process];
     for (int index_x = 0; index_x < my_size_x_gs; index_x++) {
       fft_gpu_launch_transpose_2d(
-          (const double *)(recv_buffer + index_x * recv_size_1),
-          (double *)(transposed_ptr + index_x * gspace_1 * my_size_z_rs),
-          recv_size_1, my_size_z_rs, my_size_x_gs * recv_size_1, my_size_z_rs,
-          2, FFT_STREAM);
+          (const double *)(recv_buffer + (size_t)index_x *
+                                             (size_t)recv_size_1),
+          (double *)(transposed_ptr + (size_t)index_x * (size_t)gspace_1 *
+                                           (size_t)my_size_z_rs),
+          recv_size_1, my_size_z_rs,
+          (long long)my_size_x_gs * recv_size_1, my_size_z_rs, 2, FFT_STREAM);
     }
   }
   fft_stop_timer(fft_timer_handle);
@@ -1089,8 +1143,8 @@ void collect_z_and_distribute_xy_ray_pack_device(
     const fft_redistribution_t *redistribution, void *stream_in) {
   const int fft_timer_handle = fft_timer_start("coll_z_distr_xy_r_pack_dev");
 
-  const int number_of_xy =
-      redistribution->my_size_x_gs * redistribution->npts_global_gspace[1];
+  const size_t number_of_xy = (size_t)redistribution->my_size_x_gs *
+                              (size_t)redistribution->npts_global_gspace[1];
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   int *map_dev = fft_gpu_get_device_map(redistribution->xy_to_proc_ray_y,
                                         number_of_xy, FFT_STREAM);
@@ -1099,13 +1153,14 @@ void collect_z_and_distribute_xy_ray_pack_device(
       redistribution->my_size_x_gs, redistribution->npts_global_gspace[1],
       redistribution->my_size_z_rs, FFT_STREAM);
 #else
-  for (int xy_pair = 0; xy_pair < number_of_xy; xy_pair++) {
+  for (size_t xy_pair = 0; xy_pair < number_of_xy; xy_pair++) {
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
-      send_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
-                      redistribution->my_size_z_rs +
-                  index_z] = grid[index_z * redistribution->my_size_x_gs *
-                                      redistribution->npts_global_gspace[1] +
-                                  xy_pair];
+      send_buffer[(size_t)redistribution->xy_to_proc_ray_y[xy_pair] *
+                      (size_t)redistribution->my_size_z_rs +
+                  (size_t)index_z] =
+          grid[(size_t)index_z * (size_t)redistribution->my_size_x_gs *
+                   (size_t)redistribution->npts_global_gspace[1] +
+               xy_pair];
     }
   }
 #endif
@@ -1127,7 +1182,8 @@ void collect_z_and_distribute_xy_ray_unpack_device(
     return;
   }
   int *map_dev = fft_gpu_get_device_map(
-      (const int *)redistribution->xy_to_proc_ray_z, 3 * nsegments, FFT_STREAM);
+      (const int *)redistribution->xy_to_proc_ray_z, (size_t)3 * nsegments,
+      FFT_STREAM);
   fft_gpu_launch_ray_segment_copy((const double *)recv_buffer,
                                   (double *)transposed, map_dev, nsegments, 0,
                                   FFT_STREAM);
@@ -1148,7 +1204,8 @@ void collect_xy_and_distribute_z_ray_pack_device(
     return;
   }
   int *map_dev = fft_gpu_get_device_map(
-      (const int *)redistribution->xy_to_proc_ray_z, 3 * nsegments, FFT_STREAM);
+      (const int *)redistribution->xy_to_proc_ray_z, (size_t)3 * nsegments,
+      FFT_STREAM);
   fft_gpu_launch_ray_segment_copy((const double *)grid, (double *)send_buffer,
                                   map_dev, nsegments, 1, FFT_STREAM);
   fft_stop_timer(fft_timer_handle);
@@ -1163,8 +1220,8 @@ void collect_xy_and_distribute_z_ray_unpack_device(
     const fft_redistribution_t *redistribution, void *stream_in) {
   const int fft_timer_handle = fft_timer_start("coll_xy_distr_z_r_unpack_dev");
 
-  const int number_of_xy =
-      redistribution->my_size_x_gs * redistribution->npts_global_gspace[1];
+  const size_t number_of_xy = (size_t)redistribution->my_size_x_gs *
+                              (size_t)redistribution->npts_global_gspace[1];
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
   int *map_dev = fft_gpu_get_device_map(redistribution->xy_to_proc_ray_y,
                                         number_of_xy, FFT_STREAM);
@@ -1173,14 +1230,14 @@ void collect_xy_and_distribute_z_ray_unpack_device(
       redistribution->my_size_x_gs, redistribution->npts_global_gspace[1],
       redistribution->my_size_z_rs, FFT_STREAM);
 #else
-  for (int xy_pair = 0; xy_pair < number_of_xy; xy_pair++) {
+  for (size_t xy_pair = 0; xy_pair < number_of_xy; xy_pair++) {
     for (int index_z = 0; index_z < redistribution->my_size_z_rs; index_z++) {
-      transposed[index_z * redistribution->my_size_x_gs *
-                     redistribution->npts_global_gspace[1] +
+      transposed[(size_t)index_z * (size_t)redistribution->my_size_x_gs *
+                     (size_t)redistribution->npts_global_gspace[1] +
                  xy_pair] =
-          recv_buffer[redistribution->xy_to_proc_ray_y[xy_pair] *
-                          redistribution->my_size_z_rs +
-                      index_z];
+          recv_buffer[(size_t)redistribution->xy_to_proc_ray_y[xy_pair] *
+                          (size_t)redistribution->my_size_z_rs +
+                      (size_t)index_z];
     }
   }
 #endif
@@ -1198,7 +1255,7 @@ void collect_z_and_distribute_xy_ray_pack_transposed_device(
   const int nsegments = redistribution->ray_xy_segments_count;
   if (nsegments > 0) {
     int *map_dev = fft_gpu_get_device_map(redistribution->ray_xy_segments,
-                                          3 * nsegments, FFT_STREAM);
+                                          (size_t)3 * nsegments, FFT_STREAM);
     fft_gpu_launch_ray_segment_copy((const double *)grid, (double *)send_buffer,
                                     map_dev, nsegments, 1, FFT_STREAM);
   }
@@ -1217,7 +1274,7 @@ void collect_xy_and_distribute_z_ray_unpack_transposed_device(
   const int nsegments = redistribution->ray_xy_segments_count;
   if (nsegments > 0) {
     int *map_dev = fft_gpu_get_device_map(redistribution->ray_xy_segments,
-                                          3 * nsegments, FFT_STREAM);
+                                          (size_t)3 * nsegments, FFT_STREAM);
     fft_gpu_launch_ray_segment_copy((const double *)recv_buffer,
                                     (double *)transposed, map_dev, nsegments, 0,
                                     FFT_STREAM);

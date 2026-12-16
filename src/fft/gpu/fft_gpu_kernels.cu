@@ -14,6 +14,17 @@
 #error "OpenMP should not be used in .cu files to accommodate HIP."
 #endif
 
+#include <stddef.h>
+
+/* Use a bounded one-dimensional grid and a grid-stride loop so that element
+ * counts beyond INT_MAX are handled without overflowing the launch or kernel
+ * index arithmetic. */
+static inline unsigned int fft_gpu_grid_dim(const size_t n,
+                                            const unsigned int threads) {
+  const size_t blocks = (n + (size_t)threads - 1) / (size_t)threads;
+  return (unsigned int)(blocks < 65535 ? blocks : 65535);
+}
+
 /*******************************************************************************
  * \brief   Performs a out-of-place copy of a double precision vector (first
  *          half filled) into a double precision complex vector on the GPU.
@@ -25,9 +36,9 @@
  * \author  Andreas Gloess
  ******************************************************************************/
 __global__ void pw_real_to_complex(const double *din, double *zout,
-                                   const int ngpts) {
-  const int igpt = blockIdx.x * blockDim.x + threadIdx.x;
-  if (igpt < ngpts) {
+                                   const size_t ngpts) {
+  for (size_t igpt = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+       igpt < ngpts; igpt += (size_t)gridDim.x * blockDim.x) {
     zout[2 * igpt] = din[igpt];
     zout[2 * igpt + 1] = 0.0;
   }
@@ -38,11 +49,11 @@ __global__ void pw_real_to_complex(const double *din, double *zout,
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_launch_real_to_complex(const double *din, double *zout,
-                                    const int ngpts, offloadStream_t stream) {
-  if (ngpts <= 0)
+                                    const size_t ngpts, offloadStream_t stream) {
+  if (ngpts == 0)
     return;
-  const int threadsPerBlock = 1024;
-  const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 1024;
+  const unsigned int numBlocks = fft_gpu_grid_dim(ngpts, threadsPerBlock);
   pw_real_to_complex<<<numBlocks, threadsPerBlock, 0, stream>>>(din, zout,
                                                                 ngpts);
 }
@@ -58,9 +69,9 @@ void fft_gpu_launch_real_to_complex(const double *din, double *zout,
  * \author  Andreas Gloess
  ******************************************************************************/
 __global__ void pw_complex_to_real(const double *zin, double *dout,
-                                   const int ngpts) {
-  const int igpt = blockIdx.x * blockDim.x + threadIdx.x;
-  if (igpt < ngpts) {
+                                   const size_t ngpts) {
+  for (size_t igpt = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+       igpt < ngpts; igpt += (size_t)gridDim.x * blockDim.x) {
     dout[igpt] = zin[2 * igpt];
   }
 }
@@ -70,11 +81,11 @@ __global__ void pw_complex_to_real(const double *zin, double *dout,
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_launch_complex_to_real(const double *zin, double *dout,
-                                    const int ngpts, offloadStream_t stream) {
-  if (ngpts <= 0)
+                                    const size_t ngpts, offloadStream_t stream) {
+  if (ngpts == 0)
     return;
-  const int threadsPerBlock = 1024;
-  const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 1024;
+  const unsigned int numBlocks = fft_gpu_grid_dim(ngpts, threadsPerBlock);
   pw_complex_to_real<<<numBlocks, threadsPerBlock, 0, stream>>>(zin, dout,
                                                                 ngpts);
 }
@@ -84,11 +95,12 @@ void fft_gpu_launch_complex_to_real(const double *zin, double *dout,
  * \author  Andreas Gloess
  ******************************************************************************/
 __global__ void pw_gather(double *pwcc, const double *c, const double scale,
-                          const int ngpts, const int *ghatmap) {
-  const int igpt = blockIdx.x * blockDim.x + threadIdx.x;
-  if (igpt < ngpts) {
-    pwcc[2 * igpt] = scale * c[2 * ghatmap[igpt]];
-    pwcc[2 * igpt + 1] = scale * c[2 * ghatmap[igpt] + 1];
+                          const size_t ngpts, const int *ghatmap) {
+  for (size_t igpt = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+       igpt < ngpts; igpt += (size_t)gridDim.x * blockDim.x) {
+    const size_t src = (size_t)ghatmap[igpt];
+    pwcc[2 * igpt] = scale * c[2 * src];
+    pwcc[2 * igpt + 1] = scale * c[2 * src + 1];
   }
 }
 
@@ -97,12 +109,12 @@ __global__ void pw_gather(double *pwcc, const double *c, const double scale,
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_launch_gather(double *pwcc, const double *c, const double scale,
-                           const int ngpts, const int *ghatmap,
+                           const size_t ngpts, const int *ghatmap,
                            offloadStream_t stream) {
-  if (ngpts <= 0)
+  if (ngpts == 0)
     return;
-  const int threadsPerBlock = 32;
-  const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 32;
+  const unsigned int numBlocks = fft_gpu_grid_dim(ngpts, threadsPerBlock);
   pw_gather<<<numBlocks, threadsPerBlock, 0, stream>>>(pwcc, c, scale, ngpts,
                                                        ghatmap);
 }
@@ -112,15 +124,17 @@ void fft_gpu_launch_gather(double *pwcc, const double *c, const double scale,
  * \author  Andreas Gloess
  ******************************************************************************/
 __global__ void pw_scatter(double *c, const double *pwcc, const double scale,
-                           const int ngpts, const int nmaps,
+                           const size_t ngpts, const int nmaps,
                            const int *ghatmap) {
-  const int igpt = blockIdx.x * blockDim.x + threadIdx.x;
-  if (igpt < ngpts) {
-    c[2 * ghatmap[igpt]] = scale * pwcc[2 * igpt];
-    c[2 * ghatmap[igpt] + 1] = scale * pwcc[2 * igpt + 1];
+  for (size_t igpt = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+       igpt < ngpts; igpt += (size_t)gridDim.x * blockDim.x) {
+    const size_t dst = (size_t)ghatmap[igpt];
+    c[2 * dst] = scale * pwcc[2 * igpt];
+    c[2 * dst + 1] = scale * pwcc[2 * igpt + 1];
     if (nmaps == 2) {
-      c[2 * ghatmap[igpt + ngpts]] = scale * pwcc[2 * igpt];
-      c[2 * ghatmap[igpt + ngpts] + 1] = -scale * pwcc[2 * igpt + 1];
+      const size_t dst2 = (size_t)ghatmap[igpt + ngpts];
+      c[2 * dst2] = scale * pwcc[2 * igpt];
+      c[2 * dst2 + 1] = -scale * pwcc[2 * igpt + 1];
     }
   }
 }
@@ -130,12 +144,12 @@ __global__ void pw_scatter(double *c, const double *pwcc, const double scale,
  * \author Ole Schuett
  ******************************************************************************/
 void fft_gpu_launch_scatter(double *c, const double *pwcc, const double scale,
-                            const int ngpts, const int nmaps,
+                            const size_t ngpts, const int nmaps,
                             const int *ghatmap, offloadStream_t stream) {
-  if (ngpts <= 0)
+  if (ngpts == 0)
     return;
-  const int threadsPerBlock = 32;
-  const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 32;
+  const unsigned int numBlocks = fft_gpu_grid_dim(ngpts, threadsPerBlock);
   pw_scatter<<<numBlocks, threadsPerBlock, 0, stream>>>(c, pwcc, scale, ngpts,
                                                         nmaps, ghatmap);
 }
@@ -149,22 +163,23 @@ static __device__ int half_index(const int index, const int nx) {
 }
 
 static __global__ void pw_half_gather(double *pw, const double *spectrum,
-                                      const double scale, const int ngpts,
+                                      const double scale, const size_t ngpts,
                                       const int *map, const int nx) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < ngpts) {
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < ngpts;
+       i += (size_t)gridDim.x * blockDim.x) {
     const int pos = half_index(map[i], nx);
-    const size_t j = pos >= 0 ? pos : half_index(map[i + ngpts], nx);
+    const size_t j =
+        (size_t)(pos >= 0 ? pos : half_index(map[i + ngpts], nx));
     pw[2ull * i] = scale * spectrum[2 * j];
     pw[2ull * i + 1] = (pos >= 0 ? scale : -scale) * spectrum[2 * j + 1];
   }
 }
 
 static __global__ void pw_half_scatter(double *spectrum, const double *pw,
-                                       const double scale, const int ngpts,
+                                       const double scale, const size_t ngpts,
                                        const int *map, const int nx) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < ngpts) {
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < ngpts;
+       i += (size_t)gridDim.x * blockDim.x) {
     const int pos = half_index(map[i], nx);
     const int neg = half_index(map[i + ngpts], nx);
     const double re = scale * pw[2ull * i];
@@ -183,70 +198,81 @@ static __global__ void pw_half_scatter(double *spectrum, const double *pw,
 }
 
 void fft_gpu_launch_half_gather(double *pw, const double *spectrum,
-                                double scale, int ngpts, const int *map, int nx,
-                                offloadStream_t stream) {
-  if (ngpts <= 0)
+                                double scale, size_t ngpts, const int *map,
+                                int nx, offloadStream_t stream) {
+  if (ngpts == 0)
     return;
-  pw_half_gather<<<(ngpts - 1) / 256 + 1, 256, 0, stream>>>(pw, spectrum, scale,
-                                                            ngpts, map, nx);
+  const unsigned int numBlocks = fft_gpu_grid_dim(ngpts, 256);
+  pw_half_gather<<<numBlocks, 256, 0, stream>>>(pw, spectrum, scale, ngpts, map,
+                                                nx);
 }
 
 void fft_gpu_launch_half_scatter(double *spectrum, const double *pw,
-                                 double scale, int ngpts, const int *map,
+                                 double scale, size_t ngpts, const int *map,
                                  int nx, offloadStream_t stream) {
-  if (ngpts <= 0)
+  if (ngpts == 0)
     return;
-  pw_half_scatter<<<(ngpts - 1) / 256 + 1, 256, 0, stream>>>(
-      spectrum, pw, scale, ngpts, map, nx);
+  const unsigned int numBlocks = fft_gpu_grid_dim(ngpts, 256);
+  pw_half_scatter<<<numBlocks, 256, 0, stream>>>(spectrum, pw, scale, ngpts,
+                                                 map, nx);
 }
 
 static __device__ int mirror(int k, int n) { return k == 0 ? 0 : n - k; }
 
 static __global__ void pw_full_gather(double *pw, const double *spectrum,
-                                      double scale, int ngpts, const int *map,
+                                      double scale, size_t ngpts, const int *map,
                                       int nx, int ny, int nz) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < ngpts) {
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < ngpts;
+       i += (size_t)gridDim.x * blockDim.x) {
     const int row = map[i] / nx;
     const int x = map[i] - row * nx;
     const bool direct = x <= nx / 2;
     const int r =
         direct ? row : mirror(row / ny, nz) * ny + mirror(row % ny, ny);
-    const size_t j = r * (nx / 2 + 1) + (direct ? x : nx - x);
+    const size_t j = (size_t)r * (size_t)(nx / 2 + 1) +
+                     (size_t)(direct ? x : nx - x);
     pw[2ull * i] = scale * spectrum[2 * j];
     pw[2ull * i + 1] = (direct ? scale : -scale) * spectrum[2 * j + 1];
   }
 }
 
 static __global__ void project_hermitian(double *spectrum, const double *full,
-                                         int nx, int ny, int nz, int nc) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < nc) {
-    const int row = i / (nx / 2 + 1);
-    const int x = i - row * (nx / 2 + 1);
-    const size_t pos = row * nx + x;
-    const size_t neg =
-        (mirror(row / ny, nz) * ny + mirror(row % ny, ny)) * nx + mirror(x, nx);
+                                         int nx, int ny, int nz, size_t nc) {
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < nc;
+       i += (size_t)gridDim.x * blockDim.x) {
+    const size_t half = (size_t)(nx / 2 + 1);
+    const size_t row = i / half;
+    const size_t x = i - row * half;
+    const size_t pos = row * (size_t)nx + x;
+    const size_t r0 =
+        (size_t)mirror((int)(row / (size_t)ny), nz) * (size_t)ny +
+        (size_t)mirror((int)(row % (size_t)ny), ny);
+    const size_t neg = r0 * (size_t)nx + (size_t)mirror((int)x, nx);
     spectrum[2ull * i] = .5 * (full[2 * pos] + full[2 * neg]);
     spectrum[2ull * i + 1] = .5 * (full[2 * pos + 1] - full[2 * neg + 1]);
   }
 }
 
 void fft_gpu_launch_full_gather(double *pw, const double *spectrum,
-                                double scale, int ngpts, const int *map,
+                                double scale, size_t ngpts, const int *map,
                                 const int *npts, offloadStream_t stream) {
-  if (ngpts <= 0)
+  if (ngpts == 0)
     return;
-  pw_full_gather<<<(ngpts - 1) / 256 + 1, 256, 0, stream>>>(
+  const unsigned int numBlocks = fft_gpu_grid_dim(ngpts, 256);
+  pw_full_gather<<<numBlocks, 256, 0, stream>>>(
       pw, spectrum, scale, ngpts, map, npts[0], npts[1], npts[2]);
 }
 
 void fft_gpu_launch_project(double *spectrum, const double *full,
                             const int *npts, offloadStream_t stream) {
-  const int nc = (npts[0] / 2 + 1) * npts[1] * npts[2];
-  if (nc <= 0)
+  if (npts[0] <= 0 || npts[1] <= 0 || npts[2] <= 0)
     return;
-  project_hermitian<<<(nc - 1) / 256 + 1, 256, 0, stream>>>(
+  const size_t nc =
+      (size_t)(npts[0] / 2 + 1) * (size_t)npts[1] * (size_t)npts[2];
+  if (nc == 0)
+    return;
+  const unsigned int numBlocks = fft_gpu_grid_dim(nc, 256);
+  project_hermitian<<<numBlocks, 256, 0, stream>>>(
       spectrum, full, npts[0], npts[1], npts[2], nc);
 }
 
@@ -257,13 +283,16 @@ __global__ void ray_pack_z_xy(const double *grid, double *send_buffer,
                               const int *xy_to_proc, const int number_of_xy,
                               const int my_size_x_gs, const int npts_global_y,
                               const int my_size_z_rs) {
-  const int idx = blockIdx.x * blockDim.x + threadIdx.x;
-  const int total = number_of_xy * my_size_z_rs;
-  if (idx < total) {
-    const int xy_pair = idx / my_size_z_rs;
-    const int index_z = idx % my_size_z_rs;
-    const int src = 2 * (index_z * my_size_x_gs * npts_global_y + xy_pair);
-    const int dst = 2 * (xy_to_proc[xy_pair] * my_size_z_rs + index_z);
+  const size_t total = (size_t)number_of_xy * (size_t)my_size_z_rs;
+  for (size_t idx = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+       idx < total; idx += (size_t)gridDim.x * blockDim.x) {
+    const size_t xy_pair = idx / (size_t)my_size_z_rs;
+    const size_t index_z = idx % (size_t)my_size_z_rs;
+    const size_t src = 2 * (index_z * (size_t)my_size_x_gs *
+                                (size_t)npts_global_y +
+                            xy_pair);
+    const size_t dst =
+        2 * ((size_t)xy_to_proc[xy_pair] * (size_t)my_size_z_rs + index_z);
     send_buffer[dst] = grid[src];
     send_buffer[dst + 1] = grid[src + 1];
   }
@@ -278,11 +307,11 @@ void fft_gpu_launch_ray_pack_z_xy(const double *grid, double *send_buffer,
                                   const int npts_global_y,
                                   const int my_size_z_rs,
                                   offloadStream_t stream) {
-  const int total = number_of_xy * my_size_z_rs;
-  if (total <= 0)
+  if (number_of_xy <= 0 || my_size_z_rs <= 0)
     return;
-  const int threadsPerBlock = 256;
-  const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
+  const size_t total = (size_t)number_of_xy * (size_t)my_size_z_rs;
+  const unsigned int threadsPerBlock = 256;
+  const unsigned int numBlocks = fft_gpu_grid_dim(total, threadsPerBlock);
   ray_pack_z_xy<<<numBlocks, threadsPerBlock, 0, stream>>>(
       grid, send_buffer, xy_to_proc, number_of_xy, my_size_x_gs, npts_global_y,
       my_size_z_rs);
@@ -295,13 +324,16 @@ __global__ void ray_unpack_z_xy(const double *recv_buffer, double *transposed,
                                 const int *xy_to_proc, const int number_of_xy,
                                 const int my_size_x_gs, const int npts_global_y,
                                 const int my_size_z_rs) {
-  const int idx = blockIdx.x * blockDim.x + threadIdx.x;
-  const int total = number_of_xy * my_size_z_rs;
-  if (idx < total) {
-    const int xy_pair = idx / my_size_z_rs;
-    const int index_z = idx % my_size_z_rs;
-    const int dst = 2 * (index_z * my_size_x_gs * npts_global_y + xy_pair);
-    const int src = 2 * (xy_to_proc[xy_pair] * my_size_z_rs + index_z);
+  const size_t total = (size_t)number_of_xy * (size_t)my_size_z_rs;
+  for (size_t idx = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+       idx < total; idx += (size_t)gridDim.x * blockDim.x) {
+    const size_t xy_pair = idx / (size_t)my_size_z_rs;
+    const size_t index_z = idx % (size_t)my_size_z_rs;
+    const size_t dst = 2 * (index_z * (size_t)my_size_x_gs *
+                                (size_t)npts_global_y +
+                            xy_pair);
+    const size_t src =
+        2 * ((size_t)xy_to_proc[xy_pair] * (size_t)my_size_z_rs + index_z);
     transposed[dst] = recv_buffer[src];
     transposed[dst + 1] = recv_buffer[src + 1];
   }
@@ -314,11 +346,11 @@ void fft_gpu_launch_ray_unpack_z_xy(
     const double *recv_buffer, double *transposed, const int *xy_to_proc,
     const int number_of_xy, const int my_size_x_gs, const int npts_global_y,
     const int my_size_z_rs, offloadStream_t stream) {
-  const int total = number_of_xy * my_size_z_rs;
-  if (total <= 0)
+  if (number_of_xy <= 0 || my_size_z_rs <= 0)
     return;
-  const int threadsPerBlock = 256;
-  const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
+  const size_t total = (size_t)number_of_xy * (size_t)my_size_z_rs;
+  const unsigned int threadsPerBlock = 256;
+  const unsigned int numBlocks = fft_gpu_grid_dim(total, threadsPerBlock);
   ray_unpack_z_xy<<<numBlocks, threadsPerBlock, 0, stream>>>(
       recv_buffer, transposed, xy_to_proc, number_of_xy, my_size_x_gs,
       npts_global_y, my_size_z_rs);
@@ -333,23 +365,22 @@ __global__ void ray_segment_copy_kernel(const double2 *src, double2 *dst,
                                         const int *segments,
                                         const int nsegments,
                                         const int o0_is_source) {
-  const int r = blockIdx.x;
-  if (r >= nsegments)
-    return;
-  const int o0 = segments[3 * r];
-  const int o1 = segments[3 * r + 1];
-  const int len = segments[3 * r + 2];
-  const double2 *s;
-  double2 *d;
-  if (o0_is_source) {
-    s = src + o0;
-    d = dst + o1;
-  } else {
-    s = src + o1;
-    d = dst + o0;
+  for (int r = blockIdx.x; r < nsegments; r += gridDim.x) {
+    const int o0 = segments[3 * r];
+    const int o1 = segments[3 * r + 1];
+    const int len = segments[3 * r + 2];
+    const double2 *s;
+    double2 *d;
+    if (o0_is_source) {
+      s = src + o0;
+      d = dst + o1;
+    } else {
+      s = src + o1;
+      d = dst + o0;
+    }
+    for (int i = threadIdx.x; i < len; i += blockDim.x)
+      d[i] = s[i];
   }
-  for (int i = threadIdx.x; i < len; i += blockDim.x)
-    d[i] = s[i];
 }
 
 /*******************************************************************************
@@ -361,7 +392,9 @@ void fft_gpu_launch_ray_segment_copy(const double *src, double *dst,
                                      offloadStream_t stream) {
   if (nsegments <= 0)
     return;
-  ray_segment_copy_kernel<<<nsegments, 128, 0, stream>>>(
+  const unsigned int numBlocks =
+      (unsigned int)(nsegments < 65535 ? nsegments : 65535);
+  ray_segment_copy_kernel<<<numBlocks, 128, 0, stream>>>(
       (const double2 *)src, (double2 *)dst, segments, nsegments, o0_is_source);
 }
 
@@ -409,13 +442,13 @@ void fft_gpu_launch_packed_block_transpose(
  * \brief Gather index kernel.
  ******************************************************************************/
 __global__ void gather_index_kernel(const double *src, double *dst,
-                                    const int *idx, const int n,
+                                    const int *idx, const size_t n,
                                     const double scale, const bool conj,
                                     const int element_doubles,
                                     const int idx_offset) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < n) {
-    const int j = idx[i] + idx_offset;
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < n;
+       i += (size_t)gridDim.x * blockDim.x) {
+    const size_t j = (size_t)((long long)idx[i] + (long long)idx_offset);
     if (element_doubles == 2) {
       double re = src[2 * j];
       double im = src[2 * j + 1];
@@ -433,15 +466,15 @@ __global__ void gather_index_kernel(const double *src, double *dst,
  * \brief Launch the indexed gather kernel (element-doubles variant).
  ******************************************************************************/
 void fft_gpu_launch_gather_index_ed(const double *src, double *dst,
-                                    const int *idx, const int n,
+                                    const int *idx, const size_t n,
                                     const double scale, const bool conj,
                                     const int element_doubles,
                                     const int idx_offset,
                                     offloadStream_t stream) {
-  if (n <= 0)
+  if (n == 0)
     return;
-  const int threadsPerBlock = 256;
-  const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 256;
+  const unsigned int numBlocks = fft_gpu_grid_dim(n, threadsPerBlock);
   gather_index_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
       src, dst, idx, n, scale, conj, element_doubles, idx_offset);
 }
@@ -450,7 +483,7 @@ void fft_gpu_launch_gather_index_ed(const double *src, double *dst,
  * \brief Launch the indexed gather kernel.
  ******************************************************************************/
 void fft_gpu_launch_gather_index(const double *src, double *dst, const int *idx,
-                                 const int n, const double scale,
+                                 const size_t n, const double scale,
                                  const bool conj, offloadStream_t stream) {
   fft_gpu_launch_gather_index_ed(src, dst, idx, n, scale, conj, 2, 0, stream);
 }
@@ -459,13 +492,13 @@ void fft_gpu_launch_gather_index(const double *src, double *dst, const int *idx,
  * \brief Scatter index kernel.
  ******************************************************************************/
 __global__ void scatter_index_kernel(const double *src, double *dst,
-                                     const int *idx, const int n,
+                                     const int *idx, const size_t n,
                                      const double scale, const bool conj,
                                      const int element_doubles,
                                      const int idx_offset) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < n) {
-    const int j = idx[i] + idx_offset;
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < n;
+       i += (size_t)gridDim.x * blockDim.x) {
+    const size_t j = (size_t)((long long)idx[i] + (long long)idx_offset);
     if (element_doubles == 2) {
       double re = src[2 * i];
       double im = src[2 * i + 1];
@@ -483,15 +516,15 @@ __global__ void scatter_index_kernel(const double *src, double *dst,
  * \brief Launch the indexed scatter kernel (element-doubles variant).
  ******************************************************************************/
 void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
-                                     const int *idx, const int n,
+                                     const int *idx, const size_t n,
                                      const double scale, const bool conj,
                                      const int element_doubles,
                                      const int idx_offset,
                                      offloadStream_t stream) {
-  if (n <= 0)
+  if (n == 0)
     return;
-  const int threadsPerBlock = 256;
-  const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 256;
+  const unsigned int numBlocks = fft_gpu_grid_dim(n, threadsPerBlock);
   scatter_index_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
       src, dst, idx, n, scale, conj, element_doubles, idx_offset);
 }
@@ -500,7 +533,7 @@ void fft_gpu_launch_scatter_index_ed(const double *src, double *dst,
  * \brief Launch the indexed scatter kernel.
  ******************************************************************************/
 void fft_gpu_launch_scatter_index(const double *src, double *dst,
-                                  const int *idx, const int n,
+                                  const int *idx, const size_t n,
                                   const double scale, const bool conj,
                                   offloadStream_t stream) {
   fft_gpu_launch_scatter_index_ed(src, dst, idx, n, scale, conj, 2, 0, stream);
@@ -510,13 +543,14 @@ void fft_gpu_launch_scatter_index(const double *src, double *dst,
  * \brief Scatter pairs kernel.
  ******************************************************************************/
 __global__ void scatter_pairs_kernel(const double *src, double *dst,
-                                     const int *pairs, const int n,
+                                     const int *pairs, const size_t n,
                                      const double scale, const bool conj,
                                      const bool reverse) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  if (i < n) {
-    const int s = reverse ? pairs[2 * i] : pairs[2 * i + 1];
-    const int d = reverse ? pairs[2 * i + 1] : pairs[2 * i];
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < n;
+       i += (size_t)gridDim.x * blockDim.x) {
+    const size_t s =
+        (size_t)(reverse ? pairs[2 * i] : pairs[2 * i + 1]);
+    const size_t d = (size_t)(reverse ? pairs[2 * i + 1] : pairs[2 * i]);
     double re = src[2 * s];
     double im = src[2 * s + 1];
     if (conj)
@@ -530,13 +564,13 @@ __global__ void scatter_pairs_kernel(const double *src, double *dst,
  * \brief Launch the paired scatter kernel.
  ******************************************************************************/
 void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
-                                  const int *pairs, const int n,
+                                  const int *pairs, const size_t n,
                                   const double scale, const bool conj,
                                   const bool reverse, offloadStream_t stream) {
-  if (n <= 0)
+  if (n == 0)
     return;
-  const int threadsPerBlock = 256;
-  const int numBlocks = (n + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 256;
+  const unsigned int numBlocks = fft_gpu_grid_dim(n, threadsPerBlock);
   scatter_pairs_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
       src, dst, pairs, n, scale, conj, reverse);
 }
@@ -546,53 +580,55 @@ void fft_gpu_launch_scatter_pairs(const double *src, double *dst,
  * \brief Scatter pairs multi kernel.
  ******************************************************************************/
 __global__ void scatter_pairs_multi_kernel(const double *src, double *dst,
-                                           const int *pairs0, const int n0,
+                                           const int *pairs0, const size_t n0,
                                            const bool conj0, const int *pairs1,
-                                           const int n1, const bool conj1,
-                                           const int *pairs2, const int n2,
+                                           const size_t n1, const bool conj1,
+                                           const int *pairs2, const size_t n2,
                                            const bool conj2, const double scale,
                                            const bool reverse) {
-  int i = blockIdx.x * blockDim.x + threadIdx.x;
-  const int total = n0 + n1 + n2;
-  if (i >= total)
-    return;
-  const int *pairs;
-  bool conj;
-  if (i < n0) {
-    pairs = pairs0;
-    conj = conj0;
-  } else if (i < n0 + n1) {
-    i -= n0;
-    pairs = pairs1;
-    conj = conj1;
-  } else {
-    i -= n0 + n1;
-    pairs = pairs2;
-    conj = conj2;
+  const size_t total = n0 + n1 + n2;
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < total;
+       i += (size_t)gridDim.x * blockDim.x) {
+    const int *pairs;
+    bool conj;
+    size_t j = i;
+    if (j < n0) {
+      pairs = pairs0;
+      conj = conj0;
+    } else if (j < n0 + n1) {
+      j -= n0;
+      pairs = pairs1;
+      conj = conj1;
+    } else {
+      j -= n0 + n1;
+      pairs = pairs2;
+      conj = conj2;
+    }
+    const size_t s =
+        (size_t)(reverse ? pairs[2 * j] : pairs[2 * j + 1]);
+    const size_t d = (size_t)(reverse ? pairs[2 * j + 1] : pairs[2 * j]);
+    double re = src[2 * s];
+    double im = src[2 * s + 1];
+    if (conj)
+      im = -im;
+    dst[2 * d] = scale * re;
+    dst[2 * d + 1] = scale * im;
   }
-  const int s = reverse ? pairs[2 * i] : pairs[2 * i + 1];
-  const int d = reverse ? pairs[2 * i + 1] : pairs[2 * i];
-  double re = src[2 * s];
-  double im = src[2 * s + 1];
-  if (conj)
-    im = -im;
-  dst[2 * d] = scale * re;
-  dst[2 * d + 1] = scale * im;
 }
 
 /*******************************************************************************
  * \brief Launch the multi-pair scatter kernel.
  ******************************************************************************/
 void fft_gpu_launch_scatter_pairs_multi(
-    const double *src, double *dst, const int *pairs0, const int n0,
-    const bool conj0, const int *pairs1, const int n1, const bool conj1,
-    const int *pairs2, const int n2, const bool conj2, const double scale,
+    const double *src, double *dst, const int *pairs0, const size_t n0,
+    const bool conj0, const int *pairs1, const size_t n1, const bool conj1,
+    const int *pairs2, const size_t n2, const bool conj2, const double scale,
     const bool reverse, offloadStream_t stream) {
-  const int total = n0 + n1 + n2;
-  if (total <= 0)
+  const size_t total = n0 + n1 + n2;
+  if (total == 0)
     return;
-  const int threadsPerBlock = 256;
-  const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 256;
+  const unsigned int numBlocks = fft_gpu_grid_dim(total, threadsPerBlock);
   scatter_pairs_multi_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
       src, dst, pairs0, n0, conj0, pairs1, n1, conj1, pairs2, n2, conj2, scale,
       reverse);
@@ -602,9 +638,9 @@ void fft_gpu_launch_scatter_pairs_multi(
  * \brief Scale complex.
  ******************************************************************************/
 __global__ void scale_complex(double *data, const double scale,
-                              const int ngpts) {
-  const int igpt = blockIdx.x * blockDim.x + threadIdx.x;
-  if (igpt < ngpts) {
+                              const size_t ngpts) {
+  for (size_t igpt = (size_t)blockIdx.x * blockDim.x + threadIdx.x;
+       igpt < ngpts; igpt += (size_t)gridDim.x * blockDim.x) {
     data[2 * igpt] *= scale;
     data[2 * igpt + 1] *= scale;
   }
@@ -613,12 +649,12 @@ __global__ void scale_complex(double *data, const double scale,
 /*******************************************************************************
  * \brief Launch the scaling kernel.
  ******************************************************************************/
-void fft_gpu_launch_scale(double *data, const double scale, const int ngpts,
+void fft_gpu_launch_scale(double *data, const double scale, const size_t ngpts,
                           offloadStream_t stream) {
-  if (ngpts <= 0)
+  if (ngpts == 0)
     return;
-  const int threadsPerBlock = 1024;
-  const int numBlocks = (ngpts + threadsPerBlock - 1) / threadsPerBlock;
+  const unsigned int threadsPerBlock = 1024;
+  const unsigned int numBlocks = fft_gpu_grid_dim(ngpts, threadsPerBlock);
   scale_complex<<<numBlocks, threadsPerBlock, 0, stream>>>(data, scale, ngpts);
 }
 
@@ -634,18 +670,22 @@ __global__ void transpose_2d_complex_kernel(
   __shared__ double2 tile[FFT_TRANSPOSE_TILE][FFT_TRANSPOSE_TILE + 1];
   const int tx = threadIdx.x;
   const int ty = threadIdx.y;
-  const int c = blockIdx.x * FFT_TRANSPOSE_TILE + tx;
-  const int r = blockIdx.y * FFT_TRANSPOSE_TILE + ty;
+  const long long c =
+      (long long)blockIdx.x * FFT_TRANSPOSE_TILE + tx;
+  const long long r =
+      (long long)blockIdx.y * FFT_TRANSPOSE_TILE + ty;
   if (c < number_of_columns && r < number_of_rows)
-    tile[ty][tx] = src[(long long)r * leading_dimension_src + c];
+    tile[ty][tx] = src[r * leading_dimension_src + c];
   __syncthreads();
-  const int c2 = blockIdx.x * FFT_TRANSPOSE_TILE + ty;
-  const int r2 = blockIdx.y * FFT_TRANSPOSE_TILE + tx;
+  const long long c2 =
+      (long long)blockIdx.x * FFT_TRANSPOSE_TILE + ty;
+  const long long r2 =
+      (long long)blockIdx.y * FFT_TRANSPOSE_TILE + tx;
   if (r2 < number_of_rows && c2 < number_of_columns) {
     double2 v = tile[tx][ty];
     v.x *= scale;
     v.y *= scale;
-    dst[(long long)c2 * leading_dimension_dst + r2] = v;
+    dst[c2 * leading_dimension_dst + r2] = v;
   }
 }
 
@@ -659,15 +699,19 @@ __global__ void transpose_2d_double_kernel(
   __shared__ double tile[FFT_TRANSPOSE_TILE][FFT_TRANSPOSE_TILE + 1];
   const int tx = threadIdx.x;
   const int ty = threadIdx.y;
-  const int c = blockIdx.x * FFT_TRANSPOSE_TILE + tx;
-  const int r = blockIdx.y * FFT_TRANSPOSE_TILE + ty;
+  const long long c =
+      (long long)blockIdx.x * FFT_TRANSPOSE_TILE + tx;
+  const long long r =
+      (long long)blockIdx.y * FFT_TRANSPOSE_TILE + ty;
   if (c < number_of_columns && r < number_of_rows)
-    tile[ty][tx] = src[(long long)r * leading_dimension_src + c];
+    tile[ty][tx] = src[r * leading_dimension_src + c];
   __syncthreads();
-  const int c2 = blockIdx.x * FFT_TRANSPOSE_TILE + ty;
-  const int r2 = blockIdx.y * FFT_TRANSPOSE_TILE + tx;
+  const long long c2 =
+      (long long)blockIdx.x * FFT_TRANSPOSE_TILE + ty;
+  const long long r2 =
+      (long long)blockIdx.y * FFT_TRANSPOSE_TILE + tx;
   if (r2 < number_of_rows && c2 < number_of_columns)
-    dst[(long long)c2 * leading_dimension_dst + r2] = scale * tile[tx][ty];
+    dst[c2 * leading_dimension_dst + r2] = scale * tile[tx][ty];
 }
 
 /*******************************************************************************
@@ -697,8 +741,10 @@ void fft_gpu_launch_transpose_2d_scale(
     return;
   const dim3 block(FFT_TRANSPOSE_TILE, FFT_TRANSPOSE_TILE);
   const dim3 grid(
-      (number_of_columns + FFT_TRANSPOSE_TILE - 1) / FFT_TRANSPOSE_TILE,
-      (number_of_rows + FFT_TRANSPOSE_TILE - 1) / FFT_TRANSPOSE_TILE);
+      (unsigned int)(((size_t)number_of_columns + FFT_TRANSPOSE_TILE - 1) /
+                     FFT_TRANSPOSE_TILE),
+      (unsigned int)(((size_t)number_of_rows + FFT_TRANSPOSE_TILE - 1) /
+                     FFT_TRANSPOSE_TILE));
   if (element_doubles == 2) {
     transpose_2d_complex_kernel<<<grid, block, 0, stream>>>(
         (const double2 *)src, (double2 *)dst, number_of_columns, number_of_rows,
@@ -719,15 +765,13 @@ __global__ void transpose_2d_block_kernel(
     const long long total_columns_src, const long long total_block_src,
     const long long total_columns_dst, const long long total_block_dst,
     const int element_doubles) {
-  const int i = blockIdx.x * blockDim.x + threadIdx.x;
-  const int total = number_of_columns * number_of_rows;
-  if (i < total) {
-    const int c = i / number_of_rows;
-    const int r = i % number_of_rows;
-    const long long so =
-        ((long long)r * total_columns_src + c) * total_block_src;
-    const long long doff =
-        ((long long)c * total_columns_dst + r) * total_block_dst;
+  const size_t total = (size_t)number_of_columns * (size_t)number_of_rows;
+  for (size_t i = (size_t)blockIdx.x * blockDim.x + threadIdx.x; i < total;
+       i += (size_t)gridDim.x * blockDim.x) {
+    const long long c = (long long)(i / (size_t)number_of_rows);
+    const long long r = (long long)(i % (size_t)number_of_rows);
+    const long long so = (r * total_columns_src + c) * total_block_src;
+    const long long doff = (c * total_columns_dst + r) * total_block_dst;
     const long long n = (long long)block_size * element_doubles;
     for (long long k = 0; k < n; k++)
       dst[doff + k] = src[so + k];
@@ -743,11 +787,11 @@ void fft_gpu_launch_transpose_2d_block(
     const long long total_columns_src, const long long total_block_src,
     const long long total_columns_dst, const long long total_block_dst,
     const int element_doubles, offloadStream_t stream) {
-  const int total = number_of_columns * number_of_rows;
-  if (total <= 0 || block_size <= 0)
+  if (number_of_columns <= 0 || number_of_rows <= 0 || block_size <= 0)
     return;
-  const int threadsPerBlock = 256;
-  const int numBlocks = (total + threadsPerBlock - 1) / threadsPerBlock;
+  const size_t total = (size_t)number_of_columns * (size_t)number_of_rows;
+  const unsigned int threadsPerBlock = 256;
+  const unsigned int numBlocks = fft_gpu_grid_dim(total, threadsPerBlock);
   transpose_2d_block_kernel<<<numBlocks, threadsPerBlock, 0, stream>>>(
       src, dst, number_of_columns, number_of_rows, block_size,
       total_columns_src, total_block_src, total_columns_dst, total_block_dst,
@@ -765,16 +809,19 @@ __global__ void transpose_xyz2zyx_complex_kernel(
   const int tx = threadIdx.x;
   const int ty = threadIdx.y;
   const long long b = blockIdx.z;
-  const int c = blockIdx.x * FFT_TRANSPOSE_TILE + tx;
-  const int r = blockIdx.y * FFT_TRANSPOSE_TILE + ty;
+  const long long c =
+      (long long)blockIdx.x * FFT_TRANSPOSE_TILE + tx;
+  const long long r =
+      (long long)blockIdx.y * FFT_TRANSPOSE_TILE + ty;
   if (c < npts_c && r < npts_r)
-    tile[ty][tx] = src[b * src_b + (long long)r * src_r + (long long)c * src_c];
+    tile[ty][tx] = src[b * src_b + r * src_r + c * src_c];
   __syncthreads();
-  const int c2 = blockIdx.x * FFT_TRANSPOSE_TILE + ty;
-  const int r2 = blockIdx.y * FFT_TRANSPOSE_TILE + tx;
+  const long long c2 =
+      (long long)blockIdx.x * FFT_TRANSPOSE_TILE + ty;
+  const long long r2 =
+      (long long)blockIdx.y * FFT_TRANSPOSE_TILE + tx;
   if (r2 < npts_r && c2 < npts_c)
-    dst[b * dst_b + (long long)c2 * dst_c + (long long)r2 * dst_r] =
-        tile[tx][ty];
+    dst[b * dst_b + c2 * dst_c + r2 * dst_r] = tile[tx][ty];
 }
 
 /*******************************************************************************
@@ -788,16 +835,19 @@ __global__ void transpose_xyz2zyx_double_kernel(
   const int tx = threadIdx.x;
   const int ty = threadIdx.y;
   const long long b = blockIdx.z;
-  const int c = blockIdx.x * FFT_TRANSPOSE_TILE + tx;
-  const int r = blockIdx.y * FFT_TRANSPOSE_TILE + ty;
+  const long long c =
+      (long long)blockIdx.x * FFT_TRANSPOSE_TILE + tx;
+  const long long r =
+      (long long)blockIdx.y * FFT_TRANSPOSE_TILE + ty;
   if (c < npts_c && r < npts_r)
-    tile[ty][tx] = src[b * src_b + (long long)r * src_r + (long long)c * src_c];
+    tile[ty][tx] = src[b * src_b + r * src_r + c * src_c];
   __syncthreads();
-  const int c2 = blockIdx.x * FFT_TRANSPOSE_TILE + ty;
-  const int r2 = blockIdx.y * FFT_TRANSPOSE_TILE + tx;
+  const long long c2 =
+      (long long)blockIdx.x * FFT_TRANSPOSE_TILE + ty;
+  const long long r2 =
+      (long long)blockIdx.y * FFT_TRANSPOSE_TILE + tx;
   if (r2 < npts_r && c2 < npts_c)
-    dst[b * dst_b + (long long)c2 * dst_c + (long long)r2 * dst_r] =
-        tile[tx][ty];
+    dst[b * dst_b + c2 * dst_c + r2 * dst_r] = tile[tx][ty];
 }
 
 /*******************************************************************************
@@ -812,9 +862,12 @@ void fft_gpu_launch_transpose_xyz2zyx(
   if (npts_0 <= 0 || npts_1 <= 0 || npts_2 <= 0)
     return;
   const dim3 block(FFT_TRANSPOSE_TILE, FFT_TRANSPOSE_TILE);
-  const dim3 grid((npts_2 + FFT_TRANSPOSE_TILE - 1) / FFT_TRANSPOSE_TILE,
-                  (npts_0 + FFT_TRANSPOSE_TILE - 1) / FFT_TRANSPOSE_TILE,
-                  npts_1);
+  const dim3 grid(
+      (unsigned int)(((size_t)npts_2 + FFT_TRANSPOSE_TILE - 1) /
+                     FFT_TRANSPOSE_TILE),
+      (unsigned int)(((size_t)npts_0 + FFT_TRANSPOSE_TILE - 1) /
+                     FFT_TRANSPOSE_TILE),
+      npts_1);
   const long long src_r = local_dim_1 * local_dim_2;
   const long long src_c = 1;
   const long long src_b = local_dim_2;

@@ -12,6 +12,7 @@
 
 #include <complex.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 typedef enum { FFT_LIB_FFTW, FFT_LIB_GPU, FFT_LIB_DEFAULT } fft_lib;
 
@@ -69,8 +70,8 @@ bool fft_lib_has_compound_operations(void);
  * \brief Ensure that buffers have a required size (in units of complex numbers)
  * \author Frederick Stein
  ******************************************************************************/
-void ensure_buffer_size(const int size);
-void ensure_host_buffer_size(const int size);
+void ensure_buffer_size(const size_t size);
+void ensure_host_buffer_size(const size_t size);
 
 /*******************************************************************************
  * \brief Get the first internal buffer
@@ -88,13 +89,13 @@ double complex *get_buffer_2(void);
  * \brief Allocate buffer of type double.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_allocate_double(const int length, double **buffer);
+void fft_allocate_double(const size_t length, double **buffer);
 
 /*******************************************************************************
  * \brief Allocate buffer of type double complex.
  * \author Frederick Stein
  ******************************************************************************/
-void fft_allocate_complex(const int length, double complex **buffer);
+void fft_allocate_complex(const size_t length, double complex **buffer);
 
 /*******************************************************************************
  * \brief Allocate buffer of type double.
@@ -405,7 +406,7 @@ void fft_guru_c2r(int rank, const fft_iodim *dims, int howmany_rank,
  * \brief Return buffer size, local sizes and start for distributed 2D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_2d_distributed_sizes(const int npts_global[2], const int number_of_ffts,
+ptrdiff_t fft_2d_distributed_sizes(const int npts_global[2], const int number_of_ffts,
                              const cp_mpi_comm_t comm, int *local_n0,
                              int *local_n0_start, int *local_n1,
                              int *local_n1_start);
@@ -414,7 +415,7 @@ int fft_2d_distributed_sizes(const int npts_global[2], const int number_of_ffts,
  * \brief Return buffer size, local sizes and start for distributed 2D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_2d_distributed_sizes_r2c(const int npts_global[2],
+ptrdiff_t fft_2d_distributed_sizes_r2c(const int npts_global[2],
                                  const int number_of_ffts,
                                  const cp_mpi_comm_t comm, int *local_n0,
                                  int *local_n0_start, int *local_n1,
@@ -424,7 +425,7 @@ int fft_2d_distributed_sizes_r2c(const int npts_global[2],
  * \brief Return buffer size, local sizes and start for distributed 3D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_3d_distributed_sizes(const int npts_global[3], const cp_mpi_comm_t comm,
+ptrdiff_t fft_3d_distributed_sizes(const int npts_global[3], const cp_mpi_comm_t comm,
                              int *local_n2, int *local_n2_start, int *local_n1,
                              int *local_n1_start);
 
@@ -432,7 +433,7 @@ int fft_3d_distributed_sizes(const int npts_global[3], const cp_mpi_comm_t comm,
  * \brief Return buffer size, local sizes and start for distributed 3D FFTs.
  * \author Frederick Stein
  ******************************************************************************/
-int fft_3d_distributed_sizes_r2c(const int npts_global[3],
+ptrdiff_t fft_3d_distributed_sizes_r2c(const int npts_global[3],
                                  const cp_mpi_comm_t comm, int *local_n0,
                                  int *local_n0_start, int *local_n1,
                                  int *local_n1_start);
