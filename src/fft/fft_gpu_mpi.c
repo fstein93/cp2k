@@ -105,11 +105,13 @@ typedef struct {
   /* Reusable host staging buffer. */
   char *ro;
   size_t ro_size;
-  /* Reusable device staging buffers for the device interface. */
+  /* Reusable device staging buffers for the device interface.  These point
+   * to the shared staging pool (see below) and are not owned by the entry. */
   void *dev_in;
   size_t dev_in_bytes;
   void *dev_out;
   size_t dev_out_bytes;
+  bool uses_shared_staging;
   int *dev_map;
   size_t dev_map_elems;
   /* Number of transforms baked into the cached 2D maps, and whether the maps
@@ -367,12 +369,14 @@ static void rocfftmp_free_entry(void *entry, void *ctx) {
   if (e->comm != cp_mpi_get_comm_null())
     cp_mpi_comm_free(&e->comm);
   rocfftmp_check_mpi(MPI_Group_free(&e->group), "MPI_Group_free");
-  if (e->ro != NULL)
-    offload_host_free(e->ro);
-  if (e->dev_in != NULL)
-    hipFree(e->dev_in);
-  if (e->dev_out != NULL)
-    hipFree(e->dev_out);
+  if (!e->uses_shared_staging) {
+    if (e->ro != NULL)
+      offload_host_free(e->ro);
+    if (e->dev_in != NULL)
+      hipFree(e->dev_in);
+    if (e->dev_out != NULL)
+      hipFree(e->dev_out);
+  }
   if (e->dev_map != NULL)
     hipFree(e->dev_map);
 }
@@ -418,6 +422,37 @@ static fft_gpu_mpi_plan_cache plan_cache_obj = {
 /*******************************************************************************
  * \brief Serialize plan-cache lookup and creation within this process.
  ******************************************************************************/
+/* Shared staging pool for all distributed executions of this process.
+ * The per-plan staging buffers (device input/output and the pinned host
+ * buffer) used to be retained by every cached plan entry, so with several
+ * cached transforms their aggregate device footprint grew linearly with the
+ * cache occupancy and could exhaust the device memory pool.  Executions are
+ * serialized by the caller (single driver thread, one stream), so a single
+ * grow-only buffer per role suffices and bounds the staging footprint to the
+ * largest single transform. */
+static void *rocfftmp_staging_dev_in = NULL;
+static size_t rocfftmp_staging_dev_in_bytes = 0;
+static void *rocfftmp_staging_dev_out = NULL;
+static size_t rocfftmp_staging_dev_out_bytes = 0;
+static char *rocfftmp_staging_ro = NULL;
+static size_t rocfftmp_staging_ro_bytes = 0;
+
+static void *rocfftmp_ensure_staging_dev(void **shared, size_t *shared_bytes,
+                                         const size_t bytes) {
+  if (*shared_bytes >= bytes)
+    return *shared;
+  /* No execution may be in flight on the old buffer when it is freed. */
+  rocfftmp_check_hip(hipDeviceSynchronize(), "hipDeviceSynchronize");
+  if (*shared != NULL) {
+    rocfftmp_check_hip(hipFree(*shared), "hipFree (staging buffer)");
+    *shared = NULL;
+    *shared_bytes = 0;
+  }
+  rocfftmp_check_hip(hipMalloc(shared, bytes), "hipMalloc (staging buffer)");
+  *shared_bytes = bytes;
+  return *shared;
+}
+
 /*******************************************************************************
  * \brief Find or create the rocFFT plan for the given transform.
  *
@@ -658,15 +693,24 @@ static void rocfftmp_execute(const int rank, const int npts_global[3],
                                ? e->layout.consumed_elems
                                : e->layout.produced_elems;
   const size_t ro_bytes = max_elems * sizeof(double complex);
-  fft_gpu_mpi_ensure_host_buffer(&e->ro, &e->ro_size, ro_bytes);
+  fft_gpu_mpi_ensure_host_buffer(&rocfftmp_staging_ro,
+                                 &rocfftmp_staging_ro_bytes, ro_bytes);
+  e->ro = rocfftmp_staging_ro;
+  e->ro_size = rocfftmp_staging_ro_bytes;
+  e->uses_shared_staging = true;
   char *ro = e->ro;
 
   const size_t in_bytes = e->layout.consumed_elems *
                           ((type == ROCFFTMP_R2C) ? 1u : 2u) * sizeof(double);
   const size_t out_bytes = e->layout.produced_elems *
                            ((type == ROCFFTMP_C2R) ? 1u : 2u) * sizeof(double);
-  rocfftmp_ensure_buffer(&e->dev_in, &e->dev_in_bytes, in_bytes);
-  rocfftmp_ensure_buffer(&e->dev_out, &e->dev_out_bytes, out_bytes);
+  e->dev_in = rocfftmp_ensure_staging_dev(
+      &rocfftmp_staging_dev_in, &rocfftmp_staging_dev_in_bytes, in_bytes);
+  e->dev_in_bytes = rocfftmp_staging_dev_in_bytes;
+  e->dev_out = rocfftmp_ensure_staging_dev(
+      &rocfftmp_staging_dev_out, &rocfftmp_staging_dev_out_bytes, out_bytes);
+  e->dev_out_bytes = rocfftmp_staging_dev_out_bytes;
+  e->uses_shared_staging = true;
 
   /* Run on the default stream; the synchronous D2H copy below orders the
    * unpack with the transform. */
@@ -805,6 +849,20 @@ int fft_gpu_mpi_init_lib(void) {
  ******************************************************************************/
 void fft_gpu_mpi_finalize_lib(void) {
   fft_gpu_mpi_plan_cache_clear(&plan_cache_obj);
+  if (rocfftmp_staging_dev_in != NULL)
+    rocfftmp_check_hip(hipFree(rocfftmp_staging_dev_in),
+                       "hipFree (staging buffer)");
+  if (rocfftmp_staging_dev_out != NULL)
+    rocfftmp_check_hip(hipFree(rocfftmp_staging_dev_out),
+                       "hipFree (staging buffer)");
+  if (rocfftmp_staging_ro != NULL)
+    offload_host_free(rocfftmp_staging_ro);
+  rocfftmp_staging_dev_in = NULL;
+  rocfftmp_staging_dev_in_bytes = 0;
+  rocfftmp_staging_dev_out = NULL;
+  rocfftmp_staging_dev_out_bytes = 0;
+  rocfftmp_staging_ro = NULL;
+  rocfftmp_staging_ro_bytes = 0;
   rocfft_cleanup();
 }
 
@@ -1133,10 +1191,18 @@ rocfftmp_execute_device(const int rank, const int npts_global[3],
       dim3 && e->type == ROCFFTMP_C2C && !consumed_dim1;
   const bool produced_direct =
       dim3 && e->type == ROCFFTMP_C2C && !produced_dim1;
-  if (!consumed_direct)
-    rocfftmp_ensure_buffer(&e->dev_in, &e->dev_in_bytes, in_bytes);
-  if (!produced_direct)
-    rocfftmp_ensure_buffer(&e->dev_out, &e->dev_out_bytes, out_bytes);
+  if (!consumed_direct) {
+    e->dev_in = rocfftmp_ensure_staging_dev(
+        &rocfftmp_staging_dev_in, &rocfftmp_staging_dev_in_bytes, in_bytes);
+    e->dev_in_bytes = rocfftmp_staging_dev_in_bytes;
+    e->uses_shared_staging = true;
+  }
+  if (!produced_direct) {
+    e->dev_out = rocfftmp_ensure_staging_dev(
+        &rocfftmp_staging_dev_out, &rocfftmp_staging_dev_out_bytes, out_bytes);
+    e->dev_out_bytes = rocfftmp_staging_dev_out_bytes;
+    e->uses_shared_staging = true;
+  }
 
   int *dev_map_in = e->dev_map;
   int *dev_map_out = e->dev_map;
