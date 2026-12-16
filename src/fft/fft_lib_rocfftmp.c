@@ -54,6 +54,14 @@
 
 typedef enum { ROCFFTMP_C2C, ROCFFTMP_R2C, ROCFFTMP_C2R } rocfftmp_type;
 
+/* rocFFT's multi-rank all-to-all requires every rank in the plan communicator
+ * to contribute a non-empty brick to both the input and the output field.  The
+ * even split keeps every participating rank non-empty whenever n >= P, and
+ * idle ranks are removed from the plan communicator via rocfftmp_effective_ranks
+ * (see create_entry).  Both the plan layout and the *_distributed_sizes queries
+ * must use this same policy so CP2K and rocFFT agree on the data distribution. */
+static const bool rocfftmp_even_distribution = true;
+
 /*******************************************************************************
  * \brief Brick layout of a distributed transform in rocFFT ordering.
  *
@@ -213,8 +221,8 @@ static void rocfftmp_compute_layout(const int proc, const int P,
           ? FFT_GPU_MPI_C2C
           : ((type == ROCFFTMP_R2C) ? FFT_GPU_MPI_R2C : FFT_GPU_MPI_C2R);
   fft_gpu_mpi_layout base;
-  fft_gpu_mpi_compute_layout(npts_global, common_type, direction, P, proc, true,
-                             &base);
+  fft_gpu_mpi_compute_layout(npts_global, common_type, direction, P, proc,
+                             rocfftmp_even_distribution, &base);
 
   layout->rank = base.rank;
   layout->dim_with_batch = (size_t)base.rank + 1;
@@ -483,6 +491,8 @@ static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
 
   rocfftmp_compute_layout(proc, P_eff, npts_global, type, direction,
                           &e->layout);
+  cp_assert(e->layout.local0 > 0 && e->layout.local1 > 0 &&
+            "rocFFTMp active rank must own a non-empty pencil");
   e->rank = e->layout.rank;
   e->fast_c2c_layout = (e->rank == 3 && type == ROCFFTMP_C2C);
 
@@ -772,8 +782,8 @@ static ptrdiff_t rocfftmp_sizes_impl(const int rank, const int npts_global[3],
       (rank == 3) ? ROCFFTMP_C2C : (r2c ? ROCFFTMP_R2C : ROCFFTMP_C2C);
   const int P_eff = rocfftmp_effective_ranks(rank, npts_global, type, P);
   return fft_gpu_mpi_sizes_impl(rank, npts_global, number_of_ffts, r2c, comm,
-                                P_eff, true, local_n0, local_n0_start, local_n1,
-                                local_n1_start);
+                                P_eff, rocfftmp_even_distribution, local_n0,
+                                local_n0_start, local_n1, local_n1_start);
 }
 
 /* ------------------------------------------------------------------------- */

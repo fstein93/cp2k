@@ -20,6 +20,7 @@
 #include "../offload/offload_library.h"
 #include "../offload/offload_runtime.h"
 
+#include <limits.h>
 #include <string.h>
 
 /*******************************************************************************
@@ -90,6 +91,7 @@ void fft_gpu_mpi_lock_destroy(fft_gpu_mpi_lock *lock) {
 void fft_gpu_mpi_block_dist(const int n, const int P, const int proc,
                             int *start, int *length,
                             const bool even_distribution) {
+  cp_assert(n >= 0 && P > 0 && proc >= 0 && proc < P);
   if (even_distribution) {
     const int base = n / P;
     const int rem = n % P;
@@ -97,7 +99,8 @@ void fft_gpu_mpi_block_dist(const int n, const int P, const int proc,
     *length = base + (proc < rem ? 1 : 0);
     *start = (*length == 0) ? 0 : s;
   } else {
-    const int block = (n + P - 1) / P;
+    /* Compute the ceiling without n + P - 1, which can overflow int. */
+    const int block = n / P + (n % P != 0);
     int s = proc * block;
     if (s > n)
       s = n;
@@ -107,6 +110,17 @@ void fft_gpu_mpi_block_dist(const int n, const int P, const int proc,
     *length = e - s;
     *start = (*length == 0) ? 0 : s;
   }
+  cp_assert(*start >= 0 && *length >= 0 && *start <= n &&
+            *length <= n - *start);
+}
+
+/*******************************************************************************
+ * \brief Convert a gather/scatter map offset to the backend kernel's int type.
+ ******************************************************************************/
+static inline int fft_gpu_mpi_checked_map_index(const size_t value) {
+  cp_assert(value <= (size_t)INT_MAX &&
+            "FFT distributed index map offset exceeds int range");
+  return (int)value;
 }
 
 /*******************************************************************************
@@ -193,14 +207,16 @@ void fft_gpu_mpi_pack_dim1(const fft_gpu_mpi_pack_dim1_params *params) {
 void fft_gpu_mpi_build_map_dim0(int *map, const int l0, const int n1,
                                 const int seg, const int host_last, const int b,
                                 const int H, const bool dim3) {
+  cp_assert(map != NULL && l0 >= 0 && n1 >= 0 && seg >= 0 && host_last >= 0 &&
+            H >= 0);
   for (int i0 = 0; i0 < l0; i0++)
     for (int i1 = 0; i1 < n1; i1++)
       for (int k = 0; k < seg; k++) {
         const size_t ridx = ((size_t)i0 * n1 + i1) * seg + k;
-        if (dim3)
-          map[ridx] = (int)(((size_t)i0 * n1 + i1) * host_last + k);
-        else
-          map[ridx] = b + (int)(((size_t)i0 * host_last + i1) * H);
+        const size_t host_idx =
+            dim3 ? ((size_t)i0 * n1 + i1) * host_last + k
+                 : (size_t)b + ((size_t)i0 * host_last + i1) * (size_t)H;
+        map[ridx] = fft_gpu_mpi_checked_map_index(host_idx);
       }
 }
 
@@ -211,14 +227,16 @@ void fft_gpu_mpi_build_map_dim0(int *map, const int l0, const int n1,
 void fft_gpu_mpi_build_map_dim1(int *map, const int n0, const int l1,
                                 const int seg, const int host_last, const int b,
                                 const int H, const bool dim3) {
+  cp_assert(map != NULL && n0 >= 0 && l1 >= 0 && seg >= 0 && host_last >= 0 &&
+            H >= 0);
   for (int i0 = 0; i0 < n0; i0++)
     for (int i1 = 0; i1 < l1; i1++)
       for (int k = 0; k < seg; k++) {
         const size_t ridx = ((size_t)i0 * l1 + i1) * seg + k;
-        if (dim3)
-          map[ridx] = (int)(((size_t)i1 * n0 + i0) * host_last + k);
-        else
-          map[ridx] = b + (int)(((size_t)i1 * n0 + i0) * H);
+        const size_t host_idx =
+            dim3 ? ((size_t)i1 * n0 + i0) * host_last + k
+                 : (size_t)b + ((size_t)i1 * n0 + i0) * (size_t)H;
+        map[ridx] = fft_gpu_mpi_checked_map_index(host_idx);
       }
 }
 
@@ -288,6 +306,9 @@ void fft_gpu_mpi_compute_layout(const int npts_global[3], const int type,
   layout->local1 = local1;
   layout->local0_start = local0_start;
   layout->local1_start = local1_start;
+  cp_assert(in_elems <= (size_t)INT_MAX && out_elems <= (size_t)INT_MAX &&
+            "Local distributed FFT buffer exceeds int index-map range");
+
   layout->n0 = npts_global[0];
   layout->n1 = npts_global[1];
   layout->is_r2c = (type != FFT_GPU_MPI_C2C);

@@ -72,6 +72,14 @@ extern void nvshmemx_host_finalize(void *device_ctx,
 
 typedef enum { CUFFTMP_C2C, CUFFTMP_R2C, CUFFTMP_C2R } cufftmp_type;
 
+/* cuFFTMp accepts arbitrary per-rank boxes through cufftXtSetDistribution, and
+ * this backend keeps FFTW-MPI's ceil-block distribution so that its local sizes
+ * match the FFTW distributed backend.  The plan layout and the
+ * *_distributed_sizes queries must use this same policy so CP2K and cuFFTMp
+ * agree on the data distribution; non-divisible grid sizes are covered by the
+ * distributed tests when a CUDA/cuFFTMp build is available. */
+static const bool cufftmp_even_distribution = false;
+
 /*******************************************************************************
  * \brief Box layout of a distributed transform for cuFFTMp.
  *
@@ -166,7 +174,7 @@ static void cufftmp_compute_layout(const int proc, const int P,
           : ((type == CUFFTMP_R2C) ? FFT_GPU_MPI_R2C : FFT_GPU_MPI_C2R);
   fft_gpu_mpi_layout base;
   fft_gpu_mpi_compute_layout(npts_global, common_type, direction, P, proc,
-                             false, &base);
+                             cufftmp_even_distribution, &base);
 
   layout->rank = base.rank;
   layout->local0 = base.local0;
@@ -568,8 +576,8 @@ static ptrdiff_t cufftmp_sizes_impl(const int rank, const int npts_global[3],
                               int *local_n1_start) {
   const int P = cp_mpi_comm_size(comm);
   return fft_gpu_mpi_sizes_impl(rank, npts_global, number_of_ffts, r2c, comm, P,
-                                false, local_n0, local_n0_start, local_n1,
-                                local_n1_start);
+                                cufftmp_even_distribution, local_n0,
+                                local_n0_start, local_n1, local_n1_start);
 }
 
 /* ------------------------------------------------------------------------- */
