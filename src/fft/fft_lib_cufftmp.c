@@ -23,7 +23,9 @@
  *
  * Plan creation is serialized by an internal lock in cufftmp_get_plan();
  * the cache-miss decision is synchronized across the communicator because
- * creation may enter collectives.
+ * creation may enter collectives.  Cache entries are keyed by the parent
+ * communicator's MPI_Group (handles may be reused after MPI_Comm_free) and
+ * own a duplicated communicator so a cached plan outlives the parent.
  */
 
 #include "fft_gpu_mpi.h"
@@ -96,7 +98,10 @@ typedef struct {
   int npts_global[3];
   cufftmp_type type;
   bool direction;
-  int comm_f;
+  /* Group of the parent communicator, used as a cache key.  Communicator
+   * handles (and their Fortran values) may be reused after MPI_Comm_free, but
+   * a group stays valid and identifies the participating ranks. */
+  MPI_Group group;
   cp_mpi_comm_t comm;
   cufftHandle plan;
   cufftType fft_type;
@@ -130,6 +135,16 @@ static void cufftmp_check(const cufftResult result, const char *what) {
   if (result != CUFFT_SUCCESS) {
     fft_log_printf("cuFFTMp error %d in %s\n", (int)result, what);
     cp_assert(0 && "cuFFTMp call failed.");
+  }
+}
+
+/*******************************************************************************
+ * \brief Check MPI return codes.
+ ******************************************************************************/
+static void cufftmp_check_mpi(const int result, const char *what) {
+  if (result != MPI_SUCCESS) {
+    fft_log_printf("MPI error %d in %s\n", result, what);
+    cp_assert(0 && "MPI call failed.");
   }
 }
 
@@ -230,6 +245,9 @@ static void cufftmp_free_entry(void *entry, void *ctx) {
   if (!e->uses_shared_staging && e->ro != NULL)
     offload_host_free(e->ro);
   cufftDestroy(e->plan);
+  if (e->comm != cp_mpi_get_comm_null())
+    cp_mpi_comm_free(&e->comm);
+  cufftmp_check_mpi(MPI_Group_free(&e->group), "MPI_Group_free");
 }
 
 /*******************************************************************************
@@ -240,7 +258,7 @@ typedef struct {
   const int *npts_global;
   cufftmp_type type;
   bool direction;
-  int comm_f;
+  MPI_Group group;
   cp_mpi_comm_t comm;
   int proc;
   int P;
@@ -249,10 +267,14 @@ typedef struct {
 static bool cufftmp_plan_matches(const void *entry, void *ctx) {
   const cufftmp_plan_entry *e = (const cufftmp_plan_entry *)entry;
   const cufftmp_plan_ctx *key = (const cufftmp_plan_ctx *)ctx;
-  if (!e->used || e->rank != key->rank || e->type != key->type ||
-      e->comm_f != key->comm_f)
+  if (!e->used || e->rank != key->rank || e->type != key->type)
     return false;
   if (key->type == CUFFTMP_C2C && e->direction != key->direction)
+    return false;
+  int group_cmp = 0;
+  cufftmp_check_mpi(MPI_Group_compare(e->group, key->group, &group_cmp),
+                    "MPI_Group_compare");
+  if (group_cmp != MPI_IDENT)
     return false;
   for (int d = 0; d < key->rank; d++) {
     if (e->npts_global[d] != key->npts_global[d])
@@ -287,10 +309,12 @@ static void cufftmp_create_entry(void *entry_ptr, void *ctx_ptr,
      * collective matching cannot diverge between ranks. */
     if (offload_get_chosen_device() >= 0)
       offload_activate_chosen_device();
+    cp_mpi_comm_t dummy_comm = cp_mpi_get_comm_null();
+    cufftmp_check_mpi(MPI_Comm_dup(comm, &dummy_comm), "MPI_Comm_dup");
     cufftHandle dummy = NULL;
     size_t dummy_workspace = 0;
     cufftmp_check(cufftCreate(&dummy), "cufftCreate");
-    cufftmp_check(cufftMpAttachComm(dummy, CUFFT_COMM_MPI, (void *)&comm),
+    cufftmp_check(cufftMpAttachComm(dummy, CUFFT_COMM_MPI, (void *)&dummy_comm),
                   "cufftMpAttachComm");
     cufftmp_check(cufftXtSetDistribution(
                       dummy, e->rank, e->layout.lower_in, e->layout.upper_in,
@@ -308,12 +332,13 @@ static void cufftmp_create_entry(void *entry_ptr, void *ctx_ptr,
                     "cufftMakePlan2d");
     }
     cufftmp_check(cufftDestroy(dummy), "cufftDestroy");
+    if (dummy_comm != cp_mpi_get_comm_null())
+      cp_mpi_comm_free(&dummy_comm);
     return;
   }
 
   const int proc = ctx->proc;
   const int P = ctx->P;
-  const int comm_f = ctx->comm_f;
 
   e->used = true;
   e->rank = rank;
@@ -321,8 +346,16 @@ static void cufftmp_create_entry(void *entry_ptr, void *ctx_ptr,
     e->npts_global[d] = npts_global[d];
   e->type = ctx->type;
   e->direction = ctx->direction;
-  e->comm_f = comm_f;
-  e->comm = comm;
+  /* Take ownership of the group copy so it survives a free of the parent
+   * communicator. */
+  e->group = ctx->group;
+  /* The plan must outlive the parent communicator, which the caller may free
+   * and whose handle may then be reused, so always attach a private duplicate.
+   * MPI_Comm_dup is collective over the communicator; hitting ranks take part
+   * with participate_only=true above so all ranks call it in lockstep. */
+  cp_mpi_comm_t plan_comm = cp_mpi_get_comm_null();
+  cufftmp_check_mpi(MPI_Comm_dup(comm, &plan_comm), "MPI_Comm_dup");
+  e->comm = plan_comm;
 
   cufftmp_compute_layout(proc, P, npts_global, ctx->type, ctx->direction,
                          &e->layout);
@@ -369,19 +402,29 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
                                             const cp_mpi_comm_t comm) {
   const int P = cp_mpi_comm_size(comm);
   const int proc = cp_mpi_comm_rank(comm);
-  const int comm_f = cp_mpi_comm_c2f(comm);
+
+  /* Identify the parent communicator by its group rather than by its handle:
+   * handles are process-local and may be reused after MPI_Comm_free, which
+   * would otherwise make the plan cache diverge between ranks. */
+  MPI_Group cur_group = MPI_GROUP_NULL;
+  cufftmp_check_mpi(MPI_Comm_group(comm, &cur_group), "MPI_Comm_group");
 
   cufftmp_plan_ctx ctx = {.rank = rank,
                           .npts_global = npts_global,
                           .type = type,
                           .direction = direction,
-                          .comm_f = comm_f,
+                          .group = cur_group,
                           .comm = comm,
                           .proc = proc,
                           .P = P};
   plan_cache_obj.ctx = &ctx;
-  return (cufftmp_plan_entry *)fft_gpu_mpi_get_or_create_plan(
+  cufftmp_plan_entry *e = (cufftmp_plan_entry *)fft_gpu_mpi_get_or_create_plan(
       &plan_cache_obj, comm, cufftmp_create_entry, &ctx);
+  /* On a miss the entry took ownership of cur_group; on a hit it is ours to
+   * release. */
+  if (e->group != cur_group)
+    cufftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
+  return e;
 }
 
 /*******************************************************************************
