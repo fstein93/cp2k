@@ -164,6 +164,8 @@ static int rocfftmp_effective_ranks(const int rank, const int npts_global[3],
  ******************************************************************************/
 static void rocfftmp_check(const rocfft_status result, const char *what) {
   if (result != rocfft_status_success) {
+    fprintf(stderr, "rocFFT error %d in %s\n", (int)result, what);
+    fflush(stderr);
     fft_log_printf("rocFFT error %d in %s\n", (int)result, what);
     cp_assert(0 && "rocFFT call failed.");
   }
@@ -174,6 +176,9 @@ static void rocfftmp_check(const rocfft_status result, const char *what) {
  ******************************************************************************/
 static void rocfftmp_check_hip(const hipError_t result, const char *what) {
   if (result != hipSuccess) {
+    fprintf(stderr, "HIP error %d (%s) in %s\n", (int)result,
+            hipGetErrorString(result), what);
+    fflush(stderr);
     fft_log_printf("HIP error %d (%s) in %s\n", (int)result,
                    hipGetErrorString(result), what);
     cp_assert(0 && "HIP call failed.");
@@ -185,6 +190,8 @@ static void rocfftmp_check_hip(const hipError_t result, const char *what) {
  ******************************************************************************/
 static void rocfftmp_check_mpi(const int result, const char *what) {
   if (result != MPI_SUCCESS) {
+    fprintf(stderr, "MPI error %d in %s\n", result, what);
+    fflush(stderr);
     fft_log_printf("MPI error %d in %s\n", result, what);
     cp_assert(0 && "MPI call failed.");
   }
@@ -1114,19 +1121,22 @@ rocfftmp_execute_device(const int rank, const int npts_global[3],
   const size_t out_elems = e->layout.produced_elems;
   const size_t max_elems = in_elems > out_elems ? in_elems : out_elems;
 
-  rocfftmp_ensure_buffer(&e->dev_in, &e->dev_in_bytes, in_bytes);
-  rocfftmp_ensure_buffer(&e->dev_out, &e->dev_out_bytes, out_bytes);
   const bool consumed_dim1 = e->layout.consumed_is_output;
   const bool produced_dim1 = !e->layout.consumed_is_output;
   const bool dim3 = (e->rank == 3);
   /* For a 3D C2C transform the caller's buffer is already in rocFFT's brick
    * order when the distributed axis is the outermost one (input of a forward
    * transform, output of a backward transform).  Hand that buffer directly to
-   * rocFFT instead of copying it into a staging buffer. */
+   * rocFFT instead of copying it into a staging buffer, and don't allocate
+   * the staging buffer that the direct path makes unnecessary. */
   const bool consumed_direct =
       dim3 && e->type == ROCFFTMP_C2C && !consumed_dim1;
   const bool produced_direct =
       dim3 && e->type == ROCFFTMP_C2C && !produced_dim1;
+  if (!consumed_direct)
+    rocfftmp_ensure_buffer(&e->dev_in, &e->dev_in_bytes, in_bytes);
+  if (!produced_direct)
+    rocfftmp_ensure_buffer(&e->dev_out, &e->dev_out_bytes, out_bytes);
 
   int *dev_map_in = e->dev_map;
   int *dev_map_out = e->dev_map;
