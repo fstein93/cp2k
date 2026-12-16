@@ -209,6 +209,17 @@ typedef struct {
 void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache);
 
 /*******************************************************************************
+ * \brief Whether the cache already holds an entry matching the context.
+ *
+ * Unlike the lookup, this probe does not evict or modify the cache, so the
+ * backends can synchronize the cache-miss decision across ranks before any
+ * eviction or collective plan creation takes place.
+ * \param cache Plan cache to probe.
+ * \return True if a matching entry is cached.
+ ******************************************************************************/
+bool fft_gpu_mpi_plan_cache_probe(fft_gpu_mpi_plan_cache *cache);
+
+/*******************************************************************************
  * \brief Reset a plan cache without releasing its entries.
  * \param cache Plan cache to reset.
  ******************************************************************************/

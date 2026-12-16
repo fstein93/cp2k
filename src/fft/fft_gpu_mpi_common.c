@@ -210,6 +210,19 @@ void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
 /*******************************************************************************
  * \brief Look up a plan cache entry, evicting the oldest entry on a miss.
  ******************************************************************************/
+bool fft_gpu_mpi_plan_cache_probe(fft_gpu_mpi_plan_cache *cache) {
+  if (cache->last != NULL && cache->matches(cache->last, cache->ctx)) {
+    return true;
+  }
+  for (int i = 0; i < cache->capacity; i++) {
+    const void *entry = cache->entries + (size_t)i * cache->entry_size;
+    if (cache->matches(entry, cache->ctx)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache) {
   if (cache->last != NULL && cache->matches(cache->last, cache->ctx)) {
     return cache->last;

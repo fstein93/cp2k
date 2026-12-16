@@ -21,8 +21,9 @@
  * one.  The difference is bridged by explicitly packing/unpacking the host
  * buffer around each cuFFTMp call.
  *
- * The plan cache is not thread-safe: distributed FFT calls (including
- * planning) must be serialized by the caller.
+ * Plan creation is serialized by an internal lock in cufftmp_get_plan();
+ * the cache-miss decision is synchronized across the communicator because
+ * creation may enter collectives.
  */
 
 #include "fft_gpu_mpi.h"
@@ -35,6 +36,7 @@
 #include "gpu/fft_gpu_kernels.h"
 
 #include <complex.h>
+#include <omp.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -293,13 +295,22 @@ static fft_gpu_mpi_plan_cache plan_cache_obj = {
 };
 
 /*******************************************************************************
- * \brief Find or create the cuFFTMp plan for the given transform.
+ * \brief Serialize plan-cache lookup and creation within this process.
  ******************************************************************************/
-static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
-                                            const int npts_global[3],
-                                            const cufftmp_type type,
-                                            const bool direction,
-                                            const cp_mpi_comm_t comm) {
+/*******************************************************************************
+ * \brief Find or create the cuFFTMp plan for the given transform.
+ *
+ * The caller (cufftmp_get_plan) serializes this via an OpenMP critical
+ * region.  The cache-miss
+ * decision is synchronized across the communicator because creation may
+ * enter collectives: a rank that hits must still take part in a peer's
+ * creation calls instead of returning early.
+ ******************************************************************************/
+static cufftmp_plan_entry *cufftmp_get_plan_locked(const int rank,
+                                                   const int npts_global[3],
+                                                   const cufftmp_type type,
+                                                   const bool direction,
+                                                   const cp_mpi_comm_t comm) {
   const int P = cp_mpi_comm_size(comm);
   const int proc = cp_mpi_comm_rank(comm);
   const int comm_f = cp_mpi_comm_c2f(comm);
@@ -310,9 +321,41 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
                           .direction = direction,
                           .comm_f = comm_f};
   plan_cache_obj.ctx = &ctx;
+  const bool local_hit = fft_gpu_mpi_plan_cache_probe(&plan_cache_obj);
+  int global_miss = local_hit ? 0 : 1;
+  cp_mpi_max_int(&global_miss, 1, comm);
   cufftmp_plan_entry *e = fft_gpu_mpi_plan_cache_lookup(&plan_cache_obj);
-  if (e->used)
+  if (e->used) {
+    if (global_miss) {
+      /* A peer missed and will enter the creation calls below; take part
+       * in them here with a dummy plan (destroyed immediately) so the
+       * collective matching cannot diverge between ranks. */
+      if (offload_get_chosen_device() >= 0)
+        offload_activate_chosen_device();
+      cufftHandle dummy = NULL;
+      size_t dummy_workspace = 0;
+      cufftmp_check(cufftCreate(&dummy), "cufftCreate");
+      cufftmp_check(cufftMpAttachComm(dummy, CUFFT_COMM_MPI, (void *)&comm),
+                    "cufftMpAttachComm");
+      cufftmp_check(cufftXtSetDistribution(
+                        dummy, e->rank, e->layout.lower_in, e->layout.upper_in,
+                        e->layout.lower_out, e->layout.upper_out,
+                        e->layout.strides_in, e->layout.strides_out),
+                    "cufftXtSetDistribution");
+      if (e->rank == 3) {
+        cufftmp_check(cufftMakePlan3d(dummy, npts_global[0], npts_global[1],
+                                      npts_global[2], e->fft_type,
+                                      &dummy_workspace),
+                      "cufftMakePlan3d");
+      } else {
+        cufftmp_check(cufftMakePlan2d(dummy, npts_global[0], npts_global[1],
+                                      e->fft_type, &dummy_workspace),
+                      "cufftMakePlan2d");
+      }
+      cufftmp_check(cufftDestroy(dummy), "cufftDestroy");
+    }
     return e;
+  }
   e->used = true;
   e->rank = rank;
   for (int d = 0; d < rank; d++)
@@ -356,6 +399,19 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
     cufftmp_check(cufftMakePlan2d(e->plan, npts_global[0], npts_global[1],
                                   e->fft_type, &workspace),
                   "cufftMakePlan2d");
+  }
+  return e;
+}
+
+static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
+                                            const int npts_global[3],
+                                            const cufftmp_type type,
+                                            const bool direction,
+                                            const cp_mpi_comm_t comm) {
+  cufftmp_plan_entry *e = NULL;
+#pragma omp critical(cufftmp_plan_cache)
+  {
+    e = cufftmp_get_plan_locked(rank, npts_global, type, direction, comm);
   }
   return e;
 }

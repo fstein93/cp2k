@@ -24,8 +24,9 @@
  * lengths and brick boxes are built: rocFFT dimension 0 is CP2K's fastest
  * (last) axis.
  *
- * The plan cache is not thread-safe: distributed FFT calls (including
- * planning) must be serialized by the caller.
+ * Plan creation is serialized by an internal lock in rocfftmp_get_plan();
+ * the cache-miss decision is synchronized across the communicator because
+ * creation contains collectives (MPI_Comm_split/MPI_Comm_dup).
  */
 
 #include "fft_gpu_mpi.h"
@@ -38,6 +39,7 @@
 #include "gpu/fft_gpu_kernels.h"
 
 #include <complex.h>
+#include <omp.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -407,13 +409,22 @@ static fft_gpu_mpi_plan_cache plan_cache_obj = {
 };
 
 /*******************************************************************************
- * \brief Find or create the rocFFT plan for the given transform.
+ * \brief Serialize plan-cache lookup and creation within this process.
  ******************************************************************************/
-static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
-                                              const int npts_global[3],
-                                              const rocfftmp_type type,
-                                              const bool direction,
-                                              const cp_mpi_comm_t comm) {
+/*******************************************************************************
+ * \brief Find or create the rocFFT plan for the given transform.
+ *
+ * The caller (rocfftmp_get_plan) serializes this via an OpenMP critical
+ * region.  The cache-miss
+ * decision is synchronized across the communicator because creation enters
+ * collectives: a rank that hits must still take part in a peer's creation
+ * collectives instead of returning early.
+ ******************************************************************************/
+static rocfftmp_plan_entry *rocfftmp_get_plan_locked(const int rank,
+                                                     const int npts_global[3],
+                                                     const rocfftmp_type type,
+                                                     const bool direction,
+                                                     const cp_mpi_comm_t comm) {
   const int P = cp_mpi_comm_size(comm);
   const int proc = cp_mpi_comm_rank(comm);
   const int P_eff = rocfftmp_effective_ranks(rank, npts_global, type, P);
@@ -431,8 +442,25 @@ static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
                            .direction = direction,
                            .group = cur_group};
   plan_cache_obj.ctx = &ctx;
+  const bool local_hit = fft_gpu_mpi_plan_cache_probe(&plan_cache_obj);
+  int global_miss = local_hit ? 0 : 1;
+  cp_mpi_max_int(&global_miss, 1, comm);
   rocfftmp_plan_entry *e = fft_gpu_mpi_plan_cache_lookup(&plan_cache_obj);
   if (e->used) {
+    if (global_miss) {
+      /* A peer missed and will enter the creation collectives below; take
+       * part in them here (discarding the duplicated communicator) so the
+       * collective matching cannot diverge between ranks. */
+      cp_mpi_comm_t dummy_comm = cp_mpi_get_comm_null();
+      if (P_eff < P)
+        rocfftmp_check_mpi(
+            MPI_Comm_split(comm, active ? 0 : MPI_UNDEFINED, proc, &dummy_comm),
+            "MPI_Comm_split");
+      else
+        rocfftmp_check_mpi(MPI_Comm_dup(comm, &dummy_comm), "MPI_Comm_dup");
+      if (dummy_comm != cp_mpi_get_comm_null())
+        cp_mpi_comm_free(&dummy_comm);
+    }
     rocfftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
     return e;
   }
@@ -577,6 +605,19 @@ static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
   rocfft_field_destroy(outfield);
   rocfft_plan_description_destroy(desc);
 
+  return e;
+}
+
+static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
+                                              const int npts_global[3],
+                                              const rocfftmp_type type,
+                                              const bool direction,
+                                              const cp_mpi_comm_t comm) {
+  rocfftmp_plan_entry *e = NULL;
+#pragma omp critical(rocfftmp_plan_cache)
+  {
+    e = rocfftmp_get_plan_locked(rank, npts_global, type, direction, comm);
+  }
   return e;
 }
 
