@@ -192,6 +192,115 @@ int fft_gpu_mpi_distributed_size(const int rank, const int npts_global[3],
  * \brief Ensure a reusable pinned host staging buffer has at least the
  *        given size in bytes.
  ******************************************************************************/
+void fft_gpu_mpi_compute_layout(const int npts_global[3], const int type,
+                                const bool direction, const int P,
+                                const int proc, const bool even_distribution,
+                                fft_gpu_mpi_layout *layout) {
+  const int rank = (npts_global[2] > 0) ? 3 : 2;
+  layout->rank = rank;
+
+  int local0_start = 0, local0 = 0, local1_start = 0, local1 = 0;
+  fft_gpu_mpi_block_dist(npts_global[0], P, proc, &local0_start, &local0,
+                         even_distribution);
+
+  size_t in_elems = 0, out_elems = 0;
+  if (rank == 3) {
+    const int n1 = npts_global[1];
+    const int n2 = npts_global[2];
+    fft_gpu_mpi_block_dist(n1, P, proc, &local1_start, &local1,
+                           even_distribution);
+    in_elems = (size_t)local0 * n1 * n2;
+    out_elems = (size_t)npts_global[0] * local1 *
+                ((type == FFT_GPU_MPI_C2C) ? (size_t)n2 : (size_t)(n2 / 2 + 1));
+  } else {
+    const int n1 = npts_global[1];
+    const int n1_out = (type == FFT_GPU_MPI_C2C) ? n1 : (n1 / 2 + 1);
+    fft_gpu_mpi_block_dist(n1_out, P, proc, &local1_start, &local1,
+                           even_distribution);
+    in_elems = (size_t)local0 * n1;
+    out_elems = (size_t)npts_global[0] * local1;
+  }
+
+  layout->local0 = local0;
+  layout->local1 = local1;
+  layout->local0_start = local0_start;
+  layout->local1_start = local1_start;
+  layout->n0 = npts_global[0];
+  layout->n1 = npts_global[1];
+  layout->is_r2c = (type != FFT_GPU_MPI_C2C);
+  layout->in_elems = in_elems;
+  layout->out_elems = out_elems;
+  if (rank == 3) {
+    const int n2 = npts_global[2];
+    const int n2c = n2 / 2 + 1;
+    layout->seg_in = n2;
+    layout->seg_out = layout->is_r2c ? n2c : n2;
+    layout->host_last_in = layout->is_r2c ? 2 * n2c : n2;
+    layout->host_last_out = layout->seg_out;
+  } else {
+    layout->seg_in = 1;
+    layout->seg_out = 1;
+    layout->host_last_in =
+        layout->is_r2c ? 2 * (npts_global[1] / 2 + 1) : npts_global[1];
+    layout->host_last_out = 1;
+  }
+
+  /* "consumed" is the buffer this transform reads, "produced" is what it
+   * writes.  For R2C the input is real, for C2R the input is complex. */
+  if (type == FFT_GPU_MPI_C2C) {
+    if (direction) {
+      layout->consumed_elems = in_elems;
+      layout->produced_elems = out_elems;
+      layout->consumed_is_output = false;
+    } else {
+      layout->consumed_elems = out_elems;
+      layout->produced_elems = in_elems;
+      layout->consumed_is_output = true;
+    }
+  } else if (type == FFT_GPU_MPI_R2C) {
+    layout->consumed_elems = in_elems;  /* real */
+    layout->produced_elems = out_elems; /* complex */
+    layout->consumed_is_output = false;
+  } else {
+    layout->consumed_elems = out_elems; /* complex */
+    layout->produced_elems = in_elems;  /* real */
+    layout->consumed_is_output = true;
+  }
+}
+
+int fft_gpu_mpi_sizes_impl(const int rank, const int npts_global[3],
+                           const int number_of_ffts, const bool r2c,
+                           const cp_mpi_comm_t comm, const int P_eff,
+                           const bool even_distribution, int *local_n0,
+                           int *local_n0_start, int *local_n1,
+                           int *local_n1_start) {
+  const int proc = cp_mpi_comm_rank(comm);
+
+  int l0_start = 0, l0 = 0, l1_start = 0, l1 = 0;
+  if (proc < P_eff) {
+    fft_gpu_mpi_block_dist(npts_global[0], P_eff, proc, &l0_start, &l0,
+                           even_distribution);
+    if (rank == 3) {
+      fft_gpu_mpi_block_dist(npts_global[1], P_eff, proc, &l1_start, &l1,
+                             even_distribution);
+    } else if (r2c) {
+      fft_gpu_mpi_block_dist(npts_global[1] / 2 + 1, P_eff, proc, &l1_start,
+                             &l1, even_distribution);
+    } else {
+      fft_gpu_mpi_block_dist(npts_global[1], P_eff, proc, &l1_start, &l1,
+                             even_distribution);
+    }
+  }
+
+  *local_n0 = l0;
+  *local_n0_start = l0_start;
+  *local_n1 = l1;
+  *local_n1_start = l1_start;
+
+  return fft_gpu_mpi_distributed_size(rank, npts_global, number_of_ffts, r2c,
+                                      l0, l1);
+}
+
 void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
                                     const size_t bytes) {
   if (*buffer_bytes >= bytes)
@@ -221,6 +330,28 @@ bool fft_gpu_mpi_plan_cache_probe(fft_gpu_mpi_plan_cache *cache) {
     }
   }
   return false;
+}
+
+void *fft_gpu_mpi_get_or_create_plan(fft_gpu_mpi_plan_cache *cache,
+                                     const cp_mpi_comm_t comm,
+                                     fft_gpu_mpi_plan_create_fn create,
+                                     void *ctx) {
+  void *result = NULL;
+#pragma omp critical(fft_gpu_mpi_plan_cache)
+  {
+    const bool local_hit = fft_gpu_mpi_plan_cache_probe(cache);
+    int global_miss = local_hit ? 0 : 1;
+    cp_mpi_max_int(&global_miss, 1, comm);
+    void *entry = fft_gpu_mpi_plan_cache_lookup(cache);
+    if (local_hit) {
+      if (global_miss)
+        create(entry, ctx, true);
+    } else {
+      create(entry, ctx, false);
+    }
+    result = entry;
+  }
+  return result;
 }
 
 void *fft_gpu_mpi_plan_cache_lookup(fft_gpu_mpi_plan_cache *cache) {
@@ -266,7 +397,7 @@ void fft_gpu_mpi_plan_cache_clear(fft_gpu_mpi_plan_cache *cache) {
  * dispatch targets in builds that do not enable a distributed GPU FFT
  * backend (or do not enable MPI parallelism).  They are never called in
  * that case.  Whenever a backend is compiled in, the implementations in
- * fft_gpu_mpi.c and fft_lib_cufftmp_mpi.c provide these symbols, so the
+ * fft_lib_rocfftmp.c and fft_lib_cufftmp.c provide these symbols, so the
  * stubs must not be compiled then. */
 #if !__FFT_GPU_MPI_BACKEND || !defined(__parallel)
 

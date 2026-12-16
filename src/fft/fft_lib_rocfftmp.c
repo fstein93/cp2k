@@ -220,25 +220,42 @@ static void rocfftmp_compute_layout(const int proc, const int P,
                                     const rocfftmp_type type,
                                     const bool direction,
                                     rocfftmp_layout *layout) {
-  const int rank = (npts_global[2] > 0) ? 3 : 2;
-  layout->rank = rank;
-  layout->dim_with_batch = (size_t)rank + 1;
+  const int common_type =
+      (type == ROCFFTMP_C2C)
+          ? FFT_GPU_MPI_C2C
+          : ((type == ROCFFTMP_R2C) ? FFT_GPU_MPI_R2C : FFT_GPU_MPI_C2R);
+  fft_gpu_mpi_layout base;
+  fft_gpu_mpi_compute_layout(npts_global, common_type, direction, P, proc, true,
+                             &base);
 
-  int local0_start, local0, local1_start, local1;
-  fft_gpu_mpi_block_dist(npts_global[0], P, proc, &local0_start, &local0, true);
+  layout->rank = base.rank;
+  layout->dim_with_batch = (size_t)base.rank + 1;
+  layout->local0 = base.local0;
+  layout->local1 = base.local1;
+  layout->n0 = base.n0;
+  layout->n1 = base.n1;
+  layout->seg_in = base.seg_in;
+  layout->seg_out = base.seg_out;
+  layout->host_last_in = base.host_last_in;
+  layout->host_last_out = base.host_last_out;
+  layout->is_r2c = base.is_r2c;
+  layout->consumed_elems = base.consumed_elems;
+  layout->produced_elems = base.produced_elems;
+  layout->consumed_is_output = base.consumed_is_output;
 
-  size_t in_elems, out_elems;
+  const int local0_start = base.local0_start;
+  const int local0 = base.local0;
+  const int local1_start = base.local1_start;
+  const int local1 = base.local1;
+  const size_t in_elems = base.in_elems;
+  const size_t out_elems = base.out_elems;
 
-  if (rank == 3) {
+  if (base.rank == 3) {
     const int n0 = npts_global[0];
     const int n1 = npts_global[1];
     const int n2 = npts_global[2];
     const int n2c = n2 / 2 + 1;
     const int seg = (type == ROCFFTMP_C2C) ? n2 : n2c;
-
-    fft_gpu_mpi_block_dist(n1, P, proc, &local1_start, &local1, true);
-    in_elems = (size_t)local0 * n1 * n2;
-    out_elems = (size_t)n0 * local1 * (size_t)seg;
 
     /* Input brick: distributed along CP2K axis 0 (rocFFT dim 2). */
     layout->in_lower[0] = 0;
@@ -280,11 +297,6 @@ static void rocfftmp_compute_layout(const int proc, const int P,
   } else {
     const int n0 = npts_global[0];
     const int n1 = npts_global[1];
-    const int n1_out = (type == ROCFFTMP_C2C) ? n1 : (n1 / 2 + 1);
-
-    fft_gpu_mpi_block_dist(n1_out, P, proc, &local1_start, &local1, true);
-    in_elems = (size_t)local0 * n1;
-    out_elems = (size_t)n0 * local1;
 
     /* Input brick: distributed along CP2K axis 0 (rocFFT dim 1). */
     layout->in_lower[0] = 0;
@@ -307,50 +319,6 @@ static void rocfftmp_compute_layout(const int proc, const int P,
     layout->out_stride[0] = 1;
     layout->out_stride[1] = (size_t)local1;
     layout->out_stride[2] = out_elems;
-  }
-
-  (void)direction;
-  layout->local0 = local0;
-  layout->local1 = local1;
-
-  layout->n0 = npts_global[0];
-  layout->n1 = npts_global[1];
-  layout->is_r2c = (type != ROCFFTMP_C2C);
-  if (layout->rank == 3) {
-    const int n2 = npts_global[2];
-    const int n2c = n2 / 2 + 1;
-    layout->seg_in = n2;
-    layout->seg_out = layout->is_r2c ? n2c : n2;
-    layout->host_last_in = layout->is_r2c ? 2 * n2c : n2;
-    layout->host_last_out = layout->seg_out;
-  } else {
-    layout->seg_in = 1;
-    layout->seg_out = 1;
-    layout->host_last_in =
-        layout->is_r2c ? 2 * (npts_global[1] / 2 + 1) : npts_global[1];
-    layout->host_last_out = 1;
-  }
-
-  /* "consumed" is the buffer this transform reads, "produced" is what it
-   * writes.  For R2C the input is real, for C2R the input is complex. */
-  if (type == ROCFFTMP_C2C) {
-    if (direction) {
-      layout->consumed_elems = in_elems;
-      layout->produced_elems = out_elems;
-      layout->consumed_is_output = false;
-    } else {
-      layout->consumed_elems = out_elems;
-      layout->produced_elems = in_elems;
-      layout->consumed_is_output = true;
-    }
-  } else if (type == ROCFFTMP_R2C) {
-    layout->consumed_elems = in_elems;  /* real */
-    layout->produced_elems = out_elems; /* complex */
-    layout->consumed_is_output = false;
-  } else {
-    layout->consumed_elems = out_elems; /* complex */
-    layout->produced_elems = in_elems;  /* real */
-    layout->consumed_is_output = true;
   }
 }
 
@@ -390,6 +358,11 @@ typedef struct {
   rocfftmp_type type;
   bool direction;
   MPI_Group group;
+  cp_mpi_comm_t comm;
+  int proc;
+  int P;
+  int P_eff;
+  bool active;
 } rocfftmp_plan_ctx;
 
 static bool rocfftmp_plan_matches(const void *entry, void *ctx) {
@@ -453,59 +426,35 @@ static void *rocfftmp_ensure_staging_dev(void **shared, size_t *shared_bytes,
   return *shared;
 }
 
-/*******************************************************************************
- * \brief Find or create the rocFFT plan for the given transform.
- *
- * The caller (rocfftmp_get_plan) serializes this via an OpenMP critical
- * region.  The cache-miss
- * decision is synchronized across the communicator because creation enters
- * collectives: a rank that hits must still take part in a peer's creation
- * collectives instead of returning early.
- ******************************************************************************/
-static rocfftmp_plan_entry *rocfftmp_get_plan_locked(const int rank,
-                                                     const int npts_global[3],
-                                                     const rocfftmp_type type,
-                                                     const bool direction,
-                                                     const cp_mpi_comm_t comm) {
-  const int P = cp_mpi_comm_size(comm);
-  const int proc = cp_mpi_comm_rank(comm);
-  const int P_eff = rocfftmp_effective_ranks(rank, npts_global, type, P);
-  const bool active = (proc < P_eff);
-
-  /* Identify the parent communicator by its group rather than by its handle:
-   * handles are process-local and may be reused after MPI_Comm_free, which
-   * would otherwise make the plan cache diverge between ranks. */
-  MPI_Group cur_group = MPI_GROUP_NULL;
-  rocfftmp_check_mpi(MPI_Comm_group(comm, &cur_group), "MPI_Comm_group");
-
-  rocfftmp_plan_ctx ctx = {.rank = rank,
-                           .npts_global = npts_global,
-                           .type = type,
-                           .direction = direction,
-                           .group = cur_group};
-  plan_cache_obj.ctx = &ctx;
-  const bool local_hit = fft_gpu_mpi_plan_cache_probe(&plan_cache_obj);
-  int global_miss = local_hit ? 0 : 1;
-  cp_mpi_max_int(&global_miss, 1, comm);
-  rocfftmp_plan_entry *e = fft_gpu_mpi_plan_cache_lookup(&plan_cache_obj);
-  if (e->used) {
-    if (global_miss) {
-      /* A peer missed and will enter the creation collectives below; take
-       * part in them here (discarding the duplicated communicator) so the
-       * collective matching cannot diverge between ranks. */
-      cp_mpi_comm_t dummy_comm = cp_mpi_get_comm_null();
-      if (P_eff < P)
-        rocfftmp_check_mpi(
-            MPI_Comm_split(comm, active ? 0 : MPI_UNDEFINED, proc, &dummy_comm),
-            "MPI_Comm_split");
-      else
-        rocfftmp_check_mpi(MPI_Comm_dup(comm, &dummy_comm), "MPI_Comm_dup");
-      if (dummy_comm != cp_mpi_get_comm_null())
-        cp_mpi_comm_free(&dummy_comm);
-    }
-    rocfftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
-    return e;
+static void rocfftmp_create_entry(void *entry_ptr, void *ctx_ptr,
+                                  const bool participate_only) {
+  rocfftmp_plan_entry *e = (rocfftmp_plan_entry *)entry_ptr;
+  rocfftmp_plan_ctx *ctx = (rocfftmp_plan_ctx *)ctx_ptr;
+  if (participate_only) {
+    /* A peer missed and is entering the creation collectives; take part in
+     * them here (discarding the duplicated communicator) so the collective
+     * matching cannot diverge between ranks. */
+    cp_mpi_comm_t dummy_comm = cp_mpi_get_comm_null();
+    if (ctx->P_eff < ctx->P)
+      rocfftmp_check_mpi(MPI_Comm_split(ctx->comm,
+                                        ctx->active ? 0 : MPI_UNDEFINED,
+                                        ctx->proc, &dummy_comm),
+                         "MPI_Comm_split");
+    else
+      rocfftmp_check_mpi(MPI_Comm_dup(ctx->comm, &dummy_comm), "MPI_Comm_dup");
+    if (dummy_comm != cp_mpi_get_comm_null())
+      cp_mpi_comm_free(&dummy_comm);
+    return;
   }
+  const int rank = ctx->rank;
+  const int *npts_global = ctx->npts_global;
+  const rocfftmp_type type = ctx->type;
+  const bool direction = ctx->direction;
+  const cp_mpi_comm_t comm = ctx->comm;
+  const int P = ctx->P;
+  const int proc = ctx->proc;
+  const int P_eff = ctx->P_eff;
+  const bool active = ctx->active;
   e->used = true;
   e->active = active;
   e->rank = rank;
@@ -515,8 +464,7 @@ static rocfftmp_plan_entry *rocfftmp_get_plan_locked(const int rank,
   e->direction = direction;
   /* Take ownership of the group copy so it survives a free of the parent
    * communicator. */
-  e->group = cur_group;
-  cur_group = MPI_GROUP_NULL;
+  e->group = ctx->group;
 
   /* The plan must outlive the parent communicator, which the caller may free
    * and whose handle may then be reused, so it always gets its own
@@ -538,7 +486,7 @@ static rocfftmp_plan_entry *rocfftmp_get_plan_locked(const int rank,
    * the placeholder entry so that future lookups stay in lockstep, but they
    * do not build bricks or a plan. */
   if (!active)
-    return e;
+    return;
 
   rocfftmp_compute_layout(proc, P_eff, npts_global, type, direction,
                           &e->layout);
@@ -646,8 +594,6 @@ static rocfftmp_plan_entry *rocfftmp_get_plan_locked(const int rank,
   rocfft_field_destroy(infield);
   rocfft_field_destroy(outfield);
   rocfft_plan_description_destroy(desc);
-
-  return e;
 }
 
 static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
@@ -655,11 +601,35 @@ static rocfftmp_plan_entry *rocfftmp_get_plan(const int rank,
                                               const rocfftmp_type type,
                                               const bool direction,
                                               const cp_mpi_comm_t comm) {
-  rocfftmp_plan_entry *e = NULL;
-#pragma omp critical(rocfftmp_plan_cache)
-  {
-    e = rocfftmp_get_plan_locked(rank, npts_global, type, direction, comm);
-  }
+  const int P = cp_mpi_comm_size(comm);
+  const int proc = cp_mpi_comm_rank(comm);
+  const int P_eff = rocfftmp_effective_ranks(rank, npts_global, type, P);
+  const bool active = (proc < P_eff);
+
+  /* Identify the parent communicator by its group rather than by its handle:
+   * handles are process-local and may be reused after MPI_Comm_free, which
+   * would otherwise make the plan cache diverge between ranks. */
+  MPI_Group cur_group = MPI_GROUP_NULL;
+  rocfftmp_check_mpi(MPI_Comm_group(comm, &cur_group), "MPI_Comm_group");
+
+  rocfftmp_plan_ctx ctx = {.rank = rank,
+                           .npts_global = npts_global,
+                           .type = type,
+                           .direction = direction,
+                           .group = cur_group,
+                           .comm = comm,
+                           .proc = proc,
+                           .P = P,
+                           .P_eff = P_eff,
+                           .active = active};
+  plan_cache_obj.ctx = &ctx;
+  rocfftmp_plan_entry *e =
+      (rocfftmp_plan_entry *)fft_gpu_mpi_get_or_create_plan(
+          &plan_cache_obj, comm, rocfftmp_create_entry, &ctx);
+  /* On a miss the entry took ownership of cur_group; on a hit it is ours to
+   * release. */
+  if (e->group != cur_group)
+    rocfftmp_check_mpi(MPI_Group_free(&cur_group), "MPI_Group_free");
   return e;
 }
 
@@ -798,31 +768,12 @@ static int rocfftmp_sizes_impl(const int rank, const int npts_global[3],
                                int *local_n0_start, int *local_n1,
                                int *local_n1_start) {
   const int P = cp_mpi_comm_size(comm);
-  const int proc = cp_mpi_comm_rank(comm);
   const rocfftmp_type type =
       (rank == 3) ? ROCFFTMP_C2C : (r2c ? ROCFFTMP_R2C : ROCFFTMP_C2C);
   const int P_eff = rocfftmp_effective_ranks(rank, npts_global, type, P);
-
-  int l0_start = 0, l0 = 0, l1_start = 0, l1 = 0;
-  if (proc < P_eff) {
-    fft_gpu_mpi_block_dist(npts_global[0], P_eff, proc, &l0_start, &l0, true);
-    if (rank == 3) {
-      fft_gpu_mpi_block_dist(npts_global[1], P_eff, proc, &l1_start, &l1, true);
-    } else if (r2c) {
-      fft_gpu_mpi_block_dist(npts_global[1] / 2 + 1, P_eff, proc, &l1_start,
-                             &l1, true);
-    } else {
-      fft_gpu_mpi_block_dist(npts_global[1], P_eff, proc, &l1_start, &l1, true);
-    }
-  }
-
-  *local_n0 = l0;
-  *local_n0_start = l0_start;
-  *local_n1 = l1;
-  *local_n1_start = l1_start;
-
-  return fft_gpu_mpi_distributed_size(rank, npts_global, number_of_ffts, r2c,
-                                      l0, l1);
+  return fft_gpu_mpi_sizes_impl(rank, npts_global, number_of_ffts, r2c, comm,
+                                P_eff, true, local_n0, local_n0_start, local_n1,
+                                local_n1_start);
 }
 
 /* ------------------------------------------------------------------------- */

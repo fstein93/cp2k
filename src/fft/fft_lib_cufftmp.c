@@ -141,25 +141,38 @@ static void cufftmp_compute_layout(const int proc, const int P,
                                    const cufftmp_type type,
                                    const bool direction,
                                    cufftmp_layout *layout) {
-  const int rank = (npts_global[2] > 0) ? 3 : 2;
-  layout->rank = rank;
+  const int common_type =
+      (type == CUFFTMP_C2C)
+          ? FFT_GPU_MPI_C2C
+          : ((type == CUFFTMP_R2C) ? FFT_GPU_MPI_R2C : FFT_GPU_MPI_C2R);
+  fft_gpu_mpi_layout base;
+  fft_gpu_mpi_compute_layout(npts_global, common_type, direction, P, proc,
+                             false, &base);
 
-  int local0_start, local0, local1_start, local1;
-  fft_gpu_mpi_block_dist(npts_global[0], P, proc, &local0_start, &local0,
-                         false);
+  layout->rank = base.rank;
+  layout->local0 = base.local0;
+  layout->local1 = base.local1;
+  layout->n0 = base.n0;
+  layout->n1 = base.n1;
+  layout->seg_in = base.seg_in;
+  layout->seg_out = base.seg_out;
+  layout->host_last_in = base.host_last_in;
+  layout->host_last_out = base.host_last_out;
+  layout->is_r2c = base.is_r2c;
+  layout->consumed_elems = base.consumed_elems;
+  layout->produced_elems = base.produced_elems;
+  layout->consumed_is_output = base.consumed_is_output;
 
-  size_t in_elems, out_elems;
+  const int local0_start = base.local0_start;
+  const int local0 = base.local0;
+  const int local1_start = base.local1_start;
+  const int local1 = base.local1;
 
-  if (rank == 3) {
+  if (base.rank == 3) {
     const int n0 = npts_global[0];
     const int n1 = npts_global[1];
     const int n2 = npts_global[2];
     const int n2c = n2 / 2 + 1;
-
-    fft_gpu_mpi_block_dist(n1, P, proc, &local1_start, &local1, false);
-    in_elems = (size_t)local0 * n1 * n2;
-    out_elems = (size_t)n0 * local1 *
-                ((type == CUFFTMP_C2C) ? (size_t)n2 : (size_t)n2c);
 
     layout->lower_in[0] = local0_start;
     layout->lower_in[1] = 0;
@@ -183,11 +196,6 @@ static void cufftmp_compute_layout(const int proc, const int P,
   } else {
     const int n0 = npts_global[0];
     const int n1 = npts_global[1];
-    const int n1_out = (type == CUFFTMP_C2C) ? n1 : (n1 / 2 + 1);
-
-    fft_gpu_mpi_block_dist(n1_out, P, proc, &local1_start, &local1, false);
-    in_elems = (size_t)local0 * n1;
-    out_elems = (size_t)n0 * local1;
 
     layout->lower_in[0] = local0_start;
     layout->lower_in[1] = 0;
@@ -208,49 +216,6 @@ static void cufftmp_compute_layout(const int proc, const int P,
     layout->strides_out[0] = local1;
     layout->strides_out[1] = 1;
     layout->strides_out[2] = 1;
-  }
-
-  layout->local0 = local0;
-  layout->local1 = local1;
-
-  layout->n0 = npts_global[0];
-  layout->n1 = npts_global[1];
-  layout->is_r2c = (type != CUFFTMP_C2C);
-  if (layout->rank == 3) {
-    const int n2 = npts_global[2];
-    const int n2c = n2 / 2 + 1;
-    layout->seg_in = n2;
-    layout->seg_out = layout->is_r2c ? n2c : n2;
-    layout->host_last_in = layout->is_r2c ? 2 * n2c : n2;
-    layout->host_last_out = layout->seg_out;
-  } else {
-    layout->seg_in = 1;
-    layout->seg_out = 1;
-    layout->host_last_in =
-        layout->is_r2c ? 2 * (npts_global[1] / 2 + 1) : npts_global[1];
-    layout->host_last_out = 1;
-  }
-
-  /* "consumed" is the buffer this transform reads, "produced" is what it
-   * writes.  For R2C the input is real, for C2R the input is complex. */
-  if (type == CUFFTMP_C2C) {
-    if (direction) {
-      layout->consumed_elems = in_elems;
-      layout->produced_elems = out_elems;
-      layout->consumed_is_output = false;
-    } else {
-      layout->consumed_elems = out_elems;
-      layout->produced_elems = in_elems;
-      layout->consumed_is_output = true;
-    }
-  } else if (type == CUFFTMP_R2C) {
-    layout->consumed_elems = in_elems;  /* real */
-    layout->produced_elems = out_elems; /* complex */
-    layout->consumed_is_output = false;
-  } else {
-    layout->consumed_elems = out_elems; /* complex */
-    layout->produced_elems = in_elems;  /* real */
-    layout->consumed_is_output = true;
   }
 }
 
@@ -276,6 +241,9 @@ typedef struct {
   cufftmp_type type;
   bool direction;
   int comm_f;
+  cp_mpi_comm_t comm;
+  int proc;
+  int P;
 } cufftmp_plan_ctx;
 
 static bool cufftmp_plan_matches(const void *entry, void *ctx) {
@@ -302,80 +270,65 @@ static fft_gpu_mpi_plan_cache plan_cache_obj = {
 };
 
 /*******************************************************************************
- * \brief Serialize plan-cache lookup and creation within this process.
+ * \brief Create (or participate in creating) the cuFFTMp plan entry.
  ******************************************************************************/
-/*******************************************************************************
- * \brief Find or create the cuFFTMp plan for the given transform.
- *
- * The caller (cufftmp_get_plan) serializes this via an OpenMP critical
- * region.  The cache-miss
- * decision is synchronized across the communicator because creation may
- * enter collectives: a rank that hits must still take part in a peer's
- * creation calls instead of returning early.
- ******************************************************************************/
-static cufftmp_plan_entry *cufftmp_get_plan_locked(const int rank,
-                                                   const int npts_global[3],
-                                                   const cufftmp_type type,
-                                                   const bool direction,
-                                                   const cp_mpi_comm_t comm) {
-  const int P = cp_mpi_comm_size(comm);
-  const int proc = cp_mpi_comm_rank(comm);
-  const int comm_f = cp_mpi_comm_c2f(comm);
+static void cufftmp_create_entry(void *entry_ptr, void *ctx_ptr,
+                                 const bool participate_only) {
+  cufftmp_plan_entry *e = (cufftmp_plan_entry *)entry_ptr;
+  cufftmp_plan_ctx *ctx = (cufftmp_plan_ctx *)ctx_ptr;
+  const int rank = ctx->rank;
+  const int npts_global[3] = {ctx->npts_global[0], ctx->npts_global[1],
+                              ctx->npts_global[2]};
+  const cp_mpi_comm_t comm = ctx->comm;
 
-  cufftmp_plan_ctx ctx = {.rank = rank,
-                          .npts_global = npts_global,
-                          .type = type,
-                          .direction = direction,
-                          .comm_f = comm_f};
-  plan_cache_obj.ctx = &ctx;
-  const bool local_hit = fft_gpu_mpi_plan_cache_probe(&plan_cache_obj);
-  int global_miss = local_hit ? 0 : 1;
-  cp_mpi_max_int(&global_miss, 1, comm);
-  cufftmp_plan_entry *e = fft_gpu_mpi_plan_cache_lookup(&plan_cache_obj);
-  if (e->used) {
-    if (global_miss) {
-      /* A peer missed and will enter the creation calls below; take part
-       * in them here with a dummy plan (destroyed immediately) so the
-       * collective matching cannot diverge between ranks. */
-      if (offload_get_chosen_device() >= 0)
-        offload_activate_chosen_device();
-      cufftHandle dummy = NULL;
-      size_t dummy_workspace = 0;
-      cufftmp_check(cufftCreate(&dummy), "cufftCreate");
-      cufftmp_check(cufftMpAttachComm(dummy, CUFFT_COMM_MPI, (void *)&comm),
-                    "cufftMpAttachComm");
-      cufftmp_check(cufftXtSetDistribution(
-                        dummy, e->rank, e->layout.lower_in, e->layout.upper_in,
-                        e->layout.lower_out, e->layout.upper_out,
-                        e->layout.strides_in, e->layout.strides_out),
-                    "cufftXtSetDistribution");
-      if (e->rank == 3) {
-        cufftmp_check(cufftMakePlan3d(dummy, npts_global[0], npts_global[1],
-                                      npts_global[2], e->fft_type,
-                                      &dummy_workspace),
-                      "cufftMakePlan3d");
-      } else {
-        cufftmp_check(cufftMakePlan2d(dummy, npts_global[0], npts_global[1],
-                                      e->fft_type, &dummy_workspace),
-                      "cufftMakePlan2d");
-      }
-      cufftmp_check(cufftDestroy(dummy), "cufftDestroy");
+  if (participate_only) {
+    /* A peer missed and will enter the creation calls below; take part
+     * in them here with a dummy plan (destroyed immediately) so the
+     * collective matching cannot diverge between ranks. */
+    if (offload_get_chosen_device() >= 0)
+      offload_activate_chosen_device();
+    cufftHandle dummy = NULL;
+    size_t dummy_workspace = 0;
+    cufftmp_check(cufftCreate(&dummy), "cufftCreate");
+    cufftmp_check(cufftMpAttachComm(dummy, CUFFT_COMM_MPI, (void *)&comm),
+                  "cufftMpAttachComm");
+    cufftmp_check(cufftXtSetDistribution(
+                      dummy, e->rank, e->layout.lower_in, e->layout.upper_in,
+                      e->layout.lower_out, e->layout.upper_out,
+                      e->layout.strides_in, e->layout.strides_out),
+                  "cufftXtSetDistribution");
+    if (e->rank == 3) {
+      cufftmp_check(cufftMakePlan3d(dummy, npts_global[0], npts_global[1],
+                                    npts_global[2], e->fft_type,
+                                    &dummy_workspace),
+                    "cufftMakePlan3d");
+    } else {
+      cufftmp_check(cufftMakePlan2d(dummy, npts_global[0], npts_global[1],
+                                    e->fft_type, &dummy_workspace),
+                    "cufftMakePlan2d");
     }
-    return e;
+    cufftmp_check(cufftDestroy(dummy), "cufftDestroy");
+    return;
   }
+
+  const int proc = ctx->proc;
+  const int P = ctx->P;
+  const int comm_f = ctx->comm_f;
+
   e->used = true;
   e->rank = rank;
   for (int d = 0; d < rank; d++)
     e->npts_global[d] = npts_global[d];
-  e->type = type;
-  e->direction = direction;
+  e->type = ctx->type;
+  e->direction = ctx->direction;
   e->comm_f = comm_f;
   e->comm = comm;
 
-  cufftmp_compute_layout(proc, P, npts_global, type, direction, &e->layout);
+  cufftmp_compute_layout(proc, P, npts_global, ctx->type, ctx->direction,
+                         &e->layout);
   e->rank = e->layout.rank;
 
-  switch (type) {
+  switch (ctx->type) {
   case CUFFTMP_C2C:
     e->fft_type = CUFFT_Z2Z;
     break;
@@ -407,7 +360,6 @@ static cufftmp_plan_entry *cufftmp_get_plan_locked(const int rank,
                                   e->fft_type, &workspace),
                   "cufftMakePlan2d");
   }
-  return e;
 }
 
 static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
@@ -415,12 +367,21 @@ static cufftmp_plan_entry *cufftmp_get_plan(const int rank,
                                             const cufftmp_type type,
                                             const bool direction,
                                             const cp_mpi_comm_t comm) {
-  cufftmp_plan_entry *e = NULL;
-#pragma omp critical(cufftmp_plan_cache)
-  {
-    e = cufftmp_get_plan_locked(rank, npts_global, type, direction, comm);
-  }
-  return e;
+  const int P = cp_mpi_comm_size(comm);
+  const int proc = cp_mpi_comm_rank(comm);
+  const int comm_f = cp_mpi_comm_c2f(comm);
+
+  cufftmp_plan_ctx ctx = {.rank = rank,
+                          .npts_global = npts_global,
+                          .type = type,
+                          .direction = direction,
+                          .comm_f = comm_f,
+                          .comm = comm,
+                          .proc = proc,
+                          .P = P};
+  plan_cache_obj.ctx = &ctx;
+  return (cufftmp_plan_entry *)fft_gpu_mpi_get_or_create_plan(
+      &plan_cache_obj, comm, cufftmp_create_entry, &ctx);
 }
 
 /*******************************************************************************
@@ -546,26 +507,9 @@ static int cufftmp_sizes_impl(const int rank, const int npts_global[3],
                               int *local_n0_start, int *local_n1,
                               int *local_n1_start) {
   const int P = cp_mpi_comm_size(comm);
-  const int proc = cp_mpi_comm_rank(comm);
-
-  int l0_start, l0, l1_start, l1;
-  fft_gpu_mpi_block_dist(npts_global[0], P, proc, &l0_start, &l0, false);
-  if (rank == 3) {
-    fft_gpu_mpi_block_dist(npts_global[1], P, proc, &l1_start, &l1, false);
-  } else if (r2c) {
-    fft_gpu_mpi_block_dist(npts_global[1] / 2 + 1, P, proc, &l1_start, &l1,
-                           false);
-  } else {
-    fft_gpu_mpi_block_dist(npts_global[1], P, proc, &l1_start, &l1, false);
-  }
-
-  *local_n0 = l0;
-  *local_n0_start = l0_start;
-  *local_n1 = l1;
-  *local_n1_start = l1_start;
-
-  return fft_gpu_mpi_distributed_size(rank, npts_global, number_of_ffts, r2c,
-                                      l0, l1);
+  return fft_gpu_mpi_sizes_impl(rank, npts_global, number_of_ffts, r2c, comm, P,
+                                false, local_n0, local_n0_start, local_n1,
+                                local_n1_start);
 }
 
 /* ------------------------------------------------------------------------- */

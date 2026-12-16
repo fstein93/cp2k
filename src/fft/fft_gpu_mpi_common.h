@@ -7,6 +7,8 @@
 #ifndef FFT_GPU_MPI_COMMON_H
 #define FFT_GPU_MPI_COMMON_H
 
+#include "../mpiwrap/cp_mpi.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -230,5 +232,105 @@ void fft_gpu_mpi_plan_cache_reset(fft_gpu_mpi_plan_cache *cache);
  * \param cache Plan cache to clear.
  ******************************************************************************/
 void fft_gpu_mpi_plan_cache_clear(fft_gpu_mpi_plan_cache *cache);
+
+/*******************************************************************************
+ * \brief Create (or, for participation only, dummy-create) a plan entry.
+ *
+ * Called by fft_gpu_mpi_get_or_create_plan() with participate_only=false on
+ * a cache miss (the callback must initialise the entry and mark it used),
+ * or with participate_only=true on a cache hit while a peer rank missed
+ * (the callback must take part in the creation collectives of the peer,
+ * discarding any result, and leave the cached entry untouched).
+ ******************************************************************************/
+typedef void (*fft_gpu_mpi_plan_create_fn)(void *entry, void *ctx,
+                                           bool participate_only);
+
+/*******************************************************************************
+ * \brief Look up a plan, creating it collectively-synchronized on a miss.
+ *
+ * Serialized by an OpenMP critical region.  The cache-miss decision is
+ * synchronized across the communicator (the backends' creation sequences
+ * contain collectives, so all ranks must agree on whether creation
+ * happens): on a global miss every rank calls the create callback --
+ * missing ranks create their entry, hitting ranks participate with
+ * participate_only=true.  On a global hit the cached entry is returned
+ * directly.  The cache context (`cache->ctx`) must be set by the caller
+ * before the call, as for fft_gpu_mpi_plan_cache_lookup().
+ * \param cache Plan cache to look up.
+ * \param comm Communicator the creation collectives run over.
+ * \param create Backend creation callback.
+ * \param ctx Callback context (also stored in cache->ctx by the caller).
+ * \return The cached or freshly created entry.
+ ******************************************************************************/
+void *fft_gpu_mpi_get_or_create_plan(fft_gpu_mpi_plan_cache *cache,
+                                     const cp_mpi_comm_t comm,
+                                     fft_gpu_mpi_plan_create_fn create,
+                                     void *ctx);
+
+/*******************************************************************************
+ * \brief Backend-neutral transform kinds for layout computation.
+ ******************************************************************************/
+enum { FFT_GPU_MPI_C2C = 0, FFT_GPU_MPI_R2C = 1, FFT_GPU_MPI_C2R = 2 };
+
+/*******************************************************************************
+ * \brief Backend-neutral scalar layout of a distributed transform.
+ *
+ * Describes the transposed pencil decomposition in CP2K axis order
+ * (axis 0 distributed in the input, axis 1 in the output for forward
+ * transforms; consumed/produced swap for backward transforms).  The
+ * backends derive their library-specific box/stride arrays from these
+ * scalars.
+ ******************************************************************************/
+typedef struct {
+  int rank;
+  int local0, local1;
+  int local0_start, local1_start;
+  int n0, n1;
+  int seg_in, seg_out;
+  int host_last_in, host_last_out;
+  bool is_r2c;
+  size_t consumed_elems;
+  size_t produced_elems;
+  bool consumed_is_output;
+  size_t in_elems, out_elems;
+} fft_gpu_mpi_layout;
+
+/*******************************************************************************
+ * \brief Compute the scalar layout of a distributed transform.
+ * \param npts_global Global grid sizes (CP2K order).
+ * \param type Transform kind (FFT_GPU_MPI_C2C/R2C/C2R).
+ * \param direction Forward (true) or backward (false).
+ * \param P Number of participating ranks.
+ * \param proc Rank of the calling process within P.
+ * \param even_distribution Block distribution policy (see block_dist).
+ * \param layout Layout scalars to fill.
+ ******************************************************************************/
+void fft_gpu_mpi_compute_layout(const int npts_global[3], const int type,
+                                const bool direction, const int P,
+                                const int proc, const bool even_distribution,
+                                fft_gpu_mpi_layout *layout);
+
+/*******************************************************************************
+ * \brief Common implementation of the distributed sizes routines.
+ * \param rank Number of transform dimensions (2 or 3).
+ * \param npts_global Global grid sizes.
+ * \param number_of_ffts Number of batched transforms.
+ * \param r2c Whether this is an R2C (or C2R) transform.
+ * \param comm Communicator.
+ * \param P_eff Number of participating ranks (backend-specific; ranks at
+ *        or beyond P_eff own no data and report zero local extents).
+ * \param even_distribution Block distribution policy (see block_dist).
+ * \param local_n0 Local extent along axis 0 (output).
+ * \param local_n0_start Start index along axis 0 (output).
+ * \param local_n1 Local extent along the output axis 1 (output).
+ * \param local_n1_start Start index along axis 1 (output).
+ * \return Required buffer size in complex elements.
+ ******************************************************************************/
+int fft_gpu_mpi_sizes_impl(const int rank, const int npts_global[3],
+                           const int number_of_ffts, const bool r2c,
+                           const cp_mpi_comm_t comm, const int P_eff,
+                           const bool even_distribution, int *local_n0,
+                           int *local_n0_start, int *local_n1,
+                           int *local_n1_start);
 
 #endif /* FFT_GPU_MPI_COMMON_H */
