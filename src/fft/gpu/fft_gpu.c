@@ -23,6 +23,7 @@
 #include <omp.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -53,20 +54,40 @@ static size_t io_buffer_size = 0;
  * reuses the same host-side index arrays for every transform, so uploading them
  * once per (host pointer, length) avoids repeatedly shipping hundreds of
  * megabytes of index data over PCIe.  An entry is only valid while the host
- * array is alive and unchanged: callers must call fft_gpu_map_cache_flush()
- * whenever a mapped host array is freed, reallocated, or modified in place. */
+ * array is alive and unchanged: callers must invalidate the affected host
+ * pointer range with fft_gpu_map_cache_invalidate_range() (or flush the whole
+ * cache) whenever a mapped host array is freed, reallocated, or modified in
+ * place.  In non-NDEBUG builds a content fingerprint is additionally verified
+ * on every cache hit to catch violations of this contract. */
 #define FFT_GPU_MAP_CACHE_SIZE 32
 typedef struct {
   const int *host_ptr; // NULL while the slot is unused
   size_t n;            // number of int elements
   int *dev_ptr;
   size_t capacity;               // allocated capacity in elements
-  offloadStream_t upload_stream; // stream the upload was enqueued on
+  offloadStream_t upload_stream; // stream that most recently used the map
+#ifndef NDEBUG
+  uint64_t fingerprint;
+#endif
 } map_cache_entry;
 static map_cache_entry map_cache[FFT_GPU_MAP_CACHE_SIZE];
 static int map_cache_count = 0;
 static int map_cache_next = 0;
 static omp_lock_t map_lock;
+
+#ifndef NDEBUG
+/*******************************************************************************
+ * \brief Cheap content fingerprint used by debug map-cache validation.
+ ******************************************************************************/
+static uint64_t map_cache_fingerprint(const int *host_idx, const size_t n) {
+  uint64_t hash = 1469598103934665603ull;
+  for (size_t i = 0; i < n; i++) {
+    hash ^= (uint32_t)host_idx[i];
+    hash *= 1099511628211ull;
+  }
+  return hash;
+}
+#endif
 
 /*******************************************************************************
  * \brief Static variables for retaining objects that are expensive to create.
@@ -490,14 +511,6 @@ double complex *fft_gpu_get_io_buffer_2(void) { return NULL; }
 void *fft_gpu_get_stream(void) { return NULL; }
 #endif
 
-/*******************************************************************************
- * \brief Returns a device buffer holding a copy of the given host-side index
- *        map, uploading it only if it is not already cached.
- * \param host_idx Host-side index map.
- * \param n Number of integer elements.
- * \param stream Stream used for the (asynchronous) upload.
- * \author Frederick Stein
- ******************************************************************************/
 #if defined(__OFFLOAD) && !defined(__NO_OFFLOAD_FFT)
 /*******************************************************************************
  * \brief Return the device index map for the given host indices.
@@ -521,29 +534,49 @@ int *fft_gpu_get_device_map(const int *host_idx, const size_t n,
     }
   }
   if (slot >= 0) {
-    int *dev_ptr = map_cache[slot].dev_ptr;
-    /* The cached upload was enqueued on a possibly different stream. Make it
-     * globally visible before the caller reuses the map on the new stream. */
-    if (map_cache[slot].upload_stream != s)
-      offloadStreamSynchronize(map_cache[slot].upload_stream);
+    map_cache_entry *entry = &map_cache[slot];
+    /* The cached upload (and previous uses) ran on a possibly different
+     * stream. Make it globally visible before reusing the map on this stream,
+     * and remember this stream as the last possible consumer. */
+    if (entry->upload_stream != s)
+      offloadStreamSynchronize(entry->upload_stream);
+    entry->upload_stream = s;
+#ifndef NDEBUG
+    cp_assert(entry->fingerprint == map_cache_fingerprint(host_idx, n) &&
+              "FFT GPU map cache: host index map changed without invalidation");
+#endif
+    int *dev_ptr = entry->dev_ptr;
     omp_unset_lock(&map_lock);
     return dev_ptr;
   }
 
-  if (map_cache_count < FFT_GPU_MAP_CACHE_SIZE) {
-    slot = map_cache_count++;
-  } else {
-    slot = map_cache_next;
-    map_cache_next = (map_cache_next + 1) % FFT_GPU_MAP_CACHE_SIZE;
-    /* The slot may still be referenced by previously enqueued work on any
-     * stream. Wait for the device to drain before recycling its buffer. */
-    offloadDeviceSynchronize();
+  slot = -1;
+  for (int i = 0; i < map_cache_count; i++) {
+    if (map_cache[i].host_ptr == NULL) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot < 0) {
+    if (map_cache_count < FFT_GPU_MAP_CACHE_SIZE) {
+      slot = map_cache_count++;
+    } else {
+      slot = map_cache_next;
+      map_cache_next = (map_cache_next + 1) % FFT_GPU_MAP_CACHE_SIZE;
+      /* The victim may still be referenced by previously enqueued work on its
+       * last consumer stream. Wait for that stream before recycling its
+       * buffer. */
+      if (map_cache[slot].upload_stream != NULL)
+        offloadStreamSynchronize(map_cache[slot].upload_stream);
+    }
   }
   map_cache_entry *entry = &map_cache[slot];
   if (n > entry->capacity) {
     if (entry->dev_ptr != NULL) {
-      offloadDeviceSynchronize();
+      if (entry->upload_stream != NULL)
+        offloadStreamSynchronize(entry->upload_stream);
       offloadFree(entry->dev_ptr);
+      entry->dev_ptr = NULL;
     }
     offloadMalloc((void **)&entry->dev_ptr, n * sizeof(int));
     entry->capacity = n;
@@ -552,15 +585,54 @@ int *fft_gpu_get_device_map(const int *host_idx, const size_t n,
   entry->host_ptr = host_idx;
   entry->n = n;
   entry->upload_stream = s;
+#ifndef NDEBUG
+  entry->fingerprint = map_cache_fingerprint(host_idx, n);
+#endif
   int *dev_ptr = entry->dev_ptr;
   omp_unset_lock(&map_lock);
   return dev_ptr;
 }
 
 /*******************************************************************************
- * \brief Drops all cached device index maps. Must be called whenever the
- *        host-side index arrays may be freed or reused (e.g. when a grid layout
- *        is destroyed).
+ * \brief Drops cached device index maps inside a host array range.
+ ******************************************************************************/
+void fft_gpu_map_cache_invalidate_range(const int *base, const size_t n) {
+  if (!is_initialized || base == NULL || n == 0) {
+    return;
+  }
+  fft_gpu_driver_lock();
+  offload_activate_chosen_device();
+  omp_set_lock(&map_lock);
+  const uintptr_t begin = (uintptr_t)base;
+  const uintptr_t end = begin + n * sizeof(int);
+  for (int i = 0; i < map_cache_count; i++) {
+    map_cache_entry *entry = &map_cache[i];
+    if (entry->host_ptr == NULL)
+      continue;
+    const uintptr_t ptr = (uintptr_t)entry->host_ptr;
+    if (ptr < begin || ptr >= end)
+      continue;
+    if (entry->dev_ptr != NULL) {
+      /* Drain only the stream that may still reference this map entry. */
+      if (entry->upload_stream != NULL)
+        offloadStreamSynchronize(entry->upload_stream);
+      offloadFree(entry->dev_ptr);
+    }
+    entry->dev_ptr = NULL;
+    entry->host_ptr = NULL;
+    entry->n = 0;
+    entry->capacity = 0;
+    entry->upload_stream = NULL;
+#ifndef NDEBUG
+    entry->fingerprint = 0;
+#endif
+  }
+  omp_unset_lock(&map_lock);
+  fft_gpu_driver_unlock();
+}
+
+/*******************************************************************************
+ * \brief Drops all cached device index maps.
  * \author Frederick Stein
  ******************************************************************************/
 void fft_gpu_map_cache_flush(void) {
@@ -570,17 +642,21 @@ void fft_gpu_map_cache_flush(void) {
   fft_gpu_driver_lock();
   offload_activate_chosen_device();
   omp_set_lock(&map_lock);
-  /* Maps can be uploaded and consumed on streams other than gpu_stream. */
-  offloadDeviceSynchronize();
   for (int i = 0; i < map_cache_count; i++) {
-    if (map_cache[i].dev_ptr != NULL) {
-      offloadFree(map_cache[i].dev_ptr);
-      map_cache[i].dev_ptr = NULL;
+    map_cache_entry *entry = &map_cache[i];
+    if (entry->dev_ptr != NULL) {
+      if (entry->upload_stream != NULL)
+        offloadStreamSynchronize(entry->upload_stream);
+      offloadFree(entry->dev_ptr);
     }
-    map_cache[i].host_ptr = NULL;
-    map_cache[i].n = 0;
-    map_cache[i].capacity = 0;
-    map_cache[i].upload_stream = NULL;
+    entry->dev_ptr = NULL;
+    entry->host_ptr = NULL;
+    entry->n = 0;
+    entry->capacity = 0;
+    entry->upload_stream = NULL;
+#ifndef NDEBUG
+    entry->fingerprint = 0;
+#endif
   }
   map_cache_count = 0;
   map_cache_next = 0;
@@ -598,6 +674,14 @@ int *fft_gpu_get_device_map(const int *host_idx, const size_t n,
   (void)n;
   (void)stream;
   return NULL;
+}
+
+/*******************************************************************************
+ * \brief Invalidate a host range in the device index map cache.
+ ******************************************************************************/
+void fft_gpu_map_cache_invalidate_range(const int *base, const size_t n) {
+  (void)base;
+  (void)n;
 }
 
 /*******************************************************************************

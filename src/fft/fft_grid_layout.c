@@ -8,6 +8,7 @@
 #include "fft_grid_layout.h"
 #include "fft_driver.h"
 #include "fft_driver_gpu.h"
+#include "fft_gpu_mpi.h"
 #include "fft_lib.h"
 #include "fft_lib_fftw.h"
 #include "fft_utils.h"
@@ -59,6 +60,46 @@ static bool grid_use_ray_distribution(const int num_pe, const int pgrid0,
                                       const int blocked_policy);
 static void grid_distribute_g_space(fft_grid_layout *g,
                                     const bool is_local_mode);
+
+/*******************************************************************************
+ * \brief Invalidate the device-cached copies of all host index maps of a grid.
+ *
+ * The GPU map cache is keyed by the base pointer of a host map and assumes the
+ * host array stays immutable and alive while cached.  Call this before freeing
+ * or replacing any of the grid's host index maps.  Only the entries belonging
+ * to this grid are dropped; each entry drains just its last consumer stream.
+ ******************************************************************************/
+static void grid_invalidate_device_maps(const fft_grid_layout *g) {
+  if (g == NULL)
+    return;
+  const size_t npos = (size_t)imax(g->gspace.number_of_positive_gs_points, 0);
+  const size_t nneg = (size_t)imax(g->gspace.number_of_negative_gs_points, 0);
+  const size_t nlocal = (size_t)imax(g->npts_gs_local, 0);
+  const size_t nz0 = (size_t)imax(g->gspace.number_of_z0_gs_points, 0);
+  const size_t nray_z0 = (size_t)imax(g->gspace.number_of_ray_z0_points, 0);
+  if (g->gspace.index_to_cart != NULL)
+    fft_gpu_map_cache_invalidate_range(g->gspace.index_to_cart, nlocal);
+  if (g->gspace.index_to_cart_pos != NULL)
+    fft_gpu_map_cache_invalidate_range((const int *)g->gspace.index_to_cart_pos,
+                                       2 * npos);
+  if (g->gspace.index_to_cart_neg != NULL)
+    fft_gpu_map_cache_invalidate_range((const int *)g->gspace.index_to_cart_neg,
+                                       2 * nneg);
+  if (g->gspace.index_to_ray != NULL)
+    fft_gpu_map_cache_invalidate_range(g->gspace.index_to_ray, nlocal);
+  if (g->gspace.index_to_ray_pos != NULL)
+    fft_gpu_map_cache_invalidate_range((const int *)g->gspace.index_to_ray_pos,
+                                       2 * npos);
+  if (g->gspace.index_to_ray_neg != NULL)
+    fft_gpu_map_cache_invalidate_range((const int *)g->gspace.index_to_ray_neg,
+                                       2 * nneg);
+  if (g->gspace.index_to_cart_z0 != NULL)
+    fft_gpu_map_cache_invalidate_range((const int *)g->gspace.index_to_cart_z0,
+                                       2 * nz0);
+  if (g->gspace.index_to_ray_z0 != NULL)
+    fft_gpu_map_cache_invalidate_range((const int *)g->gspace.index_to_ray_z0,
+                                       2 * nray_z0);
+}
 
 /*******************************************************************************
  * \brief Determinant of a 3x3 matrix (row-major).
@@ -349,13 +390,21 @@ void grid_free_fft_grid_layout(fft_grid_layout *fft_grid) {
     cp_assert((fft_grid->ref_counter) > 0);
     fft_grid->ref_counter--;
     if (fft_grid->ref_counter == 0) {
-      /* The host-side index maps referenced by the device cache are about to be
-       * freed, so drop any cached device copies to avoid stale hits. */
-      fft_gpu_map_cache_flush();
+      /* The host-side index maps referenced by the device cache are about to
+       * be freed, so drop only their cached device copies (the redistribution
+       * cleans up its own ray maps below). */
+      grid_invalidate_device_maps(fft_grid);
 #if defined(__parallel) && defined(__FFTW3_MPI)
       fft_fftw_free_distributed_plans(fft_grid->comm);
       fft_fftw_free_distributed_plans(fft_grid->sub_comm[0]);
       fft_fftw_free_distributed_plans(fft_grid->sub_comm[1]);
+#endif
+#if __FFT_GPU_MPI_BACKEND && defined(__parallel)
+      /* Drop distributed GPU plans that belong to this grid's communicator
+       * hierarchy before its communicator handles can be reused. */
+      fft_gpu_mpi_release_comm_plans(fft_grid->comm);
+      fft_gpu_mpi_release_comm_plans(fft_grid->sub_comm[0]);
+      fft_gpu_mpi_release_comm_plans(fft_grid->sub_comm[1]);
 #endif
       cp_mpi_comm_free(&fft_grid->comm);
       cp_mpi_comm_free(&fft_grid->sub_comm[0]);
@@ -989,7 +1038,7 @@ static int grid_enable_ray_distribution_internal(
 
   /* The index/ray arrays below may have cached device copies in the GPU map
    * cache; invalidate them before the host maps are replaced. */
-  fft_gpu_map_cache_flush();
+  grid_invalidate_device_maps(g);
   free(g->gspace.index_to_g);
   free(g->index_to_gsquared);
   free(g->gspace.local_index_to_ref_grid);
@@ -1626,9 +1675,14 @@ static void build_z0_mirror_maps(fft_grid_layout *g) {
 
   cp_assert(g != NULL);
   /* The z=0 mirror maps may be cached on the device from a previous grid. */
-  if (g->gspace.index_to_cart_z0 != NULL ||
-      g->gspace.index_to_ray_z0 != NULL)
-    fft_gpu_map_cache_flush();
+  if (g->gspace.index_to_cart_z0 != NULL)
+    fft_gpu_map_cache_invalidate_range(
+        (const int *)g->gspace.index_to_cart_z0,
+        2 * (size_t)imax(g->gspace.number_of_z0_gs_points, 0));
+  if (g->gspace.index_to_ray_z0 != NULL)
+    fft_gpu_map_cache_invalidate_range(
+        (const int *)g->gspace.index_to_ray_z0,
+        2 * (size_t)imax(g->gspace.number_of_ray_z0_points, 0));
   free(g->gspace.index_to_cart_z0);
   free(g->gspace.index_to_ray_z0);
   g->gspace.index_to_cart_z0 = NULL;
@@ -1828,7 +1882,7 @@ int grid_generate_local_g_space(fft_grid_layout *g) {
 
   /* The index/ray arrays replaced below may have cached device copies in the
    * GPU map cache; invalidate them before releasing the old host maps. */
-  fft_gpu_map_cache_flush();
+  grid_invalidate_device_maps(g);
   free(g->gspace.index_to_g);
   free(g->index_to_gsquared);
   g->npts_gs_local = nlocal;

@@ -50,13 +50,25 @@ void cleanup_redistribution(fft_redistribution_t *redistribution) {
   free(redistribution->counts_yz_ray_z);
   free(redistribution->displacements_yz_ray_y);
   free(redistribution->displacements_yz_ray_z);
-  /* The ray maps below are uploaded to the GPU index-map cache.  Drop any
-   * cached device copies before freeing the host arrays, otherwise a later
-   * allocation at the same address and length could receive a stale map. */
-  if (redistribution->xy_to_proc_ray_y != NULL ||
-      redistribution->xy_to_proc_ray_z != NULL ||
-      redistribution->ray_xy_segments != NULL)
-    fft_gpu_map_cache_flush();
+  /* The ray maps below are uploaded to the GPU index-map cache.  Drop only
+   * their cached device copies before freeing the host arrays, otherwise a
+   * later allocation at the same address and length could receive a stale map
+   * or unrelated grids would lose their cached maps. */
+  if (redistribution->xy_to_proc_ray_y != NULL) {
+    const size_t number_of_xy =
+        (size_t)imax(redistribution->my_size_x_gs, 0) *
+        (size_t)imax(redistribution->npts_global_gspace[1], 0);
+    fft_gpu_map_cache_invalidate_range(redistribution->xy_to_proc_ray_y,
+                                       number_of_xy);
+  }
+  if (redistribution->xy_to_proc_ray_z != NULL)
+    fft_gpu_map_cache_invalidate_range(
+        (const int *)redistribution->xy_to_proc_ray_z,
+        3 * (size_t)imax(redistribution->rays_z, 0));
+  if (redistribution->ray_xy_segments != NULL)
+    fft_gpu_map_cache_invalidate_range(
+        redistribution->ray_xy_segments,
+        3 * (size_t)imax(redistribution->ray_xy_segments_count, 0));
   free(redistribution->xy_to_proc_ray_y);
   free(redistribution->xy_to_proc_ray_z);
   free(redistribution->ray_xy_segments);

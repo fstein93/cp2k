@@ -390,9 +390,10 @@ void fft_gpu_mpi_ensure_host_buffer(char **buffer, size_t *buffer_bytes,
   if (*buffer_bytes >= bytes)
     return;
   if (*buffer != NULL) {
-    /* The callers hold the backend operation lock, and every execution drains
-     * its stream before releasing that lock, so no device copy can still
-     * reference the pinned host buffer when it is replaced. */
+    /* Precondition documented in fft_gpu_mpi_common.h: callers hold the
+     * backend operation lock and every execution drains its stream before
+     * releasing that lock, so no device copy can still reference the pinned
+     * host buffer when it is replaced. */
     offload_host_free(*buffer);
   }
   void *pinned = NULL;
@@ -496,6 +497,11 @@ int fft_gpu_mpi_init_lib(void) { return 1; }
  * \brief Finalize the distributed GPU FFT backend and release all plans.
  ******************************************************************************/
 void fft_gpu_mpi_finalize_lib(void) {}
+
+/*******************************************************************************
+ * \brief Release cached plans for a communicator (no backend compiled in).
+ ******************************************************************************/
+void fft_gpu_mpi_release_comm_plans(const cp_mpi_comm_t comm) { (void)comm; }
 
 /*******************************************************************************
  * \brief Register a distributed 2D C2C FFT.

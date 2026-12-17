@@ -38,6 +38,20 @@ int fft_gpu_mpi_init_lib(void);
 void fft_gpu_mpi_finalize_lib(void);
 
 /*******************************************************************************
+ * \brief Release cached distributed plans associated with a communicator.
+ *
+ * Called when a grid layout is destroyed so that the plan cache does not keep
+ * duplicated communicators, plans, and workspaces alive for the whole process
+ * lifetime.  Plans are keyed by the communicator's rank group, so this drops
+ * every cached plan created for that group (including idle-rank placeholder
+ * entries) on the calling rank.  It is safe to call from all ranks when the
+ * grid communicator is freed; the cache-miss protocol synchronizes any later
+ * recreation across ranks even if cache states temporarily differ.
+ * \param comm Communicator whose cached plans should be released.
+ ******************************************************************************/
+void fft_gpu_mpi_release_comm_plans(const cp_mpi_comm_t comm);
+
+/*******************************************************************************
  * \brief Register (create) a distributed 2D C2C FFT.
  ******************************************************************************/
 void fft_gpu_mpi_register_2d_distributed(const bool direction,

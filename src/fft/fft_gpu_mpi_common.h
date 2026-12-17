@@ -169,6 +169,12 @@ size_t fft_gpu_mpi_distributed_size(const int rank, const int npts_global[3],
 /*******************************************************************************
  * \brief Ensure a reusable pinned host staging buffer has at least the
  *        given size in bytes.
+ *
+ * Preconditions: the caller must serialize all users of the staging pool with
+ * its backend operation lock and guarantee that every asynchronous device copy
+ * or kernel that may reference the old buffer has completed (all executions
+ * drain their stream before releasing that lock).  The function frees and
+ * reallocates *buffer otherwise; it does not drain streams on its own.
  * \param buffer Staging buffer pointer.
  * \param buffer_bytes Current capacity of the buffer in bytes.
  * \param bytes Required size in bytes.

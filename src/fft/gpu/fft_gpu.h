@@ -79,14 +79,29 @@ double complex *fft_gpu_get_io_buffer_2(void);
  *        map, uploading it only if it is not already cached.
  *
  * The caller must hold fft_gpu_driver_lock() across the use of the returned
- * pointer so that concurrent map-cache eviction or flushing cannot free it.
- * Cache entries are keyed by (host_idx, n) and assume the host array is
+ * pointer so that concurrent map-cache eviction or invalidation cannot free
+ * it.  Cache entries are keyed by (host_idx, n) and assume the host array is
  * immutable for its lifetime; callers must invalidate the cache with
- * fft_gpu_map_cache_flush() before freeing, reallocating, or modifying a host
- * index array in place.
+ * fft_gpu_map_cache_invalidate_range() before freeing, reallocating, or
+ * modifying a host index array in place.  In validation builds the cache also
+ * stores a fingerprint of the host contents and verifies it on every hit.
  * \author Frederick Stein
  ******************************************************************************/
 int *fft_gpu_get_device_map(const int *host_idx, const size_t n, void *stream);
+
+/*******************************************************************************
+ * \brief Drops cached device index maps whose host pointer lies inside the
+ *        given host array range [base, base + n).
+ *
+ * The range form is required because some callers upload interior pointers of
+ * a larger host-side map array.  Only the affected cache entries are freed,
+ * and their last consumer stream is drained instead of the whole device, so
+ * rebuilding unrelated grids does not stall all GPU work.
+ * \param base First element of the host array being invalidated.
+ * \param n Number of int elements in the host array.
+ * \author Frederick Stein
+ ******************************************************************************/
+void fft_gpu_map_cache_invalidate_range(const int *base, const size_t n);
 
 /*******************************************************************************
  * \brief Drops all cached device index maps.  Must be called before any host
